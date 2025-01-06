@@ -1,0 +1,39 @@
+#pragma once
+
+typedef struct test_queries {
+    char *query;
+    char *tables[5];
+} test_queries_t;
+
+test_queries_t test_queries[] = {
+    {.query = "select * from users", .tables = {"users", 0}},
+    {.query  = "SELECT \n"
+               " c.name AS customer_name,\n"
+               " c.email,\n"
+               " COUNT(o.id) AS total_orders,\n"
+               " SUM(o.total_amount) AS total_spent_in_2024,\n"
+               "    (\n"
+               "        SELECT\n"
+               "            STRING_AGG(p.name, ', ')\n"
+               "        FROM\n"
+               "            Order_Items oi\n"
+               "        INNER JOIN Products p ON oi.product_id = p.id\n"
+               "        INNER JOIN Orders o2 ON oi.order_id = o2.id\n"
+               "        WHERE\n"
+               "            o2.customer_id = c.id\n"
+               "            AND p.category = 'Electronics'\n"
+               "    ) AS electronics_products\n"
+               " FROM\n"
+               "    Customers c\n"
+               " INNER JOIN Orders o ON c.id = o.customer_id\n"
+               " WHERE\n"
+               "    o.order_date BETWEEN '2024-01-01' AND '2024-12-31'\n"
+               "    AND o.total_amount > 500\n"
+               " GROUP BY\n"
+               "    c.id, c.name, c.email\n"
+               " HAVING\n"
+               "    SUM(o.total_amount) > 500\n"
+               " ORDER BY\n"
+               "    total_spent_in_2024 DESC;",
+     .tables = {"order_items", "products", "orders", "customers", 0}},
+    {.query = 0, .tables = {0}}};
