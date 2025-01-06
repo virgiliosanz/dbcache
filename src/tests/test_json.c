@@ -81,18 +81,18 @@ query_info_t *parse_query(const char *query)
     char *json = get_json_info(query);
     trace("JSON:\n%s", json);
 
-    jsmn_parser parser_check;
-    jsmn_init(&parser_check);
-    int n = jsmn_parse(&parser_check, json, strlen(json), NULL, 0);
+    jsmn_parser parser;
+    jsmn_init(&parser);
+    int n = jsmn_parse(&parser, json, strlen(json), NULL, 0);
     trace("token number: %d", n);
 
     jsmntok_t *t = malloc(n * sizeof(jsmntok_t));
     error_if(t == NULL, error, "Error creating %d tokens", n);
     /* jsmntok_t t[8192]; */
 
-    jsmn_parser parser;
+    /* jsmn_parser parser; */
     jsmn_init(&parser);
-    int nn = jsmn_parse(&parser, json, strlen(json), t, n);
+    jsmn_parse(&parser, json, strlen(json), t, n);
 
     trace("%s", "            TYPE       START   END  SIZE PAR");
     trace("%s", "           ----------  -----  ----  ---- ---");

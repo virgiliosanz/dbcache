@@ -1,6 +1,5 @@
 # My things
 build
-bin
 *.json
 .cache
 

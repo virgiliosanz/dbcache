@@ -11,8 +11,11 @@ all: ./build/Makefile
 tests:
 	@ $(MAKE) test
 
-./build/Makefile:
+./build/Makefile: ./build
 	@ (cd build >/dev/null 2>&1 && cmake ..)
+
+./build:
+	@- mkdir build
 
 clean:
 	@- (cd build >/dev/null 2>&1 && cmake .. >/dev/null 2>&1)

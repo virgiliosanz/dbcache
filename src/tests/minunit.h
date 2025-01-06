@@ -8,7 +8,7 @@
  *
  * @see http://www.learncthehardway.com
  */
-#include <core/dbg.h>
+#include <core/all.h>
 
 #undef NDEBUG
 
@@ -31,14 +31,13 @@
         UNUSED(argc);                                                          \
         setlocale(LC_ALL, "spanish");                                          \
         trace("----- RUNNING: %s", argv[0]);                                   \
-        printf("----\nRUNNING: %s\n", argv[0]);                                \
         char *result = name();                                                 \
         if (result != NULL) {                                                  \
-            printf("FAILED: %s\n", result);                                    \
+            trace("FAILED: %s\n", result);                                     \
         } else {                                                               \
-            printf("ALL TESTS PASSED\n");                                      \
+            trace("%s", "ALL TESTS PASSED\n");                                 \
         }                                                                      \
-        printf("Tests run: %d\n", tests_run);                                  \
+        trace("Tests run: %d\n", tests_run);                                   \
         exit(result != NULL);                                                  \
     }
 
