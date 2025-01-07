@@ -11,7 +11,7 @@ enable_testing()
 
 # Enabke debug mode if not release is comming
 if (NOT CMAKE_BUILD_TYPE MATCHES release)
-    set(CMAKE_BUILD_TYPE debug)
+  set(CMAKE_BUILD_TYPE debug)
 endif()
 message("CMAKE_BUILD_TYPE = ${CMAKE_BUILD_TYPE}")
 
@@ -27,8 +27,8 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_SOURCE_DIR}/bin/)
 
 # Make compaining compiler if gcc
 if(CMAKE_COMPILER_IS_GNUCC)
-    # add_definitions(-Wall -Werror -ansi -pedantic -std=gnu99)
-    add_definitions(-Wall -std=gnu99)
+  # add_definitions(-Wall -Werror -ansi -pedantic -std=c11)
+  add_definitions(-Wall -ansi -pedantic -std=gnu11)
 endif(CMAKE_COMPILER_IS_GNUCC)
 
 find_package(Threads)
@@ -36,13 +36,10 @@ include(ExternalProject)
 include(cmake/BuildHiredis.cmake)
 include(cmake/BuildPgQuery.cmake)
 include(cmake/BuildJsmn.cmake)
-set(THIRDPARTY_LIBRARIES ${PG_QUERY_STATIC_LIBRARIES} ${HIREDIS_STATIC_LIBRARIES} ${JSMN_STATIC_LIBRARIES})
-set(THIRDPARTY_INCLUDES ${PG_QUERY_INCLUDE_DIR} ${HIREDIS_INCLUDE_DIR} ${JSMN_INCLUDE_DIR})
+include(cmake/BuildSglib.cmake)
 
-# include(cmake/BuildNanojsonc.cmake)
-# set(THIRDPARTY_LIBRARIES ${PG_QUERY_STATIC_LIBRARIES} ${HIREDIS_STATIC_LIBRARIES} ${NANOJSONC_STATIC_LIBRARIES})
-# set(THIRDPARTY_INCLUDES ${PG_QUERY_INCLUDE_DIR} ${HIREDIS_INCLUDE_DIR} ${NANOJSONC_INCLUDE_DIR})
-
+set(THIRDPARTY_LIBRARIES ${PG_QUERY_STATIC_LIBRARIES} ${HIREDIS_STATIC_LIBRARIES} ${JSMN_STATIC_LIBRARIES} ${SGLIB_STATIC_LIBRARIES})
+set(THIRDPARTY_INCLUDES ${PG_QUERY_INCLUDE_DIR} ${HIREDIS_INCLUDE_DIR} ${JSMN_INCLUDE_DIR} ${SGLIB_INCLUDE_DIR})
 
 # Add Include directories
 include_directories(src/lib)

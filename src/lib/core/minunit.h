@@ -8,19 +8,21 @@
  *
  * @see http://www.learncthehardway.com
  */
-#include <core/all.h>
-
 #undef NDEBUG
+#include <core/dbg.h>
+#include <stdio.h>
+#include <stdlib.h>
 
 #define mu_suite_start() char *message = NULL
 
 #define mu_assert(test, message, ...)                                          \
     if (!(test)) {                                                             \
-        error(message, ##__VA_ARGS__);                                         \
+        log_err(message, ##__VA_ARGS__);                                       \
         return message;                                                        \
     }
+
 #define mu_run_test(test)                                                      \
-    trace("-----%s", " " #test);                                               \
+    debug("\n-----%s", " " #test);                                             \
     message = test();                                                          \
     tests_run++;                                                               \
     if (message) return message;
@@ -28,17 +30,17 @@
 #define RUN_TESTS(name)                                                        \
     int main(int argc, char *argv[])                                           \
     {                                                                          \
-        UNUSED(argc);                                                          \
-        setlocale(LC_ALL, "spanish");                                          \
-        trace("----- RUNNING: %s", argv[0]);                                   \
+        argc = 1;                                                              \
+        debug("----- RUNNING: %s", argv[0]);                                   \
+        printf("----\nRUNNING: %s\n", argv[0]);                                \
         char *result = name();                                                 \
-        if (result != NULL) {                                                  \
-            trace("FAILED: %s\n", result);                                     \
+        if (result != 0) {                                                     \
+            printf("FAILED: %s\n", result);                                    \
         } else {                                                               \
-            trace("%s", "ALL TESTS PASSED\n");                                 \
+            printf("ALL TESTS PASSED\n");                                      \
         }                                                                      \
-        trace("Tests run: %d\n", tests_run);                                   \
-        exit(result != NULL);                                                  \
+        printf("Tests run: %d\n", tests_run);                                  \
+        exit(result != 0);                                                     \
     }
 
 int tests_run;

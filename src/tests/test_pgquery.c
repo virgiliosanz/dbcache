@@ -1,9 +1,9 @@
 #include "config_tests.h"
-#include "minunit.h"
-#include <core/all.h>
+#include <core/minunit.h>
 #include <pg_query.h>
+#include <string.h>
 
-char *test_normalize()
+char *test_normalize(void)
 {
     PgQueryNormalizeResult result;
     test_queries_t        *test_query = test_queries;
@@ -14,7 +14,7 @@ char *test_normalize()
                   result.error->message,
                   result.error->cursorpos);
 
-        trace("normalized_query: '%s'", result.normalized_query);
+        log_info("normalized_query: '%s'", result.normalized_query);
 
         pg_query_free_normalize_result(result);
         test_query++;
@@ -23,7 +23,7 @@ char *test_normalize()
     return 0;
 }
 
-char *test_fingerprint()
+char *test_fingerprint(void)
 {
     PgQueryFingerprintResult result;
     test_queries_t          *test_query = test_queries;
@@ -34,7 +34,7 @@ char *test_fingerprint()
                   result.error->message,
                   result.error->cursorpos);
 
-        trace("fingerprint_query: '%s'", result.fingerprint_str);
+        log_info("fingerprint_query: '%s'", result.fingerprint_str);
 
         pg_query_free_fingerprint_result(result);
         test_query++;
@@ -42,7 +42,7 @@ char *test_fingerprint()
     return 0;
 }
 
-char *test_parse()
+char *test_parse(void)
 {
     PgQueryParseResult result;
     test_queries_t    *test_query = test_queries;
@@ -53,7 +53,7 @@ char *test_parse()
                   "error: %s at %d",
                   result.error->message,
                   result.error->cursorpos);
-        trace("%s", result.parse_tree);
+        log_info("%s", result.parse_tree);
 
         pg_query_free_parse_result(result);
 
@@ -63,7 +63,7 @@ char *test_parse()
     return 0;
 }
 
-char *test_split()
+char *test_split(void)
 {
     PgQuerySplitResult result;
     test_queries_t    *test_query = test_queries;
@@ -75,7 +75,7 @@ char *test_split()
                   result.error->message,
                   result.error->cursorpos);
 
-        trace("n staments: %d", result.n_stmts);
+        log_info("n staments: %d", result.n_stmts);
 
         char *buf = strdup("");
         for (int i = 0; i < result.n_stmts; i++) {
@@ -95,7 +95,7 @@ char *test_split()
         // Drop trailing ;
         if (strlen(buf) > 0 && buf[strlen(buf) - 1] == ';')
             buf[strlen(buf) - 1] = '\0';
-        trace("Buf: >%s<", buf);
+        log_info("Buf: >%s<", buf);
 
         free(buf);
         pg_query_free_split_result(result);
@@ -106,7 +106,7 @@ char *test_split()
     return 0;
 }
 
-char *all_tests()
+char *all_tests(void)
 {
     mu_suite_start();
 
@@ -118,4 +118,4 @@ char *all_tests()
     return NULL;
 }
 
-RUN_TESTS(all_tests);
+RUN_TESTS(all_tests)

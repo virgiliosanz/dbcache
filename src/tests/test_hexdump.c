@@ -1,8 +1,9 @@
-#include "minunit.h"
-#include <core/all.h>
+#include <core/hexdump.h>
+#include <core/minunit.h>
 #include <stdint.h>
+#include <string.h>
 
-char *test_hexdump()
+char *test_hexdump(void)
 {
 
     const char *txt =
@@ -27,7 +28,7 @@ char *test_hexdump()
     return 0;
 }
 
-char *all_tests()
+char *all_tests(void)
 {
     mu_suite_start();
 
@@ -36,4 +37,4 @@ char *all_tests()
     return NULL;
 }
 
-RUN_TESTS(all_tests);
+RUN_TESTS(all_tests)

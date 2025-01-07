@@ -18,9 +18,7 @@ tests:
 	@- mkdir build
 
 clean:
-	@- (cd build >/dev/null 2>&1 && cmake .. >/dev/null 2>&1)
-	@- $(MAKE) --silent -C build clean || true
-	# @- $(RM) ./build/*
+	@- (cd build && $(MAKE) clean)
 
 distclean:
 	@- $(RM) ./build ./bin *.json .cache

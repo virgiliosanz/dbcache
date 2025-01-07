@@ -1,10 +1,11 @@
 #include "config_tests.h"
-#include "minunit.h"
 #include <core/memory.h>
+#include <core/minunit.h>
 #include <jsmn.h>
 #include <pg_query.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define MAX_TABLES (32)
 
@@ -14,7 +15,7 @@ typedef struct query_info {
     size_t n;
 } query_info_t;
 
-query_info_t *query_info_new()
+query_info_t *query_info_new(void)
 {
     query_info_t *qi =
         ALLOC_INIT(query_info_t, {.type = 0, .tables = {0}, .n = 0});
@@ -43,7 +44,7 @@ int query_info_exists(query_info_t *qi, const char *table)
 void query_info_add(query_info_t *qi, const char *table)
 {
     if (MAX_TABLES == qi->n) {
-        warn("Cannot add more tables, max = %d", MAX_TABLES);
+        log_warn("Cannot add more tables, max = %d", MAX_TABLES);
         return;
     }
     qi->tables[qi->n] = strdup(table);
@@ -79,23 +80,23 @@ query_info_t *parse_query(const char *query)
     query_info_t *qi = query_info_new();
 
     char *json = get_json_info(query);
-    trace("JSON:\n%s", json);
+    log_info("JSON:\n%s", json);
 
     jsmn_parser parser;
     jsmn_init(&parser);
     int n = jsmn_parse(&parser, json, strlen(json), NULL, 0);
-    trace("token number: %d", n);
+    log_info("token number: %d", n);
 
     jsmntok_t *t = malloc(n * sizeof(jsmntok_t));
-    error_if(t == NULL, error, "Error creating %d tokens", n);
+    check(t, "Error creating %d tokens", n);
     /* jsmntok_t t[8192]; */
 
     /* jsmn_parser parser; */
     jsmn_init(&parser);
     jsmn_parse(&parser, json, strlen(json), t, n);
 
-    trace("%s", "            TYPE       START   END  SIZE PAR");
-    trace("%s", "           ----------  -----  ----  ---- ---");
+    log_info("            TYPE       START   END  SIZE PAR");
+    log_info("           ----------  -----  ----  ---- ---");
     jsmntok_t at;
     char     *type_str;
     char      name[128];
@@ -115,13 +116,13 @@ query_info_t *parse_query(const char *query)
             type_str = "string";
             strncpy(name, &json[at.start], at.end - at.start);
             name[at.end - at.start] = 0;
-            trace("Token %2d = %-10.10s (%4d - %4d, %3d) --> %s",
-                  i,
-                  type_str,
-                  at.start,
-                  at.end,
-                  at.size,
-                  name);
+            log_info("Token %2d = %-10.10s (%4d - %4d, %3d) --> %s",
+                     i,
+                     type_str,
+                     at.start,
+                     at.end,
+                     at.size,
+                     name);
             break;
         case JSMN_PRIMITIVE:
             type_str = "primitive";
@@ -135,7 +136,7 @@ error:
     return qi;
 }
 
-char *test_json()
+char *test_json(void)
 {
     test_queries_t *test_query = test_queries;
 
@@ -149,7 +150,7 @@ char *test_json()
     return 0;
 }
 
-char *all_tests()
+char *all_tests(void)
 {
     mu_suite_start();
 
@@ -158,4 +159,4 @@ char *all_tests()
     return NULL;
 }
 
-RUN_TESTS(all_tests);
+RUN_TESTS(all_tests)

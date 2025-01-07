@@ -1,11 +1,11 @@
 #include <core/sys.h>
-#include <stdio.h>
+#include <sys/types.h>
 #include <unistd.h>
 
 /*
   Make a helper function with a simple well defined semantics:
 */
-static int spawn_proc(int in, int out, struct command* cmd)
+static int spawn_proc(int in, int out, struct command *cmd)
 {
     pid_t pid = fork();
 
@@ -20,7 +20,7 @@ static int spawn_proc(int in, int out, struct command* cmd)
             close(out);
         }
 
-        return execvp(cmd->argv[0], (char* const*)cmd->argv);
+        return execvp(cmd->argv[0], (char *const *)cmd->argv);
     }
 
     return pid;
@@ -29,9 +29,9 @@ static int spawn_proc(int in, int out, struct command* cmd)
 /*
   And here's the main fork routine:
 */
-int fork_pipes(size_t n, struct command* cmd)
+int fork_pipes(size_t n, struct command *cmd)
 {
-    int in, fd[2];
+    int    in, fd[2];
     size_t i;
 
     /* The first process should get its input from the original file descriptor
@@ -64,5 +64,5 @@ int fork_pipes(size_t n, struct command* cmd)
     }
 
     /* Execute the last stage with the current process. */
-    return execvp(cmd[i].argv[0], (char* const*)cmd[i].argv);
+    return execvp(cmd[i].argv[0], (char *const *)cmd[i].argv);
 }
