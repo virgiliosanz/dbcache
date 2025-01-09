@@ -6,8 +6,8 @@
 # HIREDIS_STATIC_LIBRARIES - The static libraries to link
 #
 
-set(HIREDIS_REPO "https://github.com/redis/hiredis.git" CACHE STRING "Hiredis Git repository")
-set(HIREDIS_TAG "v1.2.0" CACHE STRING "Hiredis Git tag")
+set(HIREDIS_REPO "https://github.com/redis/hiredis.git")
+set(HIREDIS_TAG "v1.2.0")
 
 message(STATUS "Using hiredis version ${HIREDIS_TAG}")
 
@@ -31,7 +31,7 @@ ExternalProject_add(hiredis
   LOG_CONFIGURE 1
   LOG_BUILD 1
   LOG_INSTALL 1
-  )
+)
 
-set(HIREDIS_INCLUDE_DIR ${CMAKE_CURRENT_BINARY_DIR}/hiredis CACHE INTERNAL "")
+set(HIREDIS_INCLUDE_DIR ${CMAKE_CURRENT_BINARY_DIR}/hiredis)
 set(HIREDIS_STATIC_LIBRARIES ${CMAKE_CURRENT_BINARY_DIR}/hiredis/libhiredis.a ${CMAKE_CURRENT_BINARY_DIR}/hiredis/libhiredis_ssl.a)

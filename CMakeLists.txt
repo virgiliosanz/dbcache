@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.26)
+cmake_minimum_required(VERSION 3.25)
 
 set(PROJECT_NAME dbcache)
 set(PROJ_VERSION 0.0.1)
@@ -20,7 +20,7 @@ IF( EXISTS "${CMAKE_CURRENT_BINARY_DIR}/compile_commands.json" )
   EXECUTE_PROCESS( COMMAND ${CMAKE_COMMAND} -E copy_if_different
     ${CMAKE_CURRENT_BINARY_DIR}/compile_commands.json
     ${CMAKE_CURRENT_SOURCE_DIR}/compile_commands.json
-    )
+)
 ENDIF()
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_SOURCE_DIR}/bin/)
@@ -38,8 +38,15 @@ include(cmake/BuildPgQuery.cmake)
 include(cmake/BuildJsmn.cmake)
 include(cmake/BuildSglib.cmake)
 
-set(THIRDPARTY_LIBRARIES ${PG_QUERY_STATIC_LIBRARIES} ${HIREDIS_STATIC_LIBRARIES} ${JSMN_STATIC_LIBRARIES} ${SGLIB_STATIC_LIBRARIES})
-set(THIRDPARTY_INCLUDES ${PG_QUERY_INCLUDE_DIR} ${HIREDIS_INCLUDE_DIR} ${JSMN_INCLUDE_DIR} ${SGLIB_INCLUDE_DIR})
+set(THIRDPARTY_LIBRARIES ${PGQUERY_STATIC_LIBRARIES}
+                         ${HIREDIS_STATIC_LIBRARIES}
+                         ${JSMN_STATIC_LIBRARIES}
+                         ${SGLIB_STATIC_LIBRARIES})
+
+set(THIRDPARTY_INCLUDES ${PGQUERY_INCLUDE_DIR}
+                        ${HIREDIS_INCLUDE_DIR}
+                        ${JSMN_INCLUDE_DIR}
+                        ${SGLIB_INCLUDE_DIR})
 
 # Add Include directories
 include_directories(src/lib)

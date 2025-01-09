@@ -36,4 +36,10 @@ test_queries_t test_queries[] = {
                " ORDER BY\n"
                "    total_spent_in_2024 DESC;",
      .tables = {"order_items", "products", "orders", "customers", 0}},
+    {.query  = "insert into users (user_id, username, email) values (45, "
+               "'vsanz', 'virgilio.sanz@redis.com')",
+     .tables = {"users"}},
+    {.query =
+         "update users set email='virgilio.sanz@gmail.com' where user_id=45",
+     .tables = {"users"}},
     {.query = 0, .tables = {0}}};
