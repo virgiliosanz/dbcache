@@ -38,30 +38,30 @@
 
 typedef enum { TRUE = 1, FALSE = 0 } bool;
 
-int check_ipversion(char* address);
-int create_socket(int port);
+int  check_ipversion(char *address);
+int  create_socket(int port);
 void sigchld_handler(int signal);
 void sigterm_handler(int signal);
-void server_loop();
+void server_loop(void);
 void handle_client(int client_sock, struct sockaddr_storage client_addr);
 void from_client(int client_sock, int server_sock);
 void from_server(int server_sock, int client_sock);
-int create_connection();
-int parse_options(int argc, char* argv[]);
-void plog(int priority, const char* format, ...);
+int  create_connection(void);
+int  parse_options(int argc, char *argv[]);
+void plog(int priority, const char *format, ...);
 
-int server_sock, client_sock, remote_sock, remote_port = 0;
-int connections_processed = 0;
+int   server_sock, client_sock, remote_sock, remote_port = 0;
+int   connections_processed = 0;
 char *bind_addr, *remote_host;
-bool foreground = TRUE;
-bool use_syslog = FALSE;
+bool  foreground = TRUE;
+bool  use_syslog = FALSE;
 
 #define BACKLOG 128 // how many pending connections queue will hold
 
 /* Program start */
-int main(int argc, char* argv[])
+int main(int argc, char *argv[])
 {
-    int local_port;
+    int   local_port;
     pid_t pid;
 
     bind_addr = NULL;
@@ -92,8 +92,7 @@ int main(int argc, char* argv[])
 
     if (foreground) {
         server_loop();
-    }
-    else {
+    } else {
         switch (pid = fork()) {
         case 0: // deamonized child
             server_loop();
@@ -114,7 +113,7 @@ int main(int argc, char* argv[])
 }
 
 /* Parse command line options */
-int parse_options(int argc, char* argv[])
+int parse_options(int argc, char *argv[])
 {
     int c, local_port = 0;
 
@@ -143,13 +142,12 @@ int parse_options(int argc, char* argv[])
 
     if (local_port && remote_host && remote_port) {
         return local_port;
-    }
-    else {
+    } else {
         return SYNTAX_ERROR;
     }
 }
 
-int check_ipversion(char* address)
+int check_ipversion(char *address)
 {
     /* Check for valid IPv4 or Iv6 string. Returns AF_INET for IPv4, AF_INET6
      * for IPv6 */
@@ -158,8 +156,7 @@ int check_ipversion(char* address)
 
     if (inet_pton(AF_INET, address, &bindaddr) == 1) {
         return AF_INET;
-    }
-    else {
+    } else {
         if (inet_pton(AF_INET6, address, &bindaddr) == 1) {
             return AF_INET6;
         }
@@ -170,15 +167,15 @@ int check_ipversion(char* address)
 /* Create server socket */
 int create_socket(int port)
 {
-    int server_sock, optval = 1;
-    int validfamily = 0;
+    int             server_sock, optval = 1;
+    int             validfamily = 0;
     struct addrinfo hints, *res = NULL;
-    char portstr[12];
+    char            portstr[12];
 
     memset(&hints, 0x00, sizeof(hints));
     server_sock = -1;
 
-    hints.ai_flags = AI_NUMERICSERV; /* numeric service number, not resolve */
+    hints.ai_flags  = AI_NUMERICSERV; /* numeric service number, not resolve */
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
 
@@ -190,8 +187,7 @@ int create_socket(int port)
             hints.ai_flags |= AI_NUMERICHOST; /* bind_addr is a valid numeric
                                                  ip, skip resolve */
         }
-    }
-    else {
+    } else {
         /* if bind_address is NULL, will bind to IPv6 wildcard */
         hints.ai_family =
             AF_INET6; /* Specify IPv6 socket, also allow ipv4 clients */
@@ -212,8 +208,9 @@ int create_socket(int port)
         return SERVER_SOCKET_ERROR;
     }
 
-    if (setsockopt(server_sock, SOL_SOCKET, SO_REUSEADDR, &optval,
-                   sizeof(optval)) < 0) {
+    if (setsockopt(
+            server_sock, SOL_SOCKET, SO_REUSEADDR, &optval, sizeof(optval)) <
+        0) {
         freeaddrinfo(res);
         return SERVER_SETSOCKOPT_ERROR;
     }
@@ -238,7 +235,7 @@ int create_socket(int port)
 }
 
 /* Send log message to stderr or syslog */
-void plog(int priority, const char* format, ...)
+void plog(int priority, const char *format, ...)
 {
     va_list ap;
 
@@ -246,8 +243,7 @@ void plog(int priority, const char* format, ...)
 
     if (use_syslog) {
         vsyslog(priority, format, ap);
-    }
-    else {
+    } else {
         vfprintf(stderr, format, ap);
         fprintf(stderr, "\n");
     }
@@ -256,7 +252,7 @@ void plog(int priority, const char* format, ...)
 }
 
 /* Update systemd status with connection count */
-void update_connection_count()
+void update_connection_count(void)
 {
 #define MSG "STATUS=Ready. %d connections processed.\n", connections_processed
 #ifdef USE_SYSTEMD
@@ -282,10 +278,10 @@ void sigterm_handler(int signal)
 }
 
 /* Main server loop */
-void server_loop()
+void server_loop(void)
 {
     struct sockaddr_storage client_addr;
-    socklen_t addrlen = sizeof(client_addr);
+    socklen_t               addrlen = sizeof(client_addr);
 
 #ifdef USE_SYSTEMD
     sd_notify(0, "READY=1\n");
@@ -294,13 +290,12 @@ void server_loop()
     while (TRUE) {
         update_connection_count();
         client_sock =
-            accept(server_sock, (struct sockaddr*)&client_addr, &addrlen);
+            accept(server_sock, (struct sockaddr *)&client_addr, &addrlen);
         if (fork() == 0) { // handle client connection in a separate process
             close(server_sock);
             handle_client(client_sock, client_addr);
             exit(0);
-        }
-        else {
+        } else {
             connections_processed++;
         }
         close(client_sock);
@@ -334,16 +329,16 @@ cleanup:
 }
 
 /* Create client connection */
-int create_connection()
+int create_connection(void)
 {
     struct addrinfo hints, *res = NULL;
-    int sock;
-    int validfamily = 0;
-    char portstr[12];
+    int             sock;
+    int             validfamily = 0;
+    char            portstr[12];
 
     memset(&hints, 0x00, sizeof(hints));
 
-    hints.ai_flags = AI_NUMERICSERV; /* numeric service number, not resolve */
+    hints.ai_flags  = AI_NUMERICSERV; /* numeric service number, not resolve */
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
 
@@ -384,8 +379,8 @@ int create_connection()
 void get_strings(char buffer[], int n)
 {
 
-    char* c;
-    int i;
+    char *c;
+    int   i;
     for (c = buffer, i = 0; i < n; i++, c++) {
         if (isprint(*c)) {
             putchar(*c);

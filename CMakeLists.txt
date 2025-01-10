@@ -4,7 +4,7 @@ set(PROJECT_NAME dbcache)
 set(PROJ_VERSION 0.0.1)
 
 # set(CMAKE_BUILD_TYPE release)
-set(CMAKE_VERBOSE_MAKEFILE 0)
+set(CMAKE_VERBOSE_MAKEFILE 1)
 
 project(${PROJECT_NAME})
 enable_testing()
@@ -31,22 +31,22 @@ if(CMAKE_COMPILER_IS_GNUCC)
   add_definitions(-Wall -ansi -pedantic -std=gnu11)
 endif(CMAKE_COMPILER_IS_GNUCC)
 
-find_package(Threads)
+# find_package(Threads)
 include(ExternalProject)
 include(cmake/BuildHiredis.cmake)
 include(cmake/BuildPgQuery.cmake)
 include(cmake/BuildJsmn.cmake)
-include(cmake/BuildSglib.cmake)
+include(cmake/BuildLua.cmake)
 
 set(THIRDPARTY_LIBRARIES ${PGQUERY_STATIC_LIBRARIES}
                          ${HIREDIS_STATIC_LIBRARIES}
                          ${JSMN_STATIC_LIBRARIES}
-                         ${SGLIB_STATIC_LIBRARIES})
+                         ${LUA_STATIC_LIBRARIES})
 
 set(THIRDPARTY_INCLUDES ${PGQUERY_INCLUDE_DIR}
                         ${HIREDIS_INCLUDE_DIR}
                         ${JSMN_INCLUDE_DIR}
-                        ${SGLIB_INCLUDE_DIR})
+                        ${LUA_INCLUDE_DIR})
 
 # Add Include directories
 include_directories(src/lib)
