@@ -31,7 +31,7 @@ if(CMAKE_COMPILER_IS_GNUCC)
   add_definitions(-Wall -ansi -pedantic -std=gnu11)
 endif(CMAKE_COMPILER_IS_GNUCC)
 
-# find_package(Threads)
+find_package(Threads)
 include(ExternalProject)
 include(cmake/BuildHiredis.cmake)
 include(cmake/BuildPgQuery.cmake)

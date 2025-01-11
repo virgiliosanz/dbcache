@@ -32,7 +32,7 @@
 #define clean_errno() (errno == 0 ? "" : strerror(errno))
 #define log_err(M, ...)                                                        \
     fprintf(stderr,                                                            \
-            "[ERROR] %s:%d (%s) %s: " M "\n",                                  \
+            "ERROR] %s:%d (%s) %s: " M "\n",                                   \
             __FILENAME__,                                                      \
             __LINE__,                                                          \
             __func__,                                                          \

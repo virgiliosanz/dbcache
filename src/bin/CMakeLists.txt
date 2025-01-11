@@ -1,10 +1,10 @@
-include_directories(../src/include)
+include_directories(../src/include ${THIRDPARTY_INCLUDES})
 link_directories(${CMAKE_CURRENT_BINARY_DIR}/../lib)
 
 file(GLOB EXES "*.c")
-foreach(EXE_FILE ${EXES})
-  get_filename_component(EXE_NAME ${EXE_FILE} NAME_WE)
-  add_executable(${EXE_NAME} ${EXE_FILE})
-  target_link_libraries(${EXE_NAME} core ${THIRDPARTY_LIBRARIES} -lm)
-endforeach(EXE_FILE ${EXES})
+foreach(exe_file ${EXES})
+  get_filename_component(exe_name ${exe_file} NAME_WE)
+  add_executable(${exe_name} ${exe_file})
+  target_link_libraries(${exe_name} core ${THIRDPARTY_LIBRARIES} -lm -pthread)
+endforeach(exe_file ${EXES})
 

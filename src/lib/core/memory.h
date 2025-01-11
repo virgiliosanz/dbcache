@@ -8,9 +8,8 @@
  *
  * @see http://www.learncthehardway.com
  */
-
 #include <stdlib.h>
-void* memdup(const void* src, size_t sz);
+void *memdup(const void *src, size_t sz);
 
 /**
  * Sample of usage:
@@ -25,7 +24,8 @@ void* memdup(const void* src, size_t sz);
  *
  * https://tia.mat.br/posts/2015/05/01/initializing_a_heap_allocated_structure_in_c.html
  */
-#define ALLOC_INIT(type, ...) (type*)memdup((type[]){__VA_ARGS__}, sizeof(type))
+#define ALLOC_INIT(type, ...)                                                  \
+    (type *)memdup((type[]){__VA_ARGS__}, sizeof(type))
 
 /**
  * Safe free resources

@@ -1,11 +1,18 @@
 #include "config_tests.h"
+#include "read.h"
 #include "sds.h"
 #include <core/minunit.h>
 #include <hiredis.h>
 #include <pg_query.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <string.h>
 #include <sys/time.h>
+#include <unistd.h>
+
+#ifdef __STDC_NO_THREADS__
+#error I need threads to build this program!
+#endif
 
 static redisContext *c;
 
@@ -239,7 +246,138 @@ char *test_timeseries(void)
 
     return 0;
 }
-char *test_streams(void) { return 0; }
+
+void *consume_stream(void *vargp)
+{
+    redisContext *r;
+    redisReply   *reply;
+    redisReply   *reply2;
+
+    int       proc_id   = getpid();
+    pthread_t thread_id = pthread_self();
+
+    const char *stream_name   = vargp;
+    sds         last_id       = sdsnew("0");
+    sds         redis_command = sdsempty();
+
+    /* int block_time = 5000; */
+
+    const static struct timeval timeout = {1, 500000}; // 1.5 seconds
+    r = redisConnectWithTimeout("127.0.0.1", 6379, timeout);
+    mu_assert(r != NULL, "Cannot connect to redis");
+    mu_assert(!r->err, "Error connecting to redis: %s", r->errstr);
+
+    debug("consume thread %ld (%d) stream name = %s",
+          thread_id,
+          proc_id,
+          stream_name);
+    while (1) {
+        sdsclear(redis_command);
+        redis_command =
+            sdscatprintf(redis_command, "XRANGE %s %s +", stream_name, last_id);
+        debug("Command: %s", redis_command);
+        reply = redisCommand(r, redis_command);
+        /* mu_assert(reply != NULL, */
+        /*           "Error reading message from %s: %s", */
+        /*           stream_name, */
+        /*           r->errstr); */
+        /**/
+        /* mu_assert(reply->type == REDIS_REPLY_ARRAY, */
+        /*           "should be type array -> %d", */
+        /*           reply->type); */
+
+        if (reply->type != REDIS_REPLY_ARRAY || reply->elements == 0) {
+            debug("End reading stream messages in %s", stream_name);
+            goto end_reading;
+        }
+
+        debug("Elements: %zu", reply->elements);
+
+        for (size_t i = 0; i < reply->elements; i++) {
+            last_id = sdscpy(last_id, reply->element[i]->element[0]->str);
+
+            debug("Reading Entry ID: %s", last_id);
+            for (size_t j = 1; j < reply->element[i]->element[1]->elements;
+                 j += 2) {
+                debug("\t%s: %s",
+                      reply->element[i]->element[1]->element[j - 1]->str,
+                      reply->element[i]->element[1]->element[j]->str);
+            }
+            debug("Deleting Entry ID: %s", last_id);
+
+            reply2 = redisCommand(r, "XDEL %s %s", stream_name, last_id);
+            mu_assert(reply2 != NULL,
+                      "Error deletening message %s from %s: %s",
+                      last_id,
+                      stream_name,
+                      r->errstr);
+            freeReplyObject(reply2);
+        }
+        freeReplyObject(reply);
+    }
+
+end_reading:
+    sdsfree(last_id);
+    freeReplyObject(reply);
+    redisFree(r);
+    return 0;
+}
+
+void *generate_messages(void *vargp)
+{
+    redisContext *r;
+    redisReply   *reply;
+
+    int       proc_id   = getpid();
+    pthread_t thread_id = pthread_self();
+
+    const char *stream_name = vargp;
+
+    debug("consume thread %ld (%d) stream name = %s",
+          thread_id,
+          proc_id,
+          stream_name);
+
+    const static struct timeval timeout = {1, 500000}; // 1.5 seconds
+    r = redisConnectWithTimeout("127.0.0.1", 6379, timeout);
+    mu_assert(r != NULL, "Cannot connect to redis");
+    mu_assert(!r->err, "Error connecting to redis: %s", r->errstr);
+
+    /* Sending messages  */
+    debug("sending messages to stream");
+    for (int i = 0; i < 30; i++) {
+        reply = redisCommand(
+            r, "XADD %s * name %s id %d", stream_name, "messsage txt", i);
+        mu_assert(reply != NULL,
+                  "Error sending message to %s: %s",
+                  stream_name,
+                  r->errstr);
+        freeReplyObject(reply);
+    }
+
+    redisFree(r);
+
+    return 0;
+}
+
+char *test_streams(void)
+{
+    const char *stream_name = "cleancache";
+
+    /* pthread_t consumer_thread_id, generator_thread_id; */
+    /* pthread_create( */
+    /*     &generator_thread_id, NULL, generate_messages, (void *)stream_name);
+     */
+    /* pthread_create( */
+    /*     &consumer_thread_id, NULL, consume_stream, (void *)stream_name); */
+    /* pthread_join(generator_thread_id, NULL); */
+    /* pthread_join(consumer_thread_id, NULL); */
+
+    generate_messages((void *)stream_name);
+    consume_stream((void *)stream_name);
+
+    return 0;
+}
 
 char *test_closeconnection(void)
 {
