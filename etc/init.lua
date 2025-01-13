@@ -1,6 +1,49 @@
 -- Configuración del programa
-host = "127.0.0.1"
-port = 9090
+config = {
+  redis = {
+    host = "127.0.0.1",
+    port = 6379,
+    -- username = "",
+    -- password = "",
+    timeout = 2,
+  },
+
+  proxy = {
+    -- listen_addr = ""
+    listen_port = 15210,
+    remote_host = "127.0.0.1",
+    remote_port = 1521,
+    read_timeout = 5,
+    write_timeout = 5,
+
+    db_name = "oracle",
+    db_version = "21",
+  },
+}
+
+local function on_select(data)
+  return data
+end
+
+local function on_insert(data)
+  return data
+end
+
+local function on_update(data)
+  return data
+end
+
+local function on_create(data)
+  return data
+end
+
+local function on_alter(data)
+  return data
+end
+
+local function on_procedure(data)
+  return data
+end
 
 -- Definición de una función callback
 function on_data_received(data)
