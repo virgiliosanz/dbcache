@@ -1,12 +1,8 @@
 # My things
 build
-*.json
-.cache
-
-# My things
-build
 bin
 *.json
+.cache
 
 # Prerequisites
 *.d
