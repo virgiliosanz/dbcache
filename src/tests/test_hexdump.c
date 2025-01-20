@@ -1,3 +1,4 @@
+#undef NDBUG
 #include <core/hexdump.h>
 #include <core/minunit.h>
 #include <stdint.h>

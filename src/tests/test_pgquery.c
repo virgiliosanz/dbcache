@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "config_tests.h"
 #include <core/minunit.h>
 #include <pg_query.h>

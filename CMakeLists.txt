@@ -4,14 +4,15 @@ set(PROJECT_NAME dbcache)
 set(PROJ_VERSION 0.0.1)
 
 # set(CMAKE_BUILD_TYPE release)
-set(CMAKE_VERBOSE_MAKEFILE 1)
+set(CMAKE_BUILD_TYPE debug)
+set(CMAKE_VERBOSE_MAKEFILE 0)
 
 project(${PROJECT_NAME})
 enable_testing()
 
 # Enabke debug mode if not release is comming
-if (NOT CMAKE_BUILD_TYPE MATCHES release)
-  set(CMAKE_BUILD_TYPE debug)
+if (CMAKE_BUILD_TYPE MATCHES release)
+  add_definitions(-Ofast)
 endif()
 message("CMAKE_BUILD_TYPE = ${CMAKE_BUILD_TYPE}")
 

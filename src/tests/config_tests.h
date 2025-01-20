@@ -38,8 +38,15 @@ test_queries_t test_queries[] = {
      .tables = {"order_items", "products", "orders", "customers", 0}},
     {.query  = "insert into users (user_id, username, email) values (45, "
                "'vsanz', 'virgilio.sanz@redis.com')",
-     .tables = {"users"}},
+     .tables = {"users", 0}},
     {.query =
          "update users set email='virgilio.sanz@gmail.com' where user_id=45",
      .tables = {"users"}},
+    {.query = "delete from users where user_id=45", .tables = {"users", 0}},
+    {.query  = "CREATE TABLE Companies ( id int, name varchar(50), address "
+               "text, email varchar(50), phone varchar(10));",
+     .tables = {"companies"}},
+    {.query  = "ALTER TABLE Customers ADD phone varchar(10);",
+     .tables = {"customers", 0}},
+    {.query = "call proc2()", .tables = {0}},
     {.query = 0, .tables = {0}}};

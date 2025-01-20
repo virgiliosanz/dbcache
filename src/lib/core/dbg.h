@@ -21,7 +21,7 @@
 #define debug(M, ...)
 #else
 #define debug(M, ...)                                                          \
-    fprintf(stderr,                                                            \
+    fprintf(stdout,                                                            \
             "DEBUG %s:%d (%s): " M "\n",                                       \
             __FILENAME__,                                                      \
             __LINE__,                                                          \
@@ -49,7 +49,7 @@
             ##__VA_ARGS__)
 
 #define log_info(M, ...)                                                       \
-    fprintf(stderr,                                                            \
+    fprintf(stdout,                                                            \
             "[INFO] %s:%d (%s) :" M "\n",                                      \
             __FILENAME__,                                                      \
             __LINE__,                                                          \

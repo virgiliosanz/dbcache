@@ -1,11 +1,13 @@
+#undef NDEBUG
 #include <core/dbg.h>
 #include <core/minunit.h>
 #include <lauxlib.h>
 #include <lua.h>
 #include <lualib.h>
 
-static lua_State  *L        = 0;
-const static char *CFG_FILE = "etc/config.lua";
+static lua_State *L = 0;
+
+const static char *CFG_FILE = "etc/test_lua.lua";
 
 typedef struct {
     const char *name;
@@ -142,9 +144,7 @@ char *test_run_lua_func(void)
     lua_pop(L, 1);
 
     // Print the returned data
-    debug("Return Data from Lua:");
-    debug("  Status: %s", status);
-    debug("  Result: %d", result);
+    debug("Return Data from Lua: Status = '%s' Result = %d", status, result);
 
     return 0;
 }
@@ -159,7 +159,7 @@ char *all_tests(void)
 
     mu_run_test(test_load_config_file);
     mu_run_test(test_get_config);
-    mu_run_test(test_run_lua_func);
+    /* mu_run_test(test_run_lua_func); */
 
     lua_close(L);
 

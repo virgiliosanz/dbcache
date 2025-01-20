@@ -1,3 +1,4 @@
+#undef NDEBUG
 #include "config_tests.h"
 #include "read.h"
 #include "sds.h"
@@ -124,31 +125,33 @@ char *test_hash(void)
                   fingerprint_res.error->cursorpos);
         log_info("fingerprint_query: '%s'", fingerprint_res.fingerprint_str);
 
-        normalize_res = pg_query_normalize(q->query);
-        mu_assert(!normalize_res.error,
-                  "error: %s at %d",
-                  normalize_res.error->message,
-                  normalize_res.error->cursorpos);
-        log_info("normalized_query: '%s'", normalize_res.normalized_query);
+        if (q->tables[0] != 0) {
+            normalize_res = pg_query_normalize(q->query);
+            mu_assert(!normalize_res.error,
+                      "error: %s at %d",
+                      normalize_res.error->message,
+                      normalize_res.error->cursorpos);
+            log_info("normalized_query: '%s'", normalize_res.normalized_query);
 
-        reply = redisCommand(
-            c,
-            "HSET dbcache:query:%s:info table %s "
-            "normalized_id %s query %b normalized %b",
-            fingerprint_res.fingerprint_str, // this should be my key
-                                             // not the normlized one...
-            q->tables[0],
-            fingerprint_res.fingerprint_str,
-            q->query,
-            strlen(q->query),
-            normalize_res.normalized_query,
-            strlen(normalize_res.normalized_query));
+            reply = redisCommand(
+                c,
+                "HSET dbcache:query:%s:info table %s "
+                "normalized_id %s query %b normalized %b",
+                fingerprint_res.fingerprint_str, // this should be my key
+                                                 // not the normlized one...
+                q->tables[0],
+                fingerprint_res.fingerprint_str,
+                q->query,
+                strlen(q->query),
+                normalize_res.normalized_query,
+                strlen(normalize_res.normalized_query));
 
-        mu_assert(reply != NULL, "%s", c->errstr);
+            mu_assert(reply != NULL, "%s", c->errstr);
+            freeReplyObject(reply);
 
-        pg_query_free_normalize_result(normalize_res);
+            pg_query_free_normalize_result(normalize_res);
+        }
         pg_query_free_fingerprint_result(fingerprint_res);
-        freeReplyObject(reply);
         q++;
     }
 
