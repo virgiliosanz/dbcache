@@ -372,7 +372,7 @@ void add_connection(int serverfd)
                   error,
                   sizeof(error));
 
-        log_warn("Dropped connection %s:%s -> %s:%s, fd %d\n",
+        log_warn("Dropped connection %s:%s -> %s:%s, fd %d",
                  error,
                  p->localport,
                  p->remotehost,
@@ -413,7 +413,7 @@ void add_connection(int serverfd)
 
     conn_count++;
 
-    log_info("New connection %s:%s -> %s:%s, (%d, %d) -> (%d, %d)\n",
+    log_info("New connection %s:%s -> %s:%s, (%d, %d) -> (%d, %d)",
              empty->ip,
              p->localport,
              p->remotehost,
@@ -454,7 +454,7 @@ void close_connection(conn_t *c)
     close(c->fd[2]);
     close(c->fd[3]);
 
-    log_info("Closed connection %s:%s -> %s:%s, (%d, %d) -> (%d, %d)\n",
+    log_info("Closed connection %s:%s -> %s:%s, (%d, %d) -> (%d, %d)",
              c->ip,
              c->p->localport,
              c->p->remotehost,
@@ -626,6 +626,6 @@ size_t get_strings(uint8_t *buffer, size_t n)
 void print_strings(size_t n)
 {
     for (size_t i = 0; i < n; i++) {
-        debug("[%zu]: '%s'\n", i, strings[i]);
+        debug("[%zu]: '%s'", i, strings[i]);
     }
 }

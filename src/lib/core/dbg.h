@@ -8,6 +8,8 @@
 #include <stdio.h>
 #include <string.h>
 
+char *timestamp(void);
+
 // __FILENAME__ is defined in CMakelist.txt and passed to compiler
 #ifndef __FILENAME__
 #ifdef __FILE_NAME__
@@ -22,7 +24,8 @@
 #else
 #define debug(M, ...)                                                          \
     fprintf(stdout,                                                            \
-            "DEBUG %s:%d (%s): " M "\n",                                       \
+            "%s DEBUG [%s:%d] [%s] " M "\n",                                   \
+            timestamp(),                                                       \
             __FILENAME__,                                                      \
             __LINE__,                                                          \
             __func__,                                                          \
@@ -32,7 +35,8 @@
 #define clean_errno() (errno == 0 ? "" : strerror(errno))
 #define log_err(M, ...)                                                        \
     fprintf(stderr,                                                            \
-            "[ERROR] %s:%d (%s) %s: " M "\n",                                  \
+            "%s ERROR [%s:%d] [%s] %s " M "\n",                                \
+            timestamp(),                                                       \
             __FILENAME__,                                                      \
             __LINE__,                                                          \
             __func__,                                                          \
@@ -41,7 +45,8 @@
 
 #define log_warn(M, ...)                                                       \
     fprintf(stderr,                                                            \
-            "[WARN] %s:%d (%s) %s: " M "\n",                                   \
+            "%s WARN [%s:%d] [%s] %s " M "\n",                                 \
+            timestamp(),                                                       \
             __FILENAME__,                                                      \
             __LINE__,                                                          \
             __func__,                                                          \
@@ -50,7 +55,8 @@
 
 #define log_info(M, ...)                                                       \
     fprintf(stdout,                                                            \
-            "[INFO] %s:%d (%s) :" M "\n",                                      \
+            "%s INFO [%s:%d] [%s] " M "\n",                                    \
+            timestamp(),                                                       \
             __FILENAME__,                                                      \
             __LINE__,                                                          \
             __func__,                                                          \
