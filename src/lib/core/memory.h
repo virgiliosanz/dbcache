@@ -33,5 +33,5 @@ void *memdup(const void *src, size_t sz);
 #define ALLOC_FREE(var)                                                        \
     if (var) {                                                                 \
         free(var);                                                             \
-        var = NULL;                                                            \
+        var = 0;                                                               \
     }

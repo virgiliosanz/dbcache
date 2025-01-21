@@ -57,7 +57,7 @@ typedef struct buff {
     char   content[MAX_BUF];
 } buff_t;
 
-typedef struct connection {
+typedef struct conn {
     // Local R, Local W, Remote R, Remote W
     int      fd[4];
     int      ready[4];
@@ -66,7 +66,7 @@ typedef struct connection {
     buff_t   buffer[2];
 } conn_t;
 
-typedef enum direction { FROM_LOCAL, FROM_SERVER } dire_t;
+typedef enum direction { FROM_LOCAL, FROM_SERVER } direction_t;
 typedef struct epoll_event event_t;
 
 /**********************************************************************
@@ -92,13 +92,13 @@ static void     add_connection(int serverfd);
 static void     add_to_poll(int flags, int fd);
 static void     close_connection(conn_t *c);
 static void     delete_fd(int fd);
-static void     send_recv(int     from,
-                          int     to,
-                          int    *readReady,
-                          int    *writeReady,
-                          buff_t *b,
-                          conn_t *c,
-                          dire_t  direction);
+static void     send_recv(int         from,
+                          int         to,
+                          int        *readReady,
+                          int        *writeReady,
+                          buff_t     *b,
+                          conn_t     *c,
+                          direction_t direction);
 static void     set_non_blocking(int fd);
 static void     set_ready(int fd);
 static void     hexdump(FILE *f, uint8_t *buffer, size_t n, size_t width);
@@ -476,13 +476,13 @@ void delete_fd(int fd)
     }
 }
 
-void send_recv(int     from,
-               int     to,
-               int    *readReady,
-               int    *writeReady,
-               buff_t *b,
-               conn_t *c,
-               dire_t  direction)
+void send_recv(int         from,
+               int         to,
+               int        *readReady,
+               int        *writeReady,
+               buff_t     *b,
+               conn_t     *c,
+               direction_t direction)
 {
     int k, n;
 

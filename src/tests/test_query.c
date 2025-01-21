@@ -1,0 +1,92 @@
+#undef NDEBUG
+#include "config_tests.h"
+#include <core/minunit.h>
+#include <dbcache/query.h>
+
+void print_query_info(const query_info_t *qi)
+{
+
+    debug("query: %s", qi->query);
+    debug("normalized: %s", qi->normalized);
+
+    char *type;
+    switch (qi->type) {
+    case QT_SELECT:
+        type = "select";
+        break;
+    case QT_INSERT:
+        type = "insert";
+        break;
+    case QT_UPDATE:
+        type = "update";
+        break;
+    case QT_DELETE:
+        type = "delete";
+        break;
+    case QT_CREATE:
+        type = "create";
+        break;
+    case QT_ALTER:
+        type = "alter";
+        break;
+    case QT_PROCEDURE:
+        type = "procedure";
+        break;
+    case QT_UNKNOWN:
+    default:
+        type = "?";
+        break;
+    }
+    debug("Type: (%d) %s", qi->type, type);
+    debug("key: %s", qi->key);
+    debug("fingerprint: %s", qi->fingerprint);
+    debug("%zu tables:", qi->n_tables);
+    for (int i = 0; i < qi->n_tables; i++) {
+        debug("%s", qi->tables[i]);
+    }
+}
+
+char *test_query(void)
+{
+    query_info_t    qi;
+    int             found      = 0;
+    test_queries_t *test_query = test_queries;
+
+    query_info_init(&qi);
+
+    while (test_query->query != 0) {
+        query_parse(&qi, test_query->query);
+        print_query_info(&qi);
+
+        for (int i = 0; i < qi.n_tables; i++) {
+            /* log_info("\t %s", qi.tables[i]); */
+            for (int j = 0; test_query->tables[j] != 0; j++) {
+                if (0 == strcmp(qi.tables[i], test_query->tables[j])) {
+                    found++;
+                    break;
+                }
+            }
+        }
+        mu_assert(found == qi.n_tables,
+                  "number of tables found differ -> found %d != qi.n %zu",
+                  found,
+                  qi.n_tables);
+
+        found = 0;
+        test_query++;
+    }
+
+    query_info_free(&qi);
+    return 0;
+}
+
+char *all_tests(void)
+{
+    mu_suite_start();
+
+    mu_run_test(test_query);
+
+    return NULL;
+}
+
+RUN_TESTS(all_tests)

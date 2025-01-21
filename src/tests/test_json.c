@@ -16,7 +16,7 @@
 #define MAX_TABLE_NAME 255
 #define MAX_TYPE 10
 #define MAX_TOKENS 8192
-#define HASH_SIZE 17
+#define HASH_SIZE 16
 
 typedef enum QueryType {
     QI_UNKNOWN = 0,
@@ -134,7 +134,7 @@ char *get_json_info(const char *query)
 void qi_fill_key(QueryInfo *qi, const char *query)
 {
     XXH64_hash_t hash = XXH3_64bits(query, strlen(query));
-    snprintf(qi->key, HASH_SIZE, "%016lX", hash);
+    snprintf(qi->key, HASH_SIZE + 1, "%016lX", hash);
 }
 
 void qi_fill_fingerprint(QueryInfo *qi, const char *query)
