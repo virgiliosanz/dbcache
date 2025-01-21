@@ -3,6 +3,7 @@ build
 bin
 *.json
 .cache
+kk*
 
 # Prerequisites
 *.d
