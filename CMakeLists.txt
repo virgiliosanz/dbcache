@@ -11,18 +11,19 @@ project(${PROJECT_NAME})
 enable_testing()
 
 # Enabke debug mode if not release is comming
-if (CMAKE_BUILD_TYPE MATCHES release)
+if(CMAKE_BUILD_TYPE MATCHES release)
   add_definitions(-Ofast)
 endif()
 message("CMAKE_BUILD_TYPE = ${CMAKE_BUILD_TYPE}")
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-IF( EXISTS "${CMAKE_CURRENT_BINARY_DIR}/compile_commands.json" )
-  EXECUTE_PROCESS( COMMAND ${CMAKE_COMMAND} -E copy_if_different
-    ${CMAKE_CURRENT_BINARY_DIR}/compile_commands.json
-    ${CMAKE_CURRENT_SOURCE_DIR}/compile_commands.json
-)
-ENDIF()
+if(EXISTS "${CMAKE_CURRENT_BINARY_DIR}/compile_commands.json")
+  execute_process(
+    COMMAND
+      ${CMAKE_COMMAND} -E copy_if_different
+      ${CMAKE_CURRENT_BINARY_DIR}/compile_commands.json
+      ${CMAKE_CURRENT_SOURCE_DIR}/compile_commands.json)
+endif()
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_SOURCE_DIR}/bin/)
 
@@ -39,15 +40,12 @@ include(cmake/BuildPgQuery.cmake)
 include(cmake/BuildJsmn.cmake)
 include(cmake/BuildLua.cmake)
 
-set(THIRDPARTY_LIBRARIES ${PGQUERY_STATIC_LIBRARIES}
-                         ${HIREDIS_STATIC_LIBRARIES}
-                         ${JSMN_STATIC_LIBRARIES}
-                         ${LUA_STATIC_LIBRARIES})
+set(THIRDPARTY_LIBRARIES
+    ${PGQUERY_STATIC_LIBRARIES} ${HIREDIS_STATIC_LIBRARIES}
+    ${JSMN_STATIC_LIBRARIES} ${LUA_STATIC_LIBRARIES})
 
-set(THIRDPARTY_INCLUDES ${PGQUERY_INCLUDE_DIR}
-                        ${HIREDIS_INCLUDE_DIR}
-                        ${JSMN_INCLUDE_DIR}
-                        ${LUA_INCLUDE_DIR})
+set(THIRDPARTY_INCLUDES ${PGQUERY_INCLUDE_DIR} ${HIREDIS_INCLUDE_DIR}
+                        ${JSMN_INCLUDE_DIR} ${LUA_INCLUDE_DIR})
 
 # Add Include directories
 include_directories(src/lib)

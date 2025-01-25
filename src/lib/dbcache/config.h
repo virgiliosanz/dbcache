@@ -26,8 +26,8 @@ typedef struct conf_proxy {
 } conf_proxy_t;
 
 typedef struct conf_cache {
-    sds key_prefix;
-    int default_ttl;
+    sds    key_prefix;
+    size_t default_ttl; /* microseconds */
 } conf_cache_t;
 
 typedef struct conf_callbacks {
@@ -41,6 +41,7 @@ typedef struct conf_callbacks {
 
 typedef struct conf_entry {
     sds              key;
+    lua_State       *lua;
     conf_redis_t     redis;
     conf_proxy_t     proxy;
     conf_cache_t     cache;

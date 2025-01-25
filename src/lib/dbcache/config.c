@@ -1,10 +1,9 @@
 #include <core/dbg.h>
-#include <core/string.h>
 #include <dbcache/config.h>
 
-config_t CONF;
+config_t CFG;
 
-const config_t *theConfig(void) { return &CONF; }
+const config_t *theConfig(void) { return &CFG; }
 
 /* helpers to get data from lua */
 #define GET_STRING(field, name)                                                \
@@ -74,7 +73,9 @@ static void read_callbacks_config(lua_State *L, conf_callbacks_t *cb)
 #undef GET_STRING
 #undef GET_INT
 
-// Función para leer configuraciones completas desde Lua
+/**
+ * Reads lua config and fills the config_t structure into the global var
+ */
 bool conf_read_lua(lua_State *L)
 {
     conf_entry_t *entry;
@@ -83,13 +84,15 @@ bool conf_read_lua(lua_State *L)
     check(lua_istable(L, -1), "Invalid LUA conf");
     lua_pushnil(L);
 
-    CONF.n = 0;
+    CFG.n = 0;
     while (lua_next(L, -2) != 0) {
         check(lua_istable(L, -1), "Error reading config..");
 
-        entry      = &CONF.entries[CONF.n];
+        entry      = &CFG.entries[CFG.n];
         entry->key = sdsnew(lua_tostring(L, -2));
         log_info("reading config for: %s", entry->key);
+
+        entry->lua = L;
 
         lua_getfield(L, -1, "redis");
         if (lua_istable(L, -1)) {
@@ -125,8 +128,8 @@ bool conf_read_lua(lua_State *L)
 
         /* Next config entry*/
         lua_pop(L, 1);
-        CONF.n++;
-        check(MAX_CONFIG_ENTRIES != CONF.n,
+        CFG.n++;
+        check(MAX_CONFIG_ENTRIES != CFG.n,
               "Too many configs = %d",
               MAX_CONFIG_ENTRIES);
     }

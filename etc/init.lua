@@ -36,7 +36,7 @@ GlobalRedis = {
   port = 6379,
   -- username = "default",
   -- password = "redis",
-  timeout = 2,
+  timeout = 500, -- 500 miliseconds = 0.5 secs
 }
 DefaultTTL = 86400
 

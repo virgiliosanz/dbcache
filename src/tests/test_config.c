@@ -40,7 +40,7 @@ char *test_config(void)
         log_info("[%s] Cache:", entry->key);
         log_info("[%s]   Prefix: %s", entry->key, entry->cache.key_prefix);
         log_info(
-            "[%s]   Default TTL: %d", entry->key, entry->cache.default_ttl);
+            "[%s]   Default TTL: %zu", entry->key, entry->cache.default_ttl);
 
         /* if (0 == configs[i].redis.username[0]) { */
         /*     printf("username is empty\n"); */

@@ -86,7 +86,7 @@ static char strings[MAX_STRINGS][MAX_QUERY_SIZE + 1];
 static conn_t  *find_empty(void);
 static int      create_client_socket(char *address, char *port);
 static int      create_server_socket(char *address, char *port);
-static bool     setup_proxies(const config_t *conf, proxy_t *proxies);
+static bool     setup_proxies(const config_t *cfg, proxy_t *proxies);
 static proxy_t *find_proxy(int fd);
 static void     add_connection(int serverfd);
 static void     add_to_poll(int flags, int fd);
@@ -105,16 +105,16 @@ static void     hexdump(FILE *f, uint8_t *buffer, size_t n, size_t width);
 static size_t   get_strings(uint8_t *buffer, size_t n);
 static void     print_strings(size_t n);
 
-void proxy_run(lua_State *L, config_t *conf)
+void proxy_run(lua_State *L, config_t *cfg)
 {
     int     fds, found, serverfd;
-    proxy_t p[conf->n];
+    proxy_t p[cfg->n];
 
-    memset(p, 0, conf->n);
+    memset(p, 0, cfg->n);
     proxies = p;
 
-    proxies_count = conf->n;
-    bool ret      = setup_proxies(conf, proxies);
+    proxies_count = cfg->n;
+    bool ret      = setup_proxies(cfg, proxies);
     check(ret, "Could not setup proxies...");
 
     epoll_fd = epoll_create1(0);
@@ -298,17 +298,17 @@ error:
     return -1;
 }
 
-bool setup_proxies(const config_t *conf, proxy_t *proxies)
+bool setup_proxies(const config_t *cfg, proxy_t *proxies)
 {
-    check(conf->n > 0, "No proxies configuration found");
-    check(conf->n < MAX_CONNECTIONS,
+    check(cfg->n > 0, "No proxies configuration found");
+    check(cfg->n < MAX_CONNECTIONS,
           "Too many configurations: %d of %d max",
-          conf->n,
+          cfg->n,
           MAX_CONNECTIONS) const conf_proxy_t *cp;
 
-    for (int i = 0; i < conf->n; i++) {
+    for (int i = 0; i < cfg->n; i++) {
         proxy_t p = {0};
-        cp        = &conf->entries[i].proxy;
+        cp        = &cfg->entries[i].proxy;
 
         p.localhost  = cp->listen_addr;
         p.localport  = sdscatprintf(sdsempty(), "%d", cp->listen_port);

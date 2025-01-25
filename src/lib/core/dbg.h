@@ -10,7 +10,6 @@
 
 char *timestamp(void);
 
-// __FILENAME__ is defined in CMakelist.txt and passed to compiler
 #ifndef __FILENAME__
 #ifdef __FILE_NAME__
 #define __FILENAME__ __FILE_NAME__
@@ -24,42 +23,38 @@ char *timestamp(void);
 #else
 #define debug(M, ...)                                                          \
     fprintf(stdout,                                                            \
-            "%s DEBUG [%s:%d] [%s] " M "\n",                                   \
+            "%s DEBUG [%s:%d] " M "\n",                                        \
             timestamp(),                                                       \
             __FILENAME__,                                                      \
             __LINE__,                                                          \
-            __func__,                                                          \
             ##__VA_ARGS__)
 #endif
 
 #define clean_errno() (errno == 0 ? "" : strerror(errno))
 #define log_err(M, ...)                                                        \
     fprintf(stderr,                                                            \
-            "%s ERROR [%s:%d] [%s] %s " M "\n",                                \
+            "%s ERROR [%s:%d] [%s]: " M "\n",                                  \
             timestamp(),                                                       \
             __FILENAME__,                                                      \
             __LINE__,                                                          \
-            __func__,                                                          \
             clean_errno(),                                                     \
             ##__VA_ARGS__)
 
 #define log_warn(M, ...)                                                       \
     fprintf(stderr,                                                            \
-            "%s WARN [%s:%d] [%s] %s " M "\n",                                 \
+            "%s WARN [%s:%d] [%s]: " M "\n",                                   \
             timestamp(),                                                       \
             __FILENAME__,                                                      \
             __LINE__,                                                          \
-            __func__,                                                          \
             clean_errno(),                                                     \
             ##__VA_ARGS__)
 
 #define log_info(M, ...)                                                       \
     fprintf(stdout,                                                            \
-            "%s INFO [%s:%d] [%s] " M "\n",                                    \
+            "%s INFO [%s:%d] " M "\n",                                         \
             timestamp(),                                                       \
             __FILENAME__,                                                      \
             __LINE__,                                                          \
-            __func__,                                                          \
             ##__VA_ARGS__)
 
 #define check(A, M, ...)                                                       \

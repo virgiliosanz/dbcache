@@ -1,11 +1,11 @@
 #undef NDEBUG
 #include "config_tests.h"
-#include "read.h"
-#include "sds.h"
 #include <core/minunit.h>
 #include <hiredis.h>
 #include <pg_query.h>
 #include <pthread.h>
+#include <read.h>
+#include <sds.h>
 #include <stdint.h>
 #include <string.h>
 #include <sys/time.h>
