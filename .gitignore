@@ -4,6 +4,7 @@ bin
 *.json
 .cache
 kk*
+data
 
 # Prerequisites
 *.d

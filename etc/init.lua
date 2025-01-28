@@ -1,4 +1,4 @@
-OraCallbacks = {
+Callbacks = {
   on_select = function(data)
     print("[LUA] Ejecutando mydb1_on_select con data:", data)
 
@@ -31,7 +31,7 @@ OraCallbacks = {
   end,
 }
 
-GlobalRedis = {
+Redis = {
   host = "127.0.0.1",
   port = 6379,
   -- username = "default",
@@ -43,7 +43,7 @@ DefaultTTL = 86400
 -- Configuración del programa
 Config = {
   ora = {
-    redis = GlobalRedis,
+    redis = Redis,
     proxy = {
       listen_addr = "0.0.0.0",
       listen_port = 15210,
@@ -56,10 +56,10 @@ Config = {
       key_prefix = "dbc:ora",
       default_ttl = DefaultTTL,
     },
-    callbacks = OraCallbacks,
+    callbacks = Callbacks,
   },
   db2 = {
-    redis = GlobalRedis,
+    redis = Redis,
     proxy = {
       listen_addr = "0.0.0.0",
       listen_port = 50001,
@@ -72,10 +72,10 @@ Config = {
       key_prefix = "dbc:db2",
       default_ttl = DefaultTTL,
     },
-    callbacks = OraCallbacks,
+    callbacks = Callbacks,
   },
   mssql = {
-    redis = GlobalRedis,
+    redis = Redis,
     proxy = {
       listen_addr = "0.0.0.0",
       listen_port = 14330,
@@ -88,26 +88,26 @@ Config = {
       key_prefix = "dbc:mmsql",
       default_ttl = DefaultTTL,
     },
-    callbacks = OraCallbacks,
+    callbacks = Callbacks,
   },
   psql = {
-    redis = GlobalRedis,
+    redis = Redis,
     proxy = {
       listen_addr = "0.0.0.0",
       listen_port = 54320,
       remote_host = "192.168.0.33",
       remote_port = 5432,
-      db_name = "postgresql",
+      db_name = "pgsql",
       db_version = "X",
     },
     cache = {
-      key_prefix = "dbc:psql",
+      key_prefix = "dbc:pgsql",
       default_ttl = DefaultTTL,
     },
-    callbacks = OraCallbacks,
+    callbacks = Callbacks,
   },
   mysql = {
-    redis = GlobalRedis,
+    redis = Redis,
     proxy = {
       listen_addr = "0.0.0.0",
       listen_port = 33060,
@@ -120,6 +120,6 @@ Config = {
       key_prefix = "dbc:mysql",
       default_ttl = DefaultTTL,
     },
-    callbacks = OraCallbacks,
+    callbacks = Callbacks,
   },
 }

@@ -8,6 +8,9 @@
 
 /* #define MAX_JSON_TOKENS 8192 */
 #define MAX_JSON_TOKENS 16384
+#define TABLES_INIT_SIZE (4)
+
+#define QI_NULL_ERR "query_info is null"
 
 static void hash_query(query_info_t *qi);
 static bool fingerprint_query(query_info_t *qi);
@@ -15,11 +18,9 @@ static bool normalize_query(query_info_t *qi);
 static void query_info_reset(query_info_t *qi);
 static bool fill_type_and_tables(query_info_t *qi);
 
-static void add_table(query_info_t *qi, sds table);
-
 bool query_parse(query_info_t *qi, char *query)
 {
-    check(qi, "struct query info is empty");
+    check(qi, QI_NULL_ERR);
     check(query, "query is empty");
 
     bool r;
@@ -32,10 +33,11 @@ bool query_parse(query_info_t *qi, char *query)
     check(r, "Error geeting tables");
 
     if (QT_UNKNOWN == qi->type) {
-        log_info("Unknown query type: %s", query);
+        debug("Unknown query type: %s", query);
     } else if (QT_PROCEDURE == qi->type) {
         debug("Procedure: %s", query);
     } else {
+        debug("proper query: %s", query);
         r = fingerprint_query(qi);
         check(r, "Error fingerpring query");
 
@@ -51,27 +53,36 @@ error:
     return false;
 }
 
-void query_info_init(query_info_t *qi)
+query_info_t *query_info_alloc(void)
 {
-    qi->type  = QT_UNKNOWN;
-    qi->query = sdsnew("query");
-    /* qi->normalized     = sdsempty(); */
-    qi->normalized     = sdsnew("normalized");
-    qi->key[0]         = 0;
-    qi->fingerprint[0] = 0;
-    qi->n_tables       = 0;
-    for (int i = 0; i < MAX_TABLES; i++) {
-        qi->tables[i] = sdsnew("table");
-    }
+    query_info_t *qi =
+        ALLOC_INIT(query_info_t,
+                   {.type           = QT_UNKNOWN,
+                    .query          = sdsempty(),
+                    .normalized     = sdsempty(),
+                    .key[0]         = 0,
+                    .fingerprint[0] = 0,
+                    .tables         = sds_array_alloc(TABLES_INIT_SIZE)});
+    check_mem(qi);
+    check_mem(qi->key);
+    check_mem(qi->normalized);
+    check_mem(qi->tables);
+
+    return qi;
+
+error:
+    query_info_free(qi);
+    return NULL;
 }
 
 void query_info_free(query_info_t *qi)
 {
+    if (!qi) return;
+
     sdsfree(qi->query);
     sdsfree(qi->normalized);
-    for (int i = 0; i < MAX_TABLES; i++) {
-        sdsfree(qi->tables[i]);
-    }
+    sds_array_free(qi->tables);
+    ALLOC_FREE(qi);
 }
 
 /*************************************
@@ -80,20 +91,22 @@ void query_info_free(query_info_t *qi)
 
 static void query_info_reset(query_info_t *qi)
 {
+    check(qi, QI_NULL_ERR);
+
     qi->type = QT_UNKNOWN;
     sdsclear(qi->query);
     sdsclear(qi->normalized);
     qi->key[0]         = 0;
     qi->fingerprint[0] = 0;
-    for (int i = 0; i < qi->n_tables; i++) {
-        sdsclear(qi->tables[i]);
-    }
-    qi->n_tables = 0;
+    sds_array_reset(qi->tables);
+
+error:
+    return;
 }
 
 static void hash_query(query_info_t *qi)
 {
-    check(qi, "query is empty");
+    check(qi, QI_NULL_ERR);
 
     XXH64_hash_t hash = XXH3_64bits(qi->query, strlen(qi->query));
     snprintf(qi->key, HASH_KEY_SIZE + 1, "%016lX", hash);
@@ -105,6 +118,8 @@ error:
 static bool fingerprint_query(query_info_t *qi)
 {
     PgQueryFingerprintResult result;
+
+    check(qi, QI_NULL_ERR);
 
     result = pg_query_fingerprint(qi->query);
     check(!result.error,
@@ -126,6 +141,9 @@ error:
 static bool normalize_query(query_info_t *qi)
 {
     PgQueryNormalizeResult result;
+
+    check(qi, QI_NULL_ERR);
+
     result = pg_query_normalize(qi->query);
     check(!result.error,
           "error normalizing query: %s at %d on %s",
@@ -142,35 +160,14 @@ error:
     return false;
 }
 
-static void add_table(query_info_t *qi, sds table)
-{
-    int i;
-    check(MAX_TABLES >= qi->n_tables,
-          "To many tables! curr = %zu max = %d",
-          qi->n_tables,
-          MAX_TABLES);
-
-    for (i = 0; i < qi->n_tables; i++) {
-        if (0 == sdscmp(qi->tables[i], table)) break;
-    }
-
-    if (i != qi->n_tables) return; /* Table in list */
-
-    qi->tables[qi->n_tables] =
-        sdscpylen(qi->tables[qi->n_tables], table, sdslen(table));
-    qi->n_tables++;
-
-error:
-    return;
-}
-
 static bool fill_type_and_tables(query_info_t *qi)
 {
-
     jsmntok_t          t[MAX_JSON_TOKENS];
     jsmn_parser        parser;
     bool               found_stmt = false;
     PgQueryParseResult result;
+
+    check(qi, QI_NULL_ERR);
 
     result = pg_query_parse(qi->query);
     check(!result.error,
@@ -210,7 +207,7 @@ static bool fill_type_and_tables(query_info_t *qi)
                     len = curr_at.end - curr_at.start;
                     sdscpylen(value, &result.parse_tree[curr_at.start], len);
                     /* log_info("table: %s", value); */
-                    add_table(qi, value);
+                    sds_array_add(qi->tables, value);
                 }
             }
 
@@ -229,6 +226,9 @@ static bool fill_type_and_tables(query_info_t *qi)
                     found_stmt = true;
                 } else if (strncmp(value, "CreateStmt", 10) == 0) {
                     qi->type   = QT_CREATE;
+                    found_stmt = true;
+                } else if (strncmp(value, "DropStmt", 10) == 0) {
+                    qi->type   = QT_DROP;
                     found_stmt = true;
                 } else if (strncmp(value, "AlterTableStmt", 14) == 0) {
                     qi->type   = QT_ALTER;

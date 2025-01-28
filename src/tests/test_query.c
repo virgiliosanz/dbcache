@@ -40,43 +40,44 @@ void print_query_info(const query_info_t *qi)
     debug("Type: (%d) %s", qi->type, type);
     debug("key: %s", qi->key);
     debug("fingerprint: %s", qi->fingerprint);
-    debug("%zu tables:", qi->n_tables);
-    for (int i = 0; i < qi->n_tables; i++) {
-        debug("%s", qi->tables[i]);
+    debug("%zu tables:", sds_array_len(qi->tables));
+    for (int i = 0; i < sds_array_len(qi->tables); i++) {
+        debug("%s", sds_array_get(qi->tables, i));
     }
 }
 
 char *test_query(void)
 {
-    query_info_t    qi;
+    query_info_t   *qi;
     int             found      = 0;
     test_queries_t *test_query = test_queries;
 
-    query_info_init(&qi);
+    qi = query_info_alloc();
 
     while (test_query->query != 0) {
-        query_parse(&qi, test_query->query);
-        print_query_info(&qi);
+        query_parse(qi, test_query->query);
+        print_query_info(qi);
 
-        for (int i = 0; i < qi.n_tables; i++) {
+        for (int i = 0; i < sds_array_len(qi->tables); i++) {
             /* log_info("\t %s", qi.tables[i]); */
             for (int j = 0; test_query->tables[j] != 0; j++) {
-                if (0 == strcmp(qi.tables[i], test_query->tables[j])) {
+                if (0 == strcmp(sds_array_get(qi->tables, i),
+                                test_query->tables[j])) {
                     found++;
                     break;
                 }
             }
         }
-        mu_assert(found == qi.n_tables,
+        mu_assert(found == sds_array_len(qi->tables),
                   "number of tables found differ -> found %d != qi.n %zu",
                   found,
-                  qi.n_tables);
+                  sds_array_len(qi->tables));
 
         found = 0;
         test_query++;
     }
 
-    query_info_free(&qi);
+    query_info_free(qi);
     return 0;
 }
 

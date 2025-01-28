@@ -10,27 +10,30 @@ set(CMAKE_VERBOSE_MAKEFILE 0)
 project(${PROJECT_NAME})
 enable_testing()
 
-# Enabke debug mode if not release is comming
+# Enable debug mode if not release is comming
 if(CMAKE_BUILD_TYPE MATCHES release)
   add_definitions(-Ofast)
+else()
+  add_definitions(-ggdb)
 endif()
 message("CMAKE_BUILD_TYPE = ${CMAKE_BUILD_TYPE}")
 
-set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-if(EXISTS "${CMAKE_CURRENT_BINARY_DIR}/compile_commands.json")
-  execute_process(
-    COMMAND
-      ${CMAKE_COMMAND} -E copy_if_different
-      ${CMAKE_CURRENT_BINARY_DIR}/compile_commands.json
-      ${CMAKE_CURRENT_SOURCE_DIR}/compile_commands.json)
-endif()
-
+set (CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(COMPILATION_DB "${PROJECT_SOURCE_DIR}/compile_commands.json")
+add_custom_command (OUTPUT "${COMPILATION_DB}"
+  COMMAND "${CMAKE_COMMAND}" -E create_symlink
+    "${PROJECT_BINARY_DIR}/compile_commands.json"
+    "${PROJECT_SOURCE_DIR}/compile_commands.json"
+  COMMENT "symlinking compilation database"
+)
+add_custom_target(link_compile_commands_json ALL
+  DEPENDS "${COMPILATION_DB}"
+  COMMENT "link commands for lsp")
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_SOURCE_DIR}/bin/)
 
 # Make compaining compiler if gcc
 if(CMAKE_COMPILER_IS_GNUCC)
-  # add_definitions(-Wall -Werror -ansi -pedantic -std=c11)
-  add_definitions(-Wall -ansi -pedantic -std=gnu11)
+  add_definitions(-Wall -Werror -ansi -pedantic -std=gnu11)
 endif(CMAKE_COMPILER_IS_GNUCC)
 
 find_package(Threads)
@@ -39,13 +42,15 @@ include(cmake/BuildHiredis.cmake)
 include(cmake/BuildPgQuery.cmake)
 include(cmake/BuildJsmn.cmake)
 include(cmake/BuildLua.cmake)
+include(cmake/BuildLibevent.cmake)
 
-set(THIRDPARTY_LIBRARIES
-    ${PGQUERY_STATIC_LIBRARIES} ${HIREDIS_STATIC_LIBRARIES}
-    ${JSMN_STATIC_LIBRARIES} ${LUA_STATIC_LIBRARIES})
+set(THIRDPARTY_LIBRARIES ${PGQUERY_STATIC_LIBRARIES} ${HIREDIS_STATIC_LIBRARIES}
+                         ${JSMN_STATIC_LIBRARIES} ${LUA_STATIC_LIBRARIES}
+                         ${LIBEVENT_STATIC_LIBRARIES})
 
 set(THIRDPARTY_INCLUDES ${PGQUERY_INCLUDE_DIR} ${HIREDIS_INCLUDE_DIR}
-                        ${JSMN_INCLUDE_DIR} ${LUA_INCLUDE_DIR})
+                        ${JSMN_INCLUDE_DIR} ${LUA_INCLUDE_DIR}
+                        ${LIBEVENT_INCLUDE_DIR})
 
 # Add Include directories
 include_directories(src/lib)

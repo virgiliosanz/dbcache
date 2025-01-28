@@ -7,14 +7,11 @@
 sds_array_t *sds_array_alloc(size_t initial_size)
 {
     sds_array_t *sa = ALLOC_INIT(
-        sds_array_t, {.capacity = initial_size, .len = 0, .strings = 0});
+        sds_array_t, {.capacity = initial_size, .len = 0, .strs = 0});
     check_mem(sa);
 
-    sa->strings = calloc(initial_size, sizeof(sds));
-    check_mem(sa->strings);
-
-    for (size_t i = 0; i < sa->capacity; i++)
-        sa->strings[i] = sdsempty();
+    sa->strs = calloc(initial_size, sizeof(sds));
+    check_mem(sa->strs);
 
     return sa;
 
@@ -26,26 +23,51 @@ error:
 void sds_array_free(sds_array_t *sa)
 {
     if (!sa) return;
-    if (sa->strings) {
+    if (sa->strs) {
         for (size_t i = 0; i < sa->capacity; i++)
-            sdsfree(sa->strings[i]);
+            sdsfree(sa->strs[i]);
     }
+    ALLOC_FREE(sa->strs);
     ALLOC_FREE(sa);
 }
 
+#define sds_check_realloc(sa)                                                  \
+    if (sa->len == sa->capacity) {                                             \
+        size_t new_capacity = 0;                                               \
+        new_capacity        = sa->capacity * 2;                                \
+        sa->strs            = realloc(sa->strs, new_capacity * sizeof(sds));   \
+        check_mem(sa->strs);                                                   \
+        sa->capacity = new_capacity;                                           \
+    }
+
 sds_array_t *sds_array_add(sds_array_t *sa, sds s)
 {
-    if (sa->len == sa->capacity) {
-        size_t new_capacity = sa->capacity * 2;
-        sa->strings         = realloc(sa->strings, new_capacity * sizeof(sds));
-        check_mem(sa->strings);
-        for (size_t i = sa->capacity; i < new_capacity; i++) {
-            sa->strings[i] = sdsempty();
-            check_mem(sa->strings[i]);
-        }
-        sa->capacity = new_capacity;
+
+    sds_check_realloc(sa);
+
+    if (sa->strs[sa->len]) {
+        sa->strs[sa->len] = sdscpylen(sa->strs[sa->len], s, sdslen(s));
+    } else {
+        sa->strs[sa->len] = sdsdup(s);
     }
-    sa->strings[sa->len] = sdscpylen(sa->strings[sa->len], s, sdslen(s));
+    sa->len++;
+
+    return sa;
+
+error:
+    return NULL;
+}
+
+sds_array_t *sds_array_add_s(sds_array_t *sa, const char *s, size_t len)
+{
+
+    sds_check_realloc(sa);
+
+    if (sa->strs[sa->len]) {
+        sa->strs[sa->len] = sdscpylen(sa->strs[sa->len], s, len);
+    } else {
+        sa->strs[sa->len] = sdsnewlen(s, len);
+    }
     sa->len++;
 
     return sa;

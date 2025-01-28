@@ -3,16 +3,13 @@
 
 config_t CFG;
 
-const config_t *theConfig(void) { return &CFG; }
+config_t *theConfig(void) { return &CFG; }
 
 /* helpers to get data from lua */
 #define GET_STRING(field, name)                                                \
     lua_getfield(L, -1, name);                                                 \
     if (lua_isstring(L, -1)) {                                                 \
         field = sdsnew(luaL_checkstring(L, -1));                               \
-                                                                               \
-    } else {                                                                   \
-        log_info("'%s', is empty", name);                                      \
     }                                                                          \
     lua_pop(L, 1);
 
@@ -28,7 +25,7 @@ const config_t *theConfig(void) { return &CFG; }
     } else {                                                                   \
         lua_pop(L, 1);                                                         \
         field = LUA_NOREF;                                                     \
-        log_warn("'%s' is empty.", name);                                      \
+        log_warn("Callback '%s' is empty.", name);                             \
     }
 
 static void read_redis_config(lua_State *L, conf_redis_t *redis)
@@ -60,7 +57,6 @@ static void read_cache_config(lua_State *L, conf_cache_t *cache)
 // Función para leer las referencias de "callbacks"
 static void read_callbacks_config(lua_State *L, conf_callbacks_t *cb)
 {
-
     GET_REF(cb->on_select, "on_select");
     GET_REF(cb->on_insert, "on_insert");
     GET_REF(cb->on_update, "on_update");
@@ -78,61 +74,44 @@ static void read_callbacks_config(lua_State *L, conf_callbacks_t *cb)
  */
 bool conf_read_lua(lua_State *L)
 {
-    conf_entry_t *entry;
-
     lua_getglobal(L, "Config");
     check(lua_istable(L, -1), "Invalid LUA conf");
     lua_pushnil(L);
+    lua_pop(L, 1);
 
-    CFG.n = 0;
-    while (lua_next(L, -2) != 0) {
-        check(lua_istable(L, -1), "Error reading config..");
+    CFG.lua = L;
 
-        entry      = &CFG.entries[CFG.n];
-        entry->key = sdsnew(lua_tostring(L, -2));
-        log_info("reading config for: %s", entry->key);
-
-        entry->lua = L;
-
-        lua_getfield(L, -1, "redis");
-        if (lua_istable(L, -1)) {
-            read_redis_config(L, &entry->redis);
-        } else {
-            log_warn("Entry '%s' is not a lua struct/table", "redis");
-        }
-        lua_pop(L, 1);
-
-        lua_getfield(L, -1, "proxy");
-        if (lua_istable(L, -1)) {
-            read_proxy_config(L, &entry->proxy);
-        } else {
-            log_warn("Entry '%s' is not a lua struct/table", "proxy");
-        }
-        lua_pop(L, 1);
-
-        lua_getfield(L, -1, "cache");
-        if (lua_istable(L, -1)) {
-            read_cache_config(L, &entry->cache);
-        } else {
-            log_warn("Entry '%s' is not a lua struct/table", "cache");
-        }
-        lua_pop(L, 1);
-
-        lua_getfield(L, -1, "callbacks");
-        if (lua_istable(L, -1)) {
-            read_callbacks_config(L, &entry->callbacks);
-        } else {
-            log_warn("Entry '%s' is not a lua struct/table", "callbacks");
-        }
-        lua_pop(L, 1);
-
-        /* Next config entry*/
-        lua_pop(L, 1);
-        CFG.n++;
-        check(MAX_CONFIG_ENTRIES != CFG.n,
-              "Too many configs = %d",
-              MAX_CONFIG_ENTRIES);
+    lua_getfield(L, -1, "redis");
+    if (lua_istable(L, -1)) {
+        read_redis_config(L, &CFG.redis);
+    } else {
+        log_warn("Entry '%s' is not a lua struct/table", "redis");
     }
+    lua_pop(L, 1);
+
+    lua_getfield(L, -1, "proxy");
+    if (lua_istable(L, -1)) {
+        read_proxy_config(L, &CFG.proxy);
+    } else {
+        log_warn("Entry '%s' is not a lua struct/table", "proxy");
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, -1, "cache");
+    if (lua_istable(L, -1)) {
+        read_cache_config(L, &CFG.cache);
+    } else {
+        log_warn("Entry '%s' is not a lua struct/table", "cache");
+    }
+    lua_pop(L, 1);
+
+    lua_getfield(L, -1, "callbacks");
+    if (lua_istable(L, -1)) {
+        read_callbacks_config(L, &CFG.callbacks);
+    } else {
+        log_warn("Entry '%s' is not a lua struct/table", "callbacks");
+    }
+    lua_pop(L, 1);
 
     lua_pop(L, 1);
     return true;
@@ -140,4 +119,18 @@ bool conf_read_lua(lua_State *L)
 error:
     lua_pop(L, 1);
     return false;
+}
+
+void conf_free(void)
+{
+    sdsfree(CFG.redis.host);
+    sdsfree(CFG.redis.username);
+    sdsfree(CFG.redis.password);
+
+    sdsfree(CFG.proxy.listen_addr);
+    sdsfree(CFG.proxy.remote_host);
+    sdsfree(CFG.proxy.db_name);
+    sdsfree(CFG.proxy.db_version);
+
+    sdsfree(CFG.cache.key_prefix);
 }

@@ -10,5 +10,5 @@ typedef struct cache {
     size_t        default_ttl;
 } cache_t;
 
-cache_t *cache_new(const conf_entry_t *conf);
+cache_t *cache_new(config_t *cfg);
 void     cache_free(cache_t *cache);

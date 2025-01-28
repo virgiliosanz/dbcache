@@ -22,7 +22,7 @@ char *timestamp(void);
 #define debug(M, ...)
 #else
 #define debug(M, ...)                                                          \
-    fprintf(stdout,                                                            \
+    fprintf(stderr,                                                            \
             "%s DEBUG [%s:%d] " M "\n",                                        \
             timestamp(),                                                       \
             __FILENAME__,                                                      \
@@ -50,7 +50,7 @@ char *timestamp(void);
             ##__VA_ARGS__)
 
 #define log_info(M, ...)                                                       \
-    fprintf(stdout,                                                            \
+    fprintf(stderr,                                                            \
             "%s INFO [%s:%d] " M "\n",                                         \
             timestamp(),                                                       \
             __FILENAME__,                                                      \

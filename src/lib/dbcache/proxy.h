@@ -1,6 +1,12 @@
 #pragma once
 
 #include <dbcache/config.h>
-#include <lua.h>
+#include <dbcache/db.h>
 
-void proxy_run(lua_State *L, const config_t *cfg);
+typedef struct proxy {
+    db_protocol_t *dbps;
+    size_t         connections;
+    config_t      *cfg;
+} proxy_t;
+
+bool proxy_serve(void);

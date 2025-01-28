@@ -10,4 +10,13 @@ foreach(t_file ${TESTS})
     NAME ${t_name}
     COMMAND ${t_name}
     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+
+  # add_test(NAME ${t_name}_memchecked_test
+  #   COMMAND valgrind
+  #     --error-exitcode=1
+  #     --tool=memcheck
+  #     --leak-check=full
+  #     --errors-for-leak-kinds=definite
+  #     --show-leak-kinds=definite $<TARGET_FILE:${t_name}>
+  #   WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 endforeach(t_file ${TESTS})
