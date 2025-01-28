@@ -74,6 +74,10 @@ static void read_callbacks_config(lua_State *L, conf_callbacks_t *cb)
  */
 bool conf_read_lua(lua_State *L)
 {
+    check(L, "lua object is null");
+
+    debug("reading config from lua object");
+
     lua_getglobal(L, "Config");
     check(lua_istable(L, -1), "Invalid LUA conf");
     lua_pushnil(L);
@@ -81,6 +85,7 @@ bool conf_read_lua(lua_State *L)
 
     CFG.lua = L;
 
+    debug("lua - reading redis config");
     lua_getfield(L, -1, "redis");
     if (lua_istable(L, -1)) {
         read_redis_config(L, &CFG.redis);
@@ -89,6 +94,7 @@ bool conf_read_lua(lua_State *L)
     }
     lua_pop(L, 1);
 
+    debug("lua - reading proxy config");
     lua_getfield(L, -1, "proxy");
     if (lua_istable(L, -1)) {
         read_proxy_config(L, &CFG.proxy);
@@ -97,6 +103,7 @@ bool conf_read_lua(lua_State *L)
     }
     lua_pop(L, 1);
 
+    debug("lua - reading cache config");
     lua_getfield(L, -1, "cache");
     if (lua_istable(L, -1)) {
         read_cache_config(L, &CFG.cache);
@@ -105,6 +112,7 @@ bool conf_read_lua(lua_State *L)
     }
     lua_pop(L, 1);
 
+    debug("lua - reading callbacks config");
     lua_getfield(L, -1, "callbacks");
     if (lua_istable(L, -1)) {
         read_callbacks_config(L, &CFG.callbacks);
@@ -114,6 +122,7 @@ bool conf_read_lua(lua_State *L)
     lua_pop(L, 1);
 
     lua_pop(L, 1);
+    debug("lua - read configuration complete");
     return true;
 
 error:

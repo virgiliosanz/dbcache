@@ -1,3 +1,4 @@
+#include <core/dbg.h>
 #include <memory.h>
 #include <stdlib.h>
 
@@ -5,4 +6,23 @@ void *memdup(const void *src, size_t sz)
 {
     void *mem = malloc(sz);
     return mem ? memcpy(mem, src, sz) : NULL;
+}
+
+void *realloc_zero(void *ptr, size_t old_size, size_t new_size)
+{
+    check(new_size > old_size,
+          "realloc_zero new_size (%zu) not bigger than old_size (%zu)",
+          new_size,
+          old_size);
+
+    void *ptr_new = realloc(ptr, new_size);
+    check_mem(ptr_new);
+
+    size_t diff   = new_size - old_size;
+    void  *pStart = ((char *)ptr_new) + old_size;
+    memset(pStart, 0, diff);
+    return ptr_new;
+
+error:
+    return ptr;
 }

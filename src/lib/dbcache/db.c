@@ -11,6 +11,7 @@
 #include <dbcache/db/oracle.h>
 #include <dbcache/db/pgsql.h>
 #include <dbcache/sds.h>
+#include <stdint.h>
 #include <strings.h>
 #include <unistd.h>
 
@@ -21,34 +22,41 @@ static void session_free(db_session_t *sess);
 static bool session_init(db_protocol_t *dbp);
 
 db_protocol_t *db_protocol_new(config_t           *cfg,
-                               int                 connection,
                                struct bufferevent *client_bev,
                                struct bufferevent *server_bev)
 {
     db_protocol_t *dbp   = 0;
     cache_t       *cache = 0;
 
+    check(cfg, "config object is empty");
+    check(client_bev, "client buffer event object is empty");
+    check(server_bev, "server buffer event object is empty");
+
+    debug("Creating new cache object");
     cache = cache_new(cfg);
     check_mem(cache);
 
+    debug("Allocating new protocol data");
     dbp = ALLOC_INIT(db_protocol_t,
                      {
-                         .connection = connection,
-                         .cache      = cache,
-                         .lua_cbs    = &cfg->callbacks,
-                         .lua        = cfg->lua,
-                         .db_data    = 0,
+                         .cache   = cache,
+                         .lua_cbs = &cfg->callbacks,
+                         .lua     = cfg->lua,
+                         .db_data = 0,
                      });
     check_mem(dbp);
 
+    debug("fill db info into protocol data");
     fill_db_info(dbp, cfg);
 
+    debug("Allocating new query info data");
     dbp->session.qi = query_info_alloc();
     check_mem(dbp->session.qi);
 
     dbp->session.qi_prev = query_info_alloc();
     check_mem(dbp->session.qi_prev);
 
+    debug("initializing new session init");
     bool r = session_init(dbp);
     check(r, "Error initializing protocol session");
 
@@ -65,6 +73,8 @@ error:
 void db_protocol_free(db_protocol_t *dbp)
 {
     if (!dbp) return;
+
+    debug("Freeing protocol data");
     cache_free(dbp->cache);
     session_free(&dbp->session);
     if (dbp->free_db_data) dbp->free_db_data(dbp);
@@ -109,15 +119,16 @@ error:
 void db_session_reset(db_protocol_t *dbp) { dbp->session.requests_len = 0; }
 
 /** Try to reutilize the array so lest memory movement in the session */
-sds_array_t *db_strings(sds_array_t *strings, const char *stream, size_t n)
+sds_array_t *db_strings(sds_array_t *strings, const uint8_t *stream, size_t n)
 {
-    size_t min_string = 8;
-    char   buffer[BUFFER_SIZE + 1];
-    sds    s = sdsempty();
+    char buffer[BUFFER_SIZE + 1];
 
     check(stream, "Stream is empty");
     check(strings, "strings array was not initilized");
 
+    if (n < MIN_STRING) return strings;
+
+    debug("looking for strings. Stream size: %zu", n);
     sds_array_reset(strings);
 
     size_t j  = 0;
@@ -135,7 +146,7 @@ sds_array_t *db_strings(sds_array_t *strings, const char *stream, size_t n)
                 buffer[0]           = 0;
             }
         } else {
-            if (j > min_string) {
+            if (j > MIN_STRING) {
                 buffer[j] = 0;
                 /* debug("Add new string: %s", buffer); */
                 strings = sds_array_add_s(strings, buffer, j);
@@ -144,16 +155,18 @@ sds_array_t *db_strings(sds_array_t *strings, const char *stream, size_t n)
             buffer[0] = 0;
         }
     }
-    if (j > min_string) {
+    if (j > MIN_STRING) {
         buffer[j] = 0;
         /* debug("Add new string: %s", buffer); */
         strings = sds_array_add_s(strings, buffer, j);
     }
+    debug("sds_array_len: %zu - capacity: %zu",
+          sds_array_len(strings),
+          strings->capacity);
 
     return strings;
 
 error:
-    sdsfree(s);
     return strings;
 }
 
@@ -187,6 +200,8 @@ static void fill_db_info(db_protocol_t *dbp, config_t *cfg)
 
 static bool session_init(db_protocol_t *dbp)
 {
+    check(dbp, "procol data empty");
+
     db_session_t *sess = &dbp->session;
 
     sess->requests_len = 0;
@@ -207,6 +222,7 @@ error:
 
 static void session_free(db_session_t *sess)
 {
+    debug("Freeing session data");
     query_info_free(sess->qi);
     query_info_free(sess->qi_prev);
 

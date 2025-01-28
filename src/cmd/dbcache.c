@@ -16,7 +16,7 @@ int main(int argc, char *argv[])
         config_file = "etc/debug.lua";
     }
 
-    log_info("reading configuratrion from: %s", config_file);
+    log_info("reading configuration in '%s'", config_file);
 
     lua_State *L = lua_load_script(config_file);
     check(L != NULL, "Error parsing Lua file: %s", config_file);
@@ -27,22 +27,23 @@ int main(int argc, char *argv[])
     config_t *cfg = theConfig();
     check(cfg, "Cannot get configuration");
 
-    log_info("opening proxy for: %s (%s) %s:%d <> %s:%d",
+    log_info("opening proxy for dabase '%s' version '%s'",
              cfg->proxy.db_name,
-             cfg->proxy.db_version,
+             cfg->proxy.db_version);
+    log_info("proxy definition %s:%d <> %s:%d",
              cfg->proxy.listen_addr,
              cfg->proxy.listen_port,
              cfg->proxy.remote_host,
              cfg->proxy.remote_port);
 
-    log_info("redis: %s:%d (user: %s / pass: %s) Timout: %dms",
+    log_info("redis: %s:%d (user: '%s' / pass: '%s') Timout: %dms",
              cfg->redis.host,
              cfg->redis.port,
              cfg->redis.username ? "(empty)" : cfg->redis.username,
              cfg->redis.password ? "(empty)" : "xxxxxxx",
              cfg->redis.timeout);
 
-    log_info("cache: default ttl=%zums key prefix = %s",
+    log_info("cache: default ttl=%zums key prefix = '%s'",
              cfg->cache.default_ttl,
              cfg->cache.key_prefix);
 

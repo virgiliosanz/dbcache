@@ -17,6 +17,7 @@ cache_t *cache_new(config_t *cfg)
 
     check(cfg, "Config is empty");
 
+    debug("New redis connection: %s:%d", cfg->redis.host, cfg->redis.port);
     ctxt = redisConnect(cfg->redis.host, cfg->redis.port);
     check(ctxt != NULL, "Cannot connect to redis");
     check(!ctxt->err, "Error connecting to redis: %s", ctxt->errstr);
@@ -31,6 +32,7 @@ cache_t *cache_new(config_t *cfg)
         }
     }
 
+    debug("Creting cache object and test connection to redis");
     cache = ALLOC_INIT(cache_t,
                        {.c           = ctxt,
                         .prefix      = sdsnew(cfg->cache.key_prefix),

@@ -14,7 +14,7 @@ char *timestamp(void);
 #ifdef __FILE_NAME__
 #define __FILENAME__ __FILE_NAME__
 #elif
-#define __FILENAME__ __FILENAME__
+#define __FILENAME__ __FILE__
 #endif
 #endif
 
@@ -23,17 +23,18 @@ char *timestamp(void);
 #else
 #define debug(M, ...)                                                          \
     fprintf(stderr,                                                            \
-            "%s DEBUG [%s:%d] " M "\n",                                        \
+            "%s DEBUG [%s:%d] (%s) " M "\n",                                   \
             timestamp(),                                                       \
             __FILENAME__,                                                      \
             __LINE__,                                                          \
+            __func__,                                                          \
             ##__VA_ARGS__)
 #endif
 
 #define clean_errno() (errno == 0 ? "" : strerror(errno))
 #define log_err(M, ...)                                                        \
     fprintf(stderr,                                                            \
-            "%s ERROR [%s:%d] [%s]: " M "\n",                                  \
+            "%s ERROR [%s:%d] '%s': " M "\n",                                  \
             timestamp(),                                                       \
             __FILENAME__,                                                      \
             __LINE__,                                                          \
@@ -42,7 +43,7 @@ char *timestamp(void);
 
 #define log_warn(M, ...)                                                       \
     fprintf(stderr,                                                            \
-            "%s WARN [%s:%d] [%s]: " M "\n",                                   \
+            "%s WARN  [%s:%d] '%s': " M "\n",                                  \
             timestamp(),                                                       \
             __FILENAME__,                                                      \
             __LINE__,                                                          \
@@ -51,7 +52,7 @@ char *timestamp(void);
 
 #define log_info(M, ...)                                                       \
     fprintf(stderr,                                                            \
-            "%s INFO [%s:%d] " M "\n",                                         \
+            "%s INFO  [%s:%d] " M "\n",                                        \
             timestamp(),                                                       \
             __FILENAME__,                                                      \
             __LINE__,                                                          \

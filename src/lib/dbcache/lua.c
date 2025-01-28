@@ -24,7 +24,7 @@ lua_State *lua_load_script(const char *file)
     lua_State *L = luaL_newstate();
     luaL_openlibs(L);
 
-    log_info("parsing lua %s", file);
+    /* log_info("parsing lua %s", file); */
 
     int res = luaL_dofile(L, file);
     check(res == LUA_OK, "Error reading lua_file: '%s'", file);

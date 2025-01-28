@@ -15,23 +15,25 @@ char *test_sds_array(void)
 {
     sds_array_t *sa;
     sds          s;
+    size_t       n = 200;
 
     s = sdsempty();
     mu_assert(s, "Error initializing sds string");
     sa = sds_array_alloc(10);
     mu_assert(sa, "Error initializing sds_array");
 
-    for (size_t i = 0; i < 100; i++) {
+    debug("Prueba 1");
+    for (size_t i = 0; i < n; i++) {
         sdsclear(s);
         s = sdscatprintf(s, "Hola: %zu", i);
         mu_assert(s, "Error creating sds string");
         sa = sds_array_add(sa, s);
         mu_assert(sa, "Error adding string %zu", i);
     }
-    mu_assert(sds_array_len(sa) == 100, "len should be 100");
+    mu_assert(sds_array_len(sa) == n, "len should be 100");
     /* sds_array_debug(sa); */
 
-    for (size_t i = 0; i < 100; i++) {
+    for (size_t i = 0; i < n; i++) {
         sdsclear(s);
         s = sdscatprintf(s, "Hola: %zu", i);
         mu_assert(s, "Error creating sds string");

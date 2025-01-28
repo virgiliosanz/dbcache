@@ -10,6 +10,7 @@
  */
 #include <stdlib.h>
 void *memdup(const void *src, size_t sz);
+void *realloc_zero(void *ptr, size_t old_Size, size_t new_size);
 
 /**
  * Sample of usage:

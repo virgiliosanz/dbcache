@@ -5,8 +5,11 @@
 #include <dbcache/cache.h>
 #include <dbcache/query.h>
 #include <dbcache/sds.h>
+#include <netinet/in.h>
 
 #define BUFFER_SIZE (135168)
+// Minimun size of string to be considered SQL
+#define MIN_STRING (8)
 
 typedef enum direction {
     DIRECTION_UNKNOWN,
@@ -31,7 +34,10 @@ typedef struct db_session {
 } db_session_t;
 
 typedef struct db_protocol {
-    int          connection;
+    int  conn_id;
+    char client_ip[INET_ADDRSTRLEN + 1];
+    int  client_port;
+
     db_session_t session;
     cache_t     *cache;
 
@@ -49,7 +55,6 @@ typedef struct db_protocol {
 } db_protocol_t;
 
 db_protocol_t *db_protocol_new(config_t           *cfg,
-                               int                 connection,
                                struct bufferevent *client_bev,
                                struct bufferevent *server_bev);
 void           db_protocol_free(db_protocol_t *dbp);
@@ -60,4 +65,4 @@ bool db_request_add(db_protocol_t *dbp, direction_t dir, sds stream);
 void db_session_reset(db_protocol_t *dbp);
 
 // Generic function to look for strings in binary network stream
-sds_array_t *db_strings(sds_array_t *strings, const char *stream, size_t n);
+sds_array_t *db_strings(sds_array_t *strings, const uint8_t *stream, size_t n);

@@ -59,6 +59,7 @@ bool proxy_serve(void)
     signal_event = evsignal_new(g_base, SIGINT, signal_cb, (void *)g_base);
     event_add(signal_event, NULL);
     signal_event = evsignal_new(g_base, SIGTERM, signal_cb, (void *)g_base);
+    event_add(signal_event, NULL);
 
     // Run the event loop
     event_base_dispatch(g_base);
@@ -85,10 +86,15 @@ static void event_cb(struct bufferevent *bev, short events, void *ctx)
     }
     if (events & (BEV_EVENT_EOF | BEV_EVENT_ERROR)) {
         // Free the bufferevent structures
-        log_info("Connection %d dropped", g_connections);
+        log_info("Drop connection %d from %s on port %d",
+                 dbp->conn_id,
+                 dbp->client_ip,
+                 dbp->client_port);
 
+        debug("Cleaning buffer events");
         bufferevent_free(dbp->client_bev);
         bufferevent_free(dbp->server_bev);
+        debug("Cleaning protocol data");
         db_protocol_free(dbp);
 
         g_connections--;
@@ -98,17 +104,17 @@ static void event_cb(struct bufferevent *bev, short events, void *ctx)
 static void read_cb(struct bufferevent *bev, void *ctx)
 {
     db_protocol_t *dbp = ctx;
-    char           buffer[BUFFER_SIZE]; // buffer_size from db.h
+    char           buffer[BUFFER_SIZE + 1]; // buffer_size from db.h
     size_t         n;
 
     if (bev == dbp->client_bev) {
         while ((n = bufferevent_read(bev, buffer, sizeof(buffer))) > 0) {
-            /* debug("client: Pass control to dbp"); */
+            debug("conn_id %d: reading %zu bytes from client", dbp->conn_id, n);
             dbp->client_req(dbp, buffer, n);
         }
     } else {
         while ((n = bufferevent_read(bev, buffer, sizeof(buffer))) > 0) {
-            /* debug("server: Pass control to dbp"); */
+            debug("conn_id %d: reading %zu bytes from server", dbp->conn_id, n);
             dbp->server_req(dbp, buffer, n);
         }
     }
@@ -134,28 +140,33 @@ static void accept_cb(struct evconnlistener *listener,
 
     g_connections++;
 
-    char client_ip[INET6_ADDRSTRLEN + 1] = {0};
-    int  client_port;
-    get_ip_and_port(addr, client_ip, INET6_ADDRSTRLEN, &client_port);
-    log_info("New connection %d %s:%d", g_connections, client_ip, client_port);
-
-    db_protocol_t *dbp =
-        db_protocol_new(cfg, g_connections, client_bev, server_bev);
+    debug("Creating new connection data");
+    db_protocol_t *dbp = db_protocol_new(cfg, client_bev, server_bev);
     check(dbp, "Cannot create protocol data");
 
+    dbp->conn_id = g_connections;
+    get_ip_and_port(addr, dbp->client_ip, INET6_ADDRSTRLEN, &dbp->client_port);
+    log_info("New connection %d from %s on port %d",
+             dbp->conn_id,
+             dbp->client_ip,
+             dbp->client_port);
+
+    debug("connecting callbacks to events on new connection");
     bufferevent_setcb(dbp->client_bev, read_cb, NULL, event_cb, dbp);
     bufferevent_setcb(dbp->server_bev, read_cb, NULL, event_cb, dbp);
 
     bufferevent_enable(dbp->client_bev, EV_READ | EV_WRITE);
     bufferevent_enable(dbp->server_bev, EV_READ | EV_WRITE);
 
+    debug("new server socket connection");
     memset(&server_addr, 0, sizeof(server_addr));
     server_addr.sin_family      = AF_INET;
     server_addr.sin_addr.s_addr = inet_addr(cfg->proxy.remote_host);
     server_addr.sin_port        = htons(cfg->proxy.remote_port);
-
     bufferevent_socket_connect(
         dbp->server_bev, (struct sockaddr *)&server_addr, sizeof(server_addr));
+
+    log_info("New connection created!");
 
 error:
     return;
@@ -164,16 +175,15 @@ error:
 void signal_cb(evutil_socket_t sig, short events, void *user_data)
 {
     struct event_base *base  = user_data;
-    struct timeval     delay = {2, 0};
+    struct timeval     delay = {1, 0};
 
     log_info("Caught an interrupt signal; exiting cleanly in two seconds.");
 
-    // Free the evconnlistener to stop accepting new connections
+    debug("Free the evconnlistener to stop accepting new connections");
     evconnlistener_free(g_listener);
-    // Exit the event loop after a delay to ensure clean shutdown
-    event_base_loopexit(base, &delay);
 
-    // Free db_protocol....
+    debug("Exit the event loop after a delay to ensure clean shutdown");
+    event_base_loopexit(base, &delay);
 }
 
 static void

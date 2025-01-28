@@ -45,14 +45,19 @@ bool debug_client_req(db_protocol_t *dbp, const char *stream, size_t n)
 {
     // Send data to server. In a real DB we should check first if there is data
     // in the cache
-    bufferevent_write(dbp->server_bev, stream, n);
 
     // Write debug info to file
     fprintf(FILE_OUT, SEP_D, "FROM CLIENT");
     hexdump(FILE_OUT, (uint8_t *)stream, n, 16);
     fprintf(FILE_OUT, SEP_S, "  STRINGS  ");
+    fflush(FILE_OUT);
+
+    debug("conn_id %d: looking for strings in stream", dbp->conn_id);
     debug_data_t *dbg = dbp->db_data;
-    dbg->strings      = db_strings(dbg->strings, stream, n);
+    dbg->strings      = db_strings(dbg->strings, (uint8_t *)stream, n);
+    debug("conn_id %d: found %zu strings",
+          dbp->conn_id,
+          sds_array_len(dbg->strings));
     /* debug("From db_strings found: %zu", sds_array_len(dbg->strings)); */
     if (0 == sds_array_len(dbg->strings)) goto error;
     /* bool r = false; */
@@ -69,18 +74,23 @@ bool debug_client_req(db_protocol_t *dbp, const char *stream, size_t n)
     }
 error:
     fprintf(FILE_OUT, SEP_END);
+    debug("conn_id %d: sendig %zu bytes to server: %lu size stream",
+          dbp->conn_id,
+          n,
+          strlen(stream));
+    bufferevent_write(dbp->server_bev, stream, n);
     return true;
 }
 
 bool debug_server_req(db_protocol_t *dbp, const char *stream, size_t n)
 {
-    bufferevent_write(dbp->client_bev, stream, n);
 
     // Write debug info to file
     fprintf(FILE_OUT, SEP_D, "FROM SERVER");
     hexdump(FILE_OUT, (uint8_t *)stream, n, 16);
     fprintf(FILE_OUT, SEP_END);
 
+    bufferevent_write(dbp->client_bev, stream, n);
     return true;
 }
 
