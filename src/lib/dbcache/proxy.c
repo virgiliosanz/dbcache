@@ -140,13 +140,13 @@ static void accept_cb(struct evconnlistener *listener,
 
     g_connections++;
 
-    debug("Creating new connection data");
+    debug("New connection: %d - creating protocol data", g_connections);
     db_protocol_t *dbp = db_protocol_new(cfg, client_bev, server_bev);
     check(dbp, "Cannot create protocol data");
 
     dbp->conn_id = g_connections;
     get_ip_and_port(addr, dbp->client_ip, INET6_ADDRSTRLEN, &dbp->client_port);
-    log_info("New connection %d from %s on port %d",
+    log_info("connection %d: from %s on port %d",
              dbp->conn_id,
              dbp->client_ip,
              dbp->client_port);
@@ -200,7 +200,7 @@ get_ip_and_port(struct sockaddr *sa, char *ip_str, size_t maxlen, int *port)
         inet_ntop(AF_INET6, &(sa_in6->sin6_addr), ip_str, maxlen);
         *port = ntohs(sa_in6->sin6_port);
     } else {
-        strncpy(ip_str, "Unknown AF", maxlen);
-        *port = -1;
+        ip_str = strcpy(ip_str, "Unknow AF");
+        *port  = -1;
     }
 }

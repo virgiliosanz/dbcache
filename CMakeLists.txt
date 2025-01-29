@@ -29,7 +29,7 @@ add_custom_command (OUTPUT "${COMPILATION_DB}"
 add_custom_target(link_compile_commands_json ALL
   DEPENDS "${COMPILATION_DB}"
   COMMENT "link commands for lsp")
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_SOURCE_DIR}/bin/)
+# set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_SOURCE_DIR}/bin/)
 
 # Make compaining compiler if gcc
 if(CMAKE_COMPILER_IS_GNUCC)
