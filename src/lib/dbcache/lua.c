@@ -20,12 +20,12 @@ error:
 
 lua_State *lua_load_script(const char *file)
 {
-
     lua_State *L = luaL_newstate();
+    check(L, "Cannot create lua state!!!");
+
     luaL_openlibs(L);
 
-    /* log_info("parsing lua %s", file); */
-
+    debug("parsing lua %s", file);
     int res = luaL_dofile(L, file);
     check(res == LUA_OK, "Error reading lua_file: '%s'", file);
 

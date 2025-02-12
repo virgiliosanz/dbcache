@@ -51,28 +51,29 @@ bool debug_client_req(db_protocol_t *dbp, const char *stream, size_t n)
     hexdump(FILE_OUT, (uint8_t *)stream, n, 16);
     fprintf(FILE_OUT, SEP_S, "  STRINGS  ");
     fflush(FILE_OUT);
-
-    debug("conn_id %d: looking for strings in stream", dbp->conn_id);
-    debug_data_t *dbg = dbp->db_data;
-    dbg->strings      = db_strings(dbg->strings, (uint8_t *)stream, n);
-    debug("conn_id %d: found %zu strings",
-          dbp->conn_id,
-          sds_array_len(dbg->strings));
-    /* debug("From db_strings found: %zu", sds_array_len(dbg->strings)); */
-    if (0 == sds_array_len(dbg->strings)) goto error;
-    /* bool r = false; */
-    for (size_t i = 0; i < sds_array_len(dbg->strings); i++) {
-        fprintf(FILE_OUT, "[%zu] %s\n", i, sds_array_get(dbg->strings, i));
-        /* r = query_parse(dbp->session.qi, sds_array_get(dbg->strings, i)); */
-        /* if (r) { // query found */
-        /*     fprintf(FILE_OUT, SEP_S, "QUERY FOUND"); */
-        /*     print_query_info(FILE_OUT, dbp->session.qi); */
-        /*     break; */
-        /* } else { */
-        /*     debug("No queries found"); */
-        /* } */
-    }
-error:
+    /*
+        debug("conn_id %d: looking for strings in stream", dbp->conn_id);
+        debug_data_t *dbg = dbp->db_data;
+        dbg->strings      = db_strings(dbg->strings, (uint8_t *)stream, n);
+        debug("conn_id %d: found %zu strings",
+              dbp->conn_id,
+              sds_array_len(dbg->strings));
+        debug("From db_strings found: %zu", sds_array_len(dbg->strings));
+        if (0 == sds_array_len(dbg->strings)) goto error;
+        bool r = false;
+        for (size_t i = 0; i < sds_array_len(dbg->strings); i++) {
+            fprintf(FILE_OUT, "[%zu] %s\n", i, sds_array_get(dbg->strings, i));
+            r = query_parse(dbp->session.qi, sds_array_get(dbg->strings, i));
+            if (r) { // query found
+                fprintf(FILE_OUT, SEP_S, "QUERY FOUND");
+                print_query_info(FILE_OUT, dbp->session.qi);
+                break;
+            } else {
+                debug("No queries found");
+            }
+        }
+    error:
+    */
     fprintf(FILE_OUT, SEP_END);
     debug("conn_id %d: sendig %zu bytes to server: %lu size stream",
           dbp->conn_id,
@@ -84,7 +85,6 @@ error:
 
 bool debug_server_req(db_protocol_t *dbp, const char *stream, size_t n)
 {
-
     // Write debug info to file
     fprintf(FILE_OUT, SEP_D, "FROM SERVER");
     hexdump(FILE_OUT, (uint8_t *)stream, n, 16);
@@ -139,11 +139,11 @@ void print_query_info(FILE *out, const query_info_t *qi)
         type = "?";
         break;
     }
-    fprintf(FILE_OUT, "Type: (%d) %s\n", qi->type, type);
-    fprintf(FILE_OUT, "key: %s\n", qi->key);
-    fprintf(FILE_OUT, "fingerprint: %s\n", qi->fingerprint);
-    fprintf(FILE_OUT, "%zu tables:\n", sds_array_len(qi->tables));
-    for (int i = 0; i < sds_array_len(qi->tables); i++) {
-        fprintf(FILE_OUT, "%s\n", sds_array_get(qi->tables, i));
+    fprintf(out, "Type: (%d) %s\n", qi->type, type);
+    fprintf(out, "key: %s\n", qi->key);
+    fprintf(out, "fingerprint: %s\n", qi->fingerprint);
+    fprintf(out, "%zu tables:\n", sds_array_len(qi->tables));
+    for (size_t i = 0; i < sds_array_len(qi->tables); i++) {
+        fprintf(out, "%s\n", sds_array_get(qi->tables, i));
     }
 }

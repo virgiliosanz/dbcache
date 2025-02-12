@@ -5,9 +5,9 @@
 #include <pthread.h>
 #include <sys/time.h>
 
-#ifdef __STDC_NO_THREADS__
-#error I need threads to build this program!
-#endif
+/* #ifdef __STDC_NO_THREADS__ */
+/* #error I need threads to build this program! */
+/* #endif */
 
 cache_t *cache_new(config_t *cfg)
 {

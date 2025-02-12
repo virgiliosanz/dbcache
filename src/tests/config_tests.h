@@ -48,5 +48,6 @@ test_queries_t test_queries[] = {
      .tables = {"companies"}},
     {.query  = "ALTER TABLE Customers ADD phone varchar(10);",
      .tables = {"customers", 0}},
+    {.query = "DroP TABLE Companies", .tables = {"companies"}},
     {.query = "call proc2()", .tables = {0}},
     {.query = 0, .tables = {0}}};

@@ -7,7 +7,7 @@
 
 static lua_State *L = 0;
 
-const static char *CFG_FILE = "etc/test_lua.lua";
+static const char *CFG_FILE = "etc/test_lua.lua";
 
 typedef struct {
     const char *name;

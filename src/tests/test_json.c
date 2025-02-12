@@ -39,7 +39,7 @@ typedef struct QueryInfo {
 
 void qi_init(QueryInfo *qi)
 {
-    for (int i = 0; i < qi->n; i++) {
+    for (size_t i = 0; i < qi->n; i++) {
         qi->tables[i][0] = 0;
     }
     qi->n              = 0;
@@ -83,7 +83,7 @@ char *qi_type2string(QueryType type)
 
 int qi_find_table(const QueryInfo *qi, const char *table)
 {
-    for (int i = 0; i < qi->n; i++) {
+    for (size_t i = 0; i < qi->n; i++) {
         if (0 == strcmp(qi->tables[i], table)) {
             return i;
         }
@@ -227,6 +227,8 @@ void qi_fill_info(QueryInfo *qi, const char *query)
             }
         }
     }
+
+    free(json);
     return;
 }
 
@@ -254,7 +256,7 @@ char *test_tables(void)
 {
     test_queries_t *test_query = test_queries;
     QueryInfo       qi         = {.n = 0};
-    int             found;
+    size_t          found;
 
     while (test_query->query != 0) {
         qi_init(&qi);
@@ -266,7 +268,7 @@ char *test_tables(void)
                  qi.type,
                  qi_type2string(qi.type));
 
-        for (int i = 0; i < qi.n; i++) {
+        for (size_t i = 0; i < qi.n; i++) {
             log_info("\t %s", qi.tables[i]);
             for (int j = 0; test_query->tables[j] != 0; j++) {
                 if (0 == strcmp(qi.tables[i], test_query->tables[j])) {
@@ -276,7 +278,7 @@ char *test_tables(void)
             }
         }
         mu_assert(found == qi.n,
-                  "number of tables found differ -> found %d != qi.n %zu",
+                  "number of tables found differ -> found %zu != qi.n %zu",
                   found,
                   qi.n);
         test_query++;

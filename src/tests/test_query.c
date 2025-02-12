@@ -41,7 +41,7 @@ void print_query_info(const query_info_t *qi)
     debug("key: %s", qi->key);
     debug("fingerprint: %s", qi->fingerprint);
     debug("%zu tables:", sds_array_len(qi->tables));
-    for (int i = 0; i < sds_array_len(qi->tables); i++) {
+    for (size_t i = 0; i < sds_array_len(qi->tables); i++) {
         debug("%s", sds_array_get(qi->tables, i));
     }
 }
@@ -49,7 +49,7 @@ void print_query_info(const query_info_t *qi)
 char *test_query(void)
 {
     query_info_t   *qi;
-    int             found      = 0;
+    size_t          found      = 0;
     test_queries_t *test_query = test_queries;
 
     qi = query_info_alloc();
@@ -58,7 +58,7 @@ char *test_query(void)
         query_parse(qi, test_query->query);
         print_query_info(qi);
 
-        for (int i = 0; i < sds_array_len(qi->tables); i++) {
+        for (size_t i = 0; i < sds_array_len(qi->tables); i++) {
             /* log_info("\t %s", qi.tables[i]); */
             for (int j = 0; test_query->tables[j] != 0; j++) {
                 if (0 == strcmp(sds_array_get(qi->tables, i),
@@ -69,7 +69,7 @@ char *test_query(void)
             }
         }
         mu_assert(found == sds_array_len(qi->tables),
-                  "number of tables found differ -> found %d != qi.n %zu",
+                  "number of tables found differ -> found %zu != qi.n %zu",
                   found,
                   sds_array_len(qi->tables));
 

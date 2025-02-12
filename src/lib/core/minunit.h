@@ -28,10 +28,9 @@
     if (message) return message;
 
 #define RUN_TESTS(name)                                                        \
-    int main(int argc, char *argv[])                                           \
+    int main(void)                                                             \
     {                                                                          \
-        argc = 1;                                                              \
-        printf("----\nRUNNING: %s\n", argv[0]);                                \
+        printf("----\nRUNNING: \n");                                           \
         char *result = name();                                                 \
         if (result != 0) {                                                     \
             printf("FAILED: %s\n", result);                                    \

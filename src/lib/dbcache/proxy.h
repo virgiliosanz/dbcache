@@ -9,4 +9,5 @@ typedef struct proxy {
     config_t      *cfg;
 } proxy_t;
 
+#define PROXY_BUFFER_SIZE (65536)
 bool proxy_serve(void);

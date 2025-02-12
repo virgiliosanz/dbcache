@@ -1,36 +1,3 @@
-Callbacks = {
-  on_select = function(data)
-    print("[LUA] Ejecutando mydb1_on_select con data:", data)
-
-    return data
-  end,
-
-  on_insert = function(data)
-    print("[LUA] Ejecutando mydb1_on_insert con data:", data)
-    return data
-  end,
-
-  on_update = function(data)
-    print("[LUA] Ejecutando mydb1_on_update con data:", data)
-    return data
-  end,
-
-  on_create = function(data)
-    print("[LUA] Ejecutando mydb1_on_create con data:", data)
-    return data
-  end,
-
-  on_alter = function(data)
-    print("[LUA] Ejecutando mydb1_on_alter con data:", data)
-    return data
-  end,
-
-  on_procedure = function(data)
-    print("[LUA] Ejecutando mydb1_on_procedure con data:", data)
-    return data
-  end,
-}
-
 Redis = {
   host = "127.0.0.1",
   port = 6379,
@@ -55,5 +22,14 @@ Config = {
     key_prefix = "dbc:ora",
     default_ttl = DefaultTTL,
   },
-  callbacks = Callbacks,
+  callbacks = {
+    on_select = "etc/on_select.lua",
+    on_insert = "etc/on_insert.lua",
+    on_update = "etc/on_update.lua",
+    on_delete = "etc/on_delete.lua",
+    on_create = "etc/on_create.lua",
+    on_alter = "etc/on_alter.lua",
+    on_drop = "etc/on_drop.lua",
+    on_procedure = "etc/on_procedure.lua",
+  },
 }

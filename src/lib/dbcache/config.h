@@ -28,13 +28,21 @@ typedef struct conf_cache {
     size_t default_ttl; /* microseconds */
 } conf_cache_t;
 
+typedef struct conf_callback {
+    sds    lua_file;
+    sds    func_name;
+    time_t last_modified;
+} conf_callback_t;
+
 typedef struct conf_callbacks {
-    int on_select;
-    int on_insert;
-    int on_update;
-    int on_create;
-    int on_alter;
-    int on_procedure;
+    conf_callback_t on_select;
+    conf_callback_t on_insert;
+    conf_callback_t on_update;
+    conf_callback_t on_delete;
+    conf_callback_t on_create;
+    conf_callback_t on_alter;
+    conf_callback_t on_drop;
+    conf_callback_t on_procedure;
 } conf_callbacks_t;
 
 typedef struct conf_entry {
@@ -45,6 +53,7 @@ typedef struct conf_entry {
     conf_callbacks_t callbacks;
 } config_t;
 
-bool      conf_read_lua(lua_State *L);
 config_t *theConfig(void);
+bool      conf_read_lua(lua_State *L);
+void      conf_reload_callbacks(void);
 void      conf_free(void);

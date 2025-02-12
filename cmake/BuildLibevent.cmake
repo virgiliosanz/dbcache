@@ -7,7 +7,8 @@
 #
 
 set(LIBEVENT_REPO "https://github.com/libevent/libevent.git")
-set(LIBEVENT_TAG "release-2.1.12-stable")
+# set(LIBEVENT_TAG "release-2.1.12-stable")
+set(LIBEVENT_TAG "release-2.2.1-alpha")
 
 message(STATUS "Using libevent version ${LIBEVENT_TAG}")
 
@@ -25,6 +26,8 @@ ExternalProject_add(libevent
   LOG_BUILD 1
   LOG_INSTALL 1
 )
+
+
 
 set(LIBEVENT_INCLUDE_DIR ${CMAKE_CURRENT_BINARY_DIR}/libevent/include)
 set(LIBEVENT_STATIC_LIBRARIES

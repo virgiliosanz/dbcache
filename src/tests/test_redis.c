@@ -11,15 +11,15 @@
 #include <sys/time.h>
 #include <unistd.h>
 
-#ifdef __STDC_NO_THREADS__
-#error I need threads to build this program!
-#endif
+/* #ifdef __STDC_NO_THREADS__ */
+/* #error I need threads to build this program! */
+/* #endif */
 
 static redisContext *c;
 
 char *test_newconnection(void)
 {
-    const static struct timeval timeout = {1, 500000}; // 1.5 seconds
+    static const struct timeval timeout = {1, 500000}; // 1.5 seconds
 
     c = redisConnectWithTimeout("127.0.0.1", 6379, timeout);
     mu_assert(c != NULL, "Cannot connect to redis");
@@ -172,9 +172,10 @@ char *test_hash(void)
                   "should be type array -> %d",
                   reply->type);
 
-        for (int i = 0; i < reply->elements; i = i + 2) {
-            debug(
-                "%s = %s", reply->element[i]->str, reply->element[i + 1]->str);
+        for (size_t i = 0; i < reply->elements; i = i + 2) {
+            debug("HGETALL: %s = %s",
+                  reply->element[i]->str,
+                  reply->element[i + 1]->str);
             if (strcmp(reply->element[i]->str, "query") == 0) {
                 mu_assert(strcmp(reply->element[i + 1]->str, q->query) == 0,
                           "queries differ");
@@ -194,18 +195,18 @@ char *test_hash(void)
 }
 char *test_timeseries(void)
 {
-    const static size_t one_month = 6220800000; // 30 * 24 * 60 * 60 * 100
+    static const size_t one_month = 6220800000; // 30 * 24 * 60 * 60 * 100
 
     redisReply              *reply;
     test_queries_t          *test_query = test_queries;
     PgQueryFingerprintResult result;
     char                    *query_id;
 
-    const static char *create_fmt =
+    static const char *create_fmt =
         "TS.CREATE dbcache:query:%s:%s RETENTION %d "
         "DUPLICATE_POLICY SUM LABELS query_id %s action %s";
 
-    const static char *incr_fmt = "TS.INCRBY dbcache:query:%s:%s 1";
+    static const char *incr_fmt = "TS.INCRBY dbcache:query:%s:%s 1";
 
     char *actions[] = {"hit", "miss", "misstime", 0};
 
@@ -256,8 +257,8 @@ void *consume_stream(void *vargp)
     redisReply   *reply;
     redisReply   *reply2;
 
-    int       proc_id   = getpid();
-    pthread_t thread_id = pthread_self();
+    int proc_id = getpid();
+    /* pthread_t thread_id = pthread_self(); */
 
     const char *stream_name   = vargp;
     sds         last_id       = sdsnew("0");
@@ -265,15 +266,12 @@ void *consume_stream(void *vargp)
 
     /* int block_time = 5000; */
 
-    const static struct timeval timeout = {1, 500000}; // 1.5 seconds
+    static const struct timeval timeout = {1, 500000}; // 1.5 seconds
     r = redisConnectWithTimeout("127.0.0.1", 6379, timeout);
     mu_assert(r != NULL, "Cannot connect to redis");
     mu_assert(!r->err, "Error connecting to redis: %s", r->errstr);
 
-    debug("consume thread %ld (%d) stream name = %s",
-          thread_id,
-          proc_id,
-          stream_name);
+    debug("consume thread (%d) stream name = %s", proc_id, stream_name);
     while (1) {
         sdsclear(redis_command);
         redis_command =
@@ -331,17 +329,14 @@ void *generate_messages(void *vargp)
     redisContext *r;
     redisReply   *reply;
 
-    int       proc_id   = getpid();
-    pthread_t thread_id = pthread_self();
+    int proc_id = getpid();
+    /* pthread_t thread_id = pthread_self(); */
 
     const char *stream_name = vargp;
 
-    debug("consume thread %ld (%d) stream name = %s",
-          thread_id,
-          proc_id,
-          stream_name);
+    debug("consume thread (%d) stream name = %s", proc_id, stream_name);
 
-    const static struct timeval timeout = {1, 500000}; // 1.5 seconds
+    static const struct timeval timeout = {1, 500000}; // 1.5 seconds
     r = redisConnectWithTimeout("127.0.0.1", 6379, timeout);
     mu_assert(r != NULL, "Cannot connect to redis");
     mu_assert(!r->err, "Error connecting to redis: %s", r->errstr);
