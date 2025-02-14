@@ -87,10 +87,15 @@ error:
 
 void conf_reload_callbacks(void)
 {
+    time_t mtime = 0;
 
 #define load_if_modified(cb)                                                   \
-    if (cb.last_modified < modified_time_for_file(cb.lua_file)) {              \
-        log_info("reloading '%s' timestamps differ", cb.lua_file);             \
+    mtime = modified_time_for_file(cb.lua_file);                               \
+    if (cb.last_modified < mtime) {                                            \
+        log_info("reloading '%s' timestamps differ %ld < %ld",                 \
+                 cb.lua_file,                                                  \
+                 cb.last_modified,                                             \
+                 mtime);                                                       \
         load_lua_cb_script(&cb);                                               \
     }
 
@@ -192,7 +197,7 @@ static void read_callbacks_config(lua_State *L, conf_callbacks_t *cb)
     }                                                                          \
     lua_pop(L, 1);                                                             \
     callback.func_name     = sdsnew(name);                                     \
-    callback.last_modified = 0
+    callback.last_modified = 0;
 
     fill_callback(cb->on_select, "on_select");
     fill_callback(cb->on_insert, "on_insert");
@@ -221,6 +226,8 @@ static void load_lua_cb_script(conf_callback_t *cb)
           "'%s is not a valid Lua function in '%s'\n",
           cb->func_name,
           cb->lua_file);
+
+    cb->last_modified = modified_time_for_file(cb->lua_file);
 
 error:
     lua_pop(L, 1); // Remove function from stack

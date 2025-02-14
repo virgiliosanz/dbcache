@@ -7,57 +7,8 @@
 
 static lua_State *L = 0;
 
-static const char *CFG_FILE = "etc/test_lua.lua";
-
-typedef struct {
-    const char *name;
-    int         value;
-} ConfigData;
-
-typedef struct {
-    const char *status;
-    int         result;
-} ReturnData;
-
-ReturnData process_config(ConfigData config)
-{
-    ReturnData ret;
-    ret.status = "Processed";
-    ret.result = config.value * 2; // Simulate some processing
-    return ret;
-}
-
-// Exported function for Lua
-int l_process_config(lua_State *L)
-{
-    ConfigData config;
-    ReturnData ret;
-
-    // Get the table from the top of the stack
-    lua_pushstring(L, "name");
-    lua_gettable(L, -2);
-    config.name = lua_tostring(L, -1);
-    lua_pop(L, 1);
-
-    lua_pushstring(L, "value");
-    lua_gettable(L, -2);
-    config.value = lua_tointeger(L, -1);
-    lua_pop(L, 1);
-
-    ret = process_config(config);
-
-    // Return a table with the ReturnData
-    lua_newtable(L);
-    lua_pushstring(L, "status");
-    lua_pushstring(L, ret.status);
-    lua_settable(L, -3);
-
-    lua_pushstring(L, "result");
-    lua_pushinteger(L, ret.result);
-    lua_settable(L, -3);
-
-    return 1; // Number of return values
-}
+static const char *CFG_FILE  = "etc/test/config.lua";
+static const char *FUNC_FILE = "etc/test/function.lua";
 
 char *test_load_config_file(void)
 {
@@ -121,30 +72,73 @@ char *test_get_config(void)
     return 0;
 }
 
+typedef struct {
+    int         id;
+    const char *name;
+} MyStruct;
+
+// Function to push a C struct to Lua
+void pushMyStruct(lua_State *L, MyStruct *s)
+{
+    lua_newtable(L);
+    lua_pushstring(L, "id");
+    lua_pushinteger(L, s->id);
+    lua_settable(L, -3);
+    lua_pushstring(L, "name");
+    lua_pushstring(L, s->name);
+    lua_settable(L, -3);
+}
+
+// Function to get a C struct from Lua
+MyStruct getMyStruct(lua_State *L, int index)
+{
+    MyStruct s;
+    lua_pushstring(L, "id");
+    lua_gettable(L, index);
+    s.id = lua_tointeger(L, -1);
+    lua_pop(L, 1);
+    lua_pushstring(L, "name");
+    lua_gettable(L, index);
+    s.name = lua_tostring(L, -1);
+    lua_pop(L, 1);
+    return s;
+}
+
+// The exported C function that Lua will call
+int processMyStruct(lua_State *L)
+{
+    MyStruct input = getMyStruct(L, 1);
+    debug("Lua called processMyStruct with id: %d, name: %s",
+          input.id,
+          input.name);
+    MyStruct output = {input.id + 1, "Processed"};
+    pushMyStruct(L, &output);
+    return 1; // Number of return values
+}
+
 char *test_run_lua_func(void)
 {
-    /* Llamamos a la función de lua que llama a una funcion de C */
-    lua_getglobal(L, "call_c_function");
-    int r = lua_pcall(L, 0, 1, 0);
-    mu_assert(r == LUA_OK, "Error running function: %s", lua_tostring(L, -1));
+    lua_register(L, "processMyStruct", processMyStruct);
+    int s = luaL_dofile(L, FUNC_FILE);
+    mu_assert(s == LUA_OK,
+              "Error loading '%s': %s\n",
+              FUNC_FILE,
+              lua_tostring(L, -1));
 
-    // Assuming the returned value is a table
-    mu_assert(lua_istable(L, -1), "expected a table as return value");
+    // Prepare the input struct
+    MyStruct input = {1, "Test"};
+    pushMyStruct(L, &input);
 
-    // Get 'status' from the returned table
-    lua_pushstring(L, "status");
-    lua_gettable(L, -2);
-    const char *status = lua_tostring(L, -1);
-    lua_pop(L, 1);
+    // Call the Lua function
+    lua_getglobal(L, "luaFunction");
+    lua_pushvalue(L, -2); // Push the struct
+    s = lua_pcall(L, 1, 1, 0);
+    mu_assert(
+        s == LUA_OK, "Failed to call luaFunction: %s\n", lua_tostring(L, -1));
 
-    // Get 'result' from the returned table
-    lua_pushstring(L, "result");
-    lua_gettable(L, -2);
-    int result = lua_tointeger(L, -1);
-    lua_pop(L, 1);
-
-    // Print the returned data
-    debug("Return Data from Lua: Status = '%s' Result = %d", status, result);
+    // Get the result
+    MyStruct result = getMyStruct(L, -2);
+    debug("C received id: %d, name: %s", result.id, result.name);
 
     return 0;
 }
@@ -155,11 +149,10 @@ char *all_tests(void)
 
     L = luaL_newstate();
     luaL_openlibs(L);
-    lua_register(L, "process_config", l_process_config);
 
     mu_run_test(test_load_config_file);
     mu_run_test(test_get_config);
-    /* mu_run_test(test_run_lua_func); */
+    mu_run_test(test_run_lua_func);
 
     lua_close(L);
 

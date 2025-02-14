@@ -169,6 +169,8 @@ static bool fill_type_and_tables(query_info_t *qi)
 
     check(qi, QI_NULL_ERR);
 
+    debug("Parsing: %s", qi->query);
+
     result = pg_query_parse(qi->query);
     check(!result.error,
           "error: %s at %d on %s",
@@ -227,13 +229,13 @@ static bool fill_type_and_tables(query_info_t *qi)
                 } else if (strncmp(value, "CreateStmt", 10) == 0) {
                     qi->type   = QT_CREATE;
                     found_stmt = true;
-                } else if (strncmp(value, "DropStmt", 10) == 0) {
+                } else if (strncmp(value, "DropStmt", 8) == 0) {
                     qi->type   = QT_DROP;
                     found_stmt = true;
                 } else if (strncmp(value, "AlterTableStmt", 14) == 0) {
                     qi->type   = QT_ALTER;
                     found_stmt = true;
-                } else if (strncmp(value, "CallStmt", 14) == 0) {
+                } else if (strncmp(value, "CallStmt", 8) == 0) {
                     qi->type   = QT_PROCEDURE;
                     found_stmt = true;
                 }

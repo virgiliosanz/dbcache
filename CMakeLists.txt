@@ -3,34 +3,31 @@ cmake_minimum_required(VERSION 3.25)
 set(PROJECT_NAME dbcache)
 set(PROJ_VERSION 0.0.1)
 
-# set(CMAKE_BUILD_TYPE release)
-# set(CMAKE_BUILD_TYPE debug)
-set(CMAKE_VERBOSE_MAKEFILE 0)
-
 project(${PROJECT_NAME})
+
+# set(CMAKE_BUILD_TYPE release)
+set(CMAKE_BUILD_TYPE debug)
+message("CMAKE_BUILD_TYPE = ${CMAKE_BUILD_TYPE}")
+set(CMAKE_VERBOSE_MAKEFILE 1)
+
 enable_testing()
 
-# Enable debug mode if not release is comming
-if(CMAKE_BUILD_TYPE MATCHES release)
-  add_definitions(-Ofast)
-else()
-  add_definitions(-O0 -g3)
-  # add_definitions(-O0 -g3 -pg -fsanitize=address,undefined -fno-omit-frame-pointer)
-  # add_link_options(-fsanitize=address,undefined)
-endif()
-message("CMAKE_BUILD_TYPE = ${CMAKE_BUILD_TYPE}")
+if(CMAKE_COMPILER_IS_GNUCC)
+  # Enable debug mode if not release is comming
+  if(CMAKE_BUILD_TYPE MATCHES release)
+    add_definitions(-Ofast)
+  else()
+    add_definitions(-O0 -g3)
+    # add_link_options(-pthread)
+    # add_definitions(-fsanitize=address,undefined -fno-omit-frame-pointer)
+    # add_link_options(-fsanitize=address,undefined)
+  endif()
 
-
-if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   add_definitions(-Wall -Wextra -Werror -ansi -pedantic -std=gnu11)
-
-  # elseif (CMAKE_CXX_COMPILER_ID STREQUAL "Intel")
-  #   # using Intel C++
-  # elseif (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
-  #   # using Visual Studio C++
 endif()
 
-set (CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(COMPILATION_DB "${PROJECT_SOURCE_DIR}/compile_commands.json")
 add_custom_command (OUTPUT "${COMPILATION_DB}"
   COMMAND "${CMAKE_COMMAND}" -E create_symlink
@@ -41,11 +38,9 @@ add_custom_command (OUTPUT "${COMPILATION_DB}"
 add_custom_target(link_compile_commands_json ALL
   DEPENDS "${COMPILATION_DB}"
   COMMENT "link commands for lsp")
-# set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_SOURCE_DIR}/bin/)
 
-# Make compaining compiler if gcc
-if(CMAKE_COMPILER_IS_GNUCC)
-endif(CMAKE_COMPILER_IS_GNUCC)
+# put binaries and tests in bin dir
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_SOURCE_DIR}/bin/)
 
 find_package(Threads)
 include(ExternalProject)
@@ -58,14 +53,19 @@ include(cmake/BuildLibevent.cmake)
 
 set(THIRDPARTY_LIBRARIES ${PGQUERY_STATIC_LIBRARIES} ${HIREDIS_STATIC_LIBRARIES}
                          ${JSMN_STATIC_LIBRARIES} ${LUA_STATIC_LIBRARIES}
-                         ${LIBEVENT_STATIC_LIBRARIES})
+                         ${LIBEVENT_STATIC_LIBRARIES} -lm)
 
 set(THIRDPARTY_INCLUDES ${PGQUERY_INCLUDE_DIR} ${HIREDIS_INCLUDE_DIR}
                         ${JSMN_INCLUDE_DIR} ${LUA_INCLUDE_DIR}
                         ${LIBEVENT_INCLUDE_DIR})
 
+###### lib dir helpers
 # Add Include directories
-include_directories(src/lib)
+include_directories(src/lib ${THIRDPARTY_INCLUDES})
+# Add link directories for library
+link_directories("${CMAKE_BINARY_DIR}/src/lib")
+# library name
+set(LIB_NAME "projectlibs")
 
-# Source code dirs
+##### source code dirs
 add_subdirectory(src)

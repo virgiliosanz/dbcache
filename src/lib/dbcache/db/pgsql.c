@@ -39,8 +39,6 @@ bool pgsql_alloc(db_protocol_t *dbp)
     data = ALLOC_INIT(pg_data_t, {.found = false, .sql = sdsempty()});
     check_mem(data);
 
-    pg_aho_init(dbp);
-
     char buffer[256];
     sprintf(buffer, "protocol_%d.log", dbp->conn_id);
     data->fp = fopen(buffer, "wt");
@@ -49,6 +47,9 @@ bool pgsql_alloc(db_protocol_t *dbp)
     dbp->free_db_data = pgsql_free;
     dbp->client_req   = pgsql_client_req;
     dbp->server_req   = pgsql_server_req;
+
+    debug("Calling pg_aho_init....");
+    pg_aho_init(dbp);
 
     return true;
 
@@ -78,7 +79,7 @@ bool pgsql_client_req(db_protocol_t *dbp, const char *stream, size_t n)
     hexdump(data->fp, (uint8_t *)stream, n, 16);
     fprintf(data->fp, SEP_S, "    SQL    ");
 
-    /* debug("conn_id %d: looking for strings in stream", dbp->conn_id); */
+    debug("conn_id %d: looking for strings in stream", dbp->conn_id);
     pg_data_reset(data);
     data->stream = stream;
     data->n      = n;
@@ -86,6 +87,7 @@ bool pgsql_client_req(db_protocol_t *dbp, const char *stream, size_t n)
 
     if (data->found) {
         fprintf(data->fp, "SQL: %s\n", data->sql);
+        db_session_new(dbp, data->sql);
     }
 
     fprintf(data->fp, SEP_END);
@@ -106,6 +108,7 @@ bool pgsql_server_req(db_protocol_t *dbp, const char *stream, size_t n)
     fflush(data->fp);
     return true;
 }
+
 #define PG_AHO_BUFFER_SIZE (256)
 static void pg_aho_callback(void *arg, struct aho_match_t *m)
 {
@@ -113,19 +116,17 @@ static void pg_aho_callback(void *arg, struct aho_match_t *m)
 
     if (data->found) return;
     data->found = true;
-    /*
-      fprintf(data->fp,
-              "(match id: %d position: %llu length: %d)\n",
-              m->id,
-              m->pos,
-              m->len);
-    */
+    fprintf(data->fp,
+            "[aho_callback] (match id: %d position: %llu length: %d)\n",
+            m->id,
+            m->pos,
+            m->len);
 
     char     buffer[PG_AHO_BUFFER_SIZE + 1] = {0};
     uint16_t len;
     memcpy(&len, &data->stream[m->pos - 2], sizeof(uint16_t));
     len = ntohs(len);
-    debug("len = %d n = %zu", len, data->n);
+    debug("[aho_callback] len = %d n = %zu", len, data->n);
 
     if (len > data->n) return;
 
@@ -162,6 +163,7 @@ static void pg_aho_init(db_protocol_t *dbp)
 
     aho_init(&data->aho);
     for (size_t i = 0; dbp->sql_stmts[i] != NULL; i++) {
+        debug("adding: '%s' to trie", dbp->sql_stmts[i]);
         aho_add_match_text(
             &data->aho, dbp->sql_stmts[i], strlen(dbp->sql_stmts[i]));
     }

@@ -70,7 +70,6 @@ char *test_array(void)
 error:
     debug("Free memory - m = %zu n = %zu", ca.m, ca.n);
     array_free_all(ca, complex_free);
-    free(s);
     return 0;
 }
 

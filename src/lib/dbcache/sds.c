@@ -71,12 +71,12 @@ sds_array_t *sds_array_add_s(sds_array_t *sa, const char *s, size_t len)
     }
 
     if (sa->strs[sa->len]) {
-        debug("copiando para %zu: '%s'", sa->len, s);
+        /* debug("copiando para %zu: '%s'", sa->len, s); */
         sa->strs[sa->len] = sdscpylen(sa->strs[sa->len], s, len);
     } else {
-        debug("creando nuevo para %zu: '%s'", sa->len, s);
+        /* debug("creando nuevo para %zu: '%s'", sa->len, s); */
         sa->strs[sa->len] = sdsnewlen(s, len);
-        debug("Hecho");
+        /* debug("Hecho"); */
     }
     sa->len++;
 
