@@ -1,9 +1,9 @@
-#include "dbcache/db.h"
 #include <ahocorasick/ahocorasick.h>
 #include <core/dbg.h>
 #include <core/hexdump.h>
 #include <core/memory.h>
 #include <ctype.h>
+#include <dbcache/db/common.h>
 #include <dbcache/db/pgsql.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -15,8 +15,7 @@ typedef struct pgsql_data {
     sds                sql;
     struct ahocorasick aho;
     FILE              *fp;
-    const char        *stream;
-    size_t             n;
+    db_request_t      *sess;
 } pg_data_t;
 
 #define pg_data_reset(data) (data)->found = false
@@ -36,7 +35,8 @@ bool pgsql_alloc(db_protocol_t *dbp)
 
     check(dbp, "protocol struct is empty");
 
-    data = ALLOC_INIT(pg_data_t, {.found = false, .sql = sdsempty()});
+    data =
+        ALLOC_INIT(pg_data_t, {.found = false, .sql = sdsempty(), .sess = 0});
     check_mem(data);
 
     char buffer[256];
@@ -60,52 +60,63 @@ error:
 
 void pgsql_free(db_protocol_t *dbp)
 {
-    if (!dbp) return;
-    if (!dbp->db_data) return;
-
+    check(dbp, "dbp is empty");
+    check(dbp->db_data, "db data is empty");
     pg_data_t *data = dbp->db_data;
 
     sdsfree(data->sql);
+
     aho_destroy(&data->aho);
+
     fclose(data->fp);
+
     ALLOC_FREE(data);
+
+error:
+    return;
 }
 
-bool pgsql_client_req(db_protocol_t *dbp, const char *stream, size_t n)
+#define BEV_BUFFER_SIZE (4096)
+bool pgsql_client_req(db_protocol_t *dbp, const char *buff, size_t n)
 {
     pg_data_t *data = dbp->db_data;
 
     fprintf(data->fp, SEP_D, "FROM CLIENT");
-    hexdump(data->fp, (uint8_t *)stream, n, 16);
-    fprintf(data->fp, SEP_S, "    SQL    ");
+    hexdump(data->fp, (uint8_t *)buff, n, 16);
 
-    debug("conn_id %d: looking for strings in stream", dbp->conn_id);
+    debug("conn %d: (client) adding %zu bytes to session", dbp->conn_id, n);
+    db_add_request(dbp, DIRECTION_CLIENT, buff, n);
+    data->sess = &db_current_request(dbp);
+
     pg_data_reset(data);
-    data->stream = stream;
-    data->n      = n;
-    aho_findtext(&data->aho, stream, n);
+    aho_findtext(&data->aho, buff, n);
 
     if (data->found) {
+        fprintf(data->fp, SEP_S, "    SQL    ");
         fprintf(data->fp, "SQL: %s\n", data->sql);
+
         db_session_new(dbp, data->sql);
     }
-
     fprintf(data->fp, SEP_END);
+    fflush(data->fp);
 
-    // TODO: build the cache logic
-    bufferevent_write(dbp->server_bev, stream, n);
+    bufferevent_write(dbp->server_bev, buff, n);
     return true;
 }
 
-bool pgsql_server_req(db_protocol_t *dbp, const char *stream, size_t n)
+bool pgsql_server_req(db_protocol_t *dbp, const char *buff, size_t n)
 {
     pg_data_t *data = dbp->db_data;
-    fprintf(data->fp, SEP_D, "FROM SERVER");
-    hexdump(data->fp, (uint8_t *)stream, n, 16);
-    fprintf(data->fp, SEP_END);
 
-    bufferevent_write(dbp->client_bev, stream, n);
+    fprintf(data->fp, SEP_D, "FROM SERVER");
+    hexdump(data->fp, (uint8_t *)buff, n, 16);
+    fprintf(data->fp, SEP_END);
     fflush(data->fp);
+
+    debug("conn %d: (server) adding %zu bytes to session", dbp->conn_id, n);
+    db_add_request(dbp, DIRECTION_SERVER, buff, n);
+
+    bufferevent_write(dbp->client_bev, buff, n);
     return true;
 }
 
@@ -124,11 +135,11 @@ static void pg_aho_callback(void *arg, struct aho_match_t *m)
 
     char     buffer[PG_AHO_BUFFER_SIZE + 1] = {0};
     uint16_t len;
-    memcpy(&len, &data->stream[m->pos - 2], sizeof(uint16_t));
+    memcpy(&len, &data->sess->stream[m->pos - 2], sizeof(uint16_t));
     len = ntohs(len);
-    debug("[aho_callback] len = %d n = %zu", len, data->n);
+    debug("[aho_callback] len = %d n = %zu", len, sdslen(data->sess->stream));
 
-    if (len > data->n) return;
+    if (len > sdslen(data->sess->stream)) return;
 
     char c;
     sdsclear(data->sql);
@@ -141,7 +152,7 @@ static void pg_aho_callback(void *arg, struct aho_match_t *m)
             data->sql = sdscatlen(data->sql, buffer, PG_AHO_BUFFER_SIZE);
         }
 
-        c         = data->stream[m->pos + i];
+        c         = data->sess->stream[m->pos + i];
         buffer[j] = isspace(c) ? ' ' : c;
     }
     buffer[j] = 0;
@@ -163,7 +174,6 @@ static void pg_aho_init(db_protocol_t *dbp)
 
     aho_init(&data->aho);
     for (size_t i = 0; dbp->sql_stmts[i] != NULL; i++) {
-        debug("adding: '%s' to trie", dbp->sql_stmts[i]);
         aho_add_match_text(
             &data->aho, dbp->sql_stmts[i], strlen(dbp->sql_stmts[i]));
     }

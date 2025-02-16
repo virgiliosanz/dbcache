@@ -5,6 +5,7 @@
 #include <core/minunit.h>
 #include <jsmn.h>
 #include <pg_query.h>
+#include <sds.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -114,9 +115,9 @@ void qi_add_unique(QueryInfo *qi, const char *table)
     qi_add(qi, table);
 }
 
-char *get_json_info(const char *query)
+sds get_json_info(const char *query)
 {
-    char              *json = 0;
+    sds                json = 0;
     PgQueryParseResult result;
     result = pg_query_parse(query);
     mu_assert(!result.error,
@@ -125,7 +126,8 @@ char *get_json_info(const char *query)
               result.error->cursorpos);
     /* trace("%s", result.parse_tree); */
 
-    json = strdup(result.parse_tree);
+    json = sdsnew(result.parse_tree);
+
     pg_query_free_parse_result(result);
 
     return json;
@@ -158,7 +160,7 @@ void qi_fill_info(QueryInfo *qi, const char *query)
 
     bool found_stmt = false;
 
-    char *json = get_json_info(query);
+    sds json = get_json_info(query);
     /* log_info("JSON:\n%s", json); */
     size_t len = strlen(json);
 
@@ -228,7 +230,7 @@ void qi_fill_info(QueryInfo *qi, const char *query)
         }
     }
 
-    free(json);
+    sdsfree(json);
     return;
 }
 

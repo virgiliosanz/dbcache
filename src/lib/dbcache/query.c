@@ -117,11 +117,9 @@ error:
 
 static bool fingerprint_query(query_info_t *qi)
 {
-    PgQueryFingerprintResult result;
-
     check(qi, QI_NULL_ERR);
 
-    result = pg_query_fingerprint(qi->query);
+    PgQueryFingerprintResult result = pg_query_fingerprint(qi->query);
     check(!result.error,
           "Error getting fingerprint: %s at %d on: %s",
           result.error->message,
@@ -140,11 +138,9 @@ error:
 
 static bool normalize_query(query_info_t *qi)
 {
-    PgQueryNormalizeResult result;
-
     check(qi, QI_NULL_ERR);
 
-    result = pg_query_normalize(qi->query);
+    PgQueryNormalizeResult result = pg_query_normalize(qi->query);
     check(!result.error,
           "error normalizing query: %s at %d on %s",
           result.error->message,

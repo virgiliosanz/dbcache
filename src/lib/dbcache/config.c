@@ -10,11 +10,13 @@ config_t CFG;
 static void read_redis_config(lua_State *L, conf_redis_t *redis);
 static void read_proxy_config(lua_State *L, conf_proxy_t *proxy);
 static void read_cache_config(lua_State *L, conf_cache_t *cache);
+
 static void read_callbacks_config(lua_State *L, conf_callbacks_t *cb);
 static void free_callbacks(void);
 
-static void   load_lua_cb_script(conf_callback_t *cb);
-static void   load_lua_scripts(void);
+static void load_lua_cb_script(conf_callback_t *cb);
+static void load_lua_scripts(void);
+
 static time_t modified_time_for_file(const char *filename);
 
 // API implementation
@@ -89,7 +91,7 @@ void conf_reload_callbacks(void)
 {
     time_t mtime = 0;
 
-#define load_if_modified(cb)                                                   \
+#define LOAD_IF_MODIFIED(cb)                                                   \
     mtime = modified_time_for_file(cb.lua_file);                               \
     if (cb.last_modified < mtime) {                                            \
         log_info("reloading '%s' timestamps differ %ld < %ld",                 \
@@ -99,16 +101,16 @@ void conf_reload_callbacks(void)
         load_lua_cb_script(&cb);                                               \
     }
 
-    load_if_modified(CFG.callbacks.on_select);
-    load_if_modified(CFG.callbacks.on_insert);
-    load_if_modified(CFG.callbacks.on_update);
-    load_if_modified(CFG.callbacks.on_delete);
-    load_if_modified(CFG.callbacks.on_create);
-    load_if_modified(CFG.callbacks.on_alter);
-    load_if_modified(CFG.callbacks.on_drop);
-    load_if_modified(CFG.callbacks.on_procedure);
+    LOAD_IF_MODIFIED(CFG.callbacks.on_select);
+    LOAD_IF_MODIFIED(CFG.callbacks.on_insert);
+    LOAD_IF_MODIFIED(CFG.callbacks.on_update);
+    LOAD_IF_MODIFIED(CFG.callbacks.on_delete);
+    LOAD_IF_MODIFIED(CFG.callbacks.on_create);
+    LOAD_IF_MODIFIED(CFG.callbacks.on_alter);
+    LOAD_IF_MODIFIED(CFG.callbacks.on_drop);
+    LOAD_IF_MODIFIED(CFG.callbacks.on_procedure);
 
-#undef load_if_modified
+#undef LOAD_IF_MODIFIED
 }
 void conf_free(void)
 {
@@ -142,16 +144,6 @@ void conf_free(void)
     field = luaL_checkinteger(L, -1);                                          \
     lua_pop(L, 1);
 
-#define GET_REF(field, name)                                                   \
-    lua_getfield(L, -1, name);                                                 \
-    if (lua_isfunction(L, -1)) {                                               \
-        field = luaL_ref(L, LUA_REGISTRYINDEX);                                \
-    } else {                                                                   \
-        lua_pop(L, 1);                                                         \
-        field = LUA_NOREF;                                                     \
-        log_warn("Callback '%s' is empty.", name);                             \
-    }
-
 static void read_redis_config(lua_State *L, conf_redis_t *redis)
 {
     GET_STRING(redis->host, "host");
@@ -177,6 +169,8 @@ static void read_cache_config(lua_State *L, conf_cache_t *cache)
     GET_STRING(cache->key_prefix, "key_prefix");
     GET_INT(cache->default_ttl, "default_ttl");
 }
+#undef GET_STRING
+#undef GET_INT
 
 time_t modified_time_for_file(const char *filename)
 {
@@ -190,7 +184,7 @@ time_t modified_time_for_file(const char *filename)
 // Función para leer las referencias de "callbacks"
 static void read_callbacks_config(lua_State *L, conf_callbacks_t *cb)
 {
-#define fill_callback(callback, name)                                          \
+#define FILL_CALLBACK(callback, name)                                          \
     lua_getfield(L, -1, name);                                                 \
     if (lua_isstring(L, -1)) {                                                 \
         callback.lua_file = sdsnew(luaL_checkstring(L, -1));                   \
@@ -199,16 +193,16 @@ static void read_callbacks_config(lua_State *L, conf_callbacks_t *cb)
     callback.func_name     = sdsnew(name);                                     \
     callback.last_modified = 0;
 
-    fill_callback(cb->on_select, "on_select");
-    fill_callback(cb->on_insert, "on_insert");
-    fill_callback(cb->on_update, "on_update");
-    fill_callback(cb->on_delete, "on_delete");
-    fill_callback(cb->on_create, "on_create");
-    fill_callback(cb->on_alter, "on_alter");
-    fill_callback(cb->on_drop, "on_drop");
-    fill_callback(cb->on_procedure, "on_procedure");
+    FILL_CALLBACK(cb->on_select, "on_select");
+    FILL_CALLBACK(cb->on_insert, "on_insert");
+    FILL_CALLBACK(cb->on_update, "on_update");
+    FILL_CALLBACK(cb->on_delete, "on_delete");
+    FILL_CALLBACK(cb->on_create, "on_create");
+    FILL_CALLBACK(cb->on_alter, "on_alter");
+    FILL_CALLBACK(cb->on_drop, "on_drop");
+    FILL_CALLBACK(cb->on_procedure, "on_procedure");
 
-#undef fill_callback
+#undef FILL_CALLBACK
 }
 
 static void load_lua_cb_script(conf_callback_t *cb)
@@ -251,22 +245,18 @@ static void load_lua_scripts(void)
 
 static void free_callbacks(void)
 {
-#define free_callback(cb)                                                      \
+#define FREE_CALLBACK(cb)                                                      \
     sdsfree(cb.lua_file);                                                      \
     sdsfree(cb.func_name)
 
-    free_callback(CFG.callbacks.on_select);
-    free_callback(CFG.callbacks.on_insert);
-    free_callback(CFG.callbacks.on_update);
-    free_callback(CFG.callbacks.on_delete);
-    free_callback(CFG.callbacks.on_create);
-    free_callback(CFG.callbacks.on_alter);
-    free_callback(CFG.callbacks.on_drop);
-    free_callback(CFG.callbacks.on_procedure);
+    FREE_CALLBACK(CFG.callbacks.on_select);
+    FREE_CALLBACK(CFG.callbacks.on_insert);
+    FREE_CALLBACK(CFG.callbacks.on_update);
+    FREE_CALLBACK(CFG.callbacks.on_delete);
+    FREE_CALLBACK(CFG.callbacks.on_create);
+    FREE_CALLBACK(CFG.callbacks.on_alter);
+    FREE_CALLBACK(CFG.callbacks.on_drop);
+    FREE_CALLBACK(CFG.callbacks.on_procedure);
 
-#undef free_callback
+#undef FREE_CALLBACK
 }
-
-#undef GET_REF
-#undef GET_STRING
-#undef GET_INT

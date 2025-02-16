@@ -78,7 +78,7 @@ char *test_split(void)
 
         log_info("n staments: %d", result.n_stmts);
 
-        char *buf = strdup("");
+        char *buf = malloc(100);
         for (int i = 0; i < result.n_stmts; i++) {
             char *newbuf = malloc(100);
             int   nbytes = snprintf(newbuf,

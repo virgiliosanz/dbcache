@@ -15,17 +15,20 @@ enable_testing()
 if(CMAKE_COMPILER_IS_GNUCC)
   # Enable debug mode if not release is comming
   if(CMAKE_BUILD_TYPE MATCHES release)
-    add_definitions(-Ofast)
+    # add_definitions(-Ofast)
+    add_compile_options(-Ofast)
   else()
-    add_definitions(-O0 -g3)
-    # add_link_options(-pthread)
+    # add_definitions(-O0 -ggdb)
+    add_compile_options(-O0 -ggdb3)
+
+    #add_link_options(-pthread)
     # add_definitions(-fsanitize=address,undefined -fno-omit-frame-pointer)
     # add_link_options(-fsanitize=address,undefined)
   endif()
 
-  add_definitions(-Wall -Wextra -Werror -ansi -pedantic -std=gnu11)
+  # add_definitions(-Wall -Wextra -Werror -ansi -pedantic -std=gnu11)
+  add_compile_options(-Wall -Wextra -Werror -ansi -pedantic -std=c11)
 endif()
-
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(COMPILATION_DB "${PROJECT_SOURCE_DIR}/compile_commands.json")

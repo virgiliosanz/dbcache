@@ -1,6 +1,6 @@
 #pragma once
 
-#include <dbcache/db.h>
+#include <dbcache/db/common.h>
 #include <sds.h>
 #include <stdbool.h>
 

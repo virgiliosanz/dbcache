@@ -19,63 +19,71 @@ char *timestamp(void);
 #endif
 
 #ifdef NDEBUG
-#define debug(M, ...)
+#define debug(...)
 #else
-#define debug(M, ...)                                                          \
+#define debug(...)                                                             \
     fprintf(stderr,                                                            \
-            "%s DEBUG [%s:%d] (%s) " M "\n",                                   \
+            "%s DEBUG [%s:%d] (%s) - ",                                        \
+            timestamp(),                                                       \
+            __FILENAME__,                                                      \
+            __LINE__,                                                          \
+            __func__);                                                         \
+    fprintf(stderr, __VA_ARGS__);                                              \
+    fprintf(stderr, "\n");
+#endif
+
+#define clean_errno() (errno == 0 ? "" : strerror(errno))
+
+#define log_err(...)                                                           \
+    fprintf(stderr,                                                            \
+            "%s ERROR [%s:%d] (%s) %s - ",                                     \
             timestamp(),                                                       \
             __FILENAME__,                                                      \
             __LINE__,                                                          \
             __func__,                                                          \
-            ##__VA_ARGS__)
-#endif
+            clean_errno());                                                    \
+    fprintf(stderr, __VA_ARGS__);                                              \
+    fprintf(stderr, "\n")
 
-#define clean_errno() (errno == 0 ? "" : strerror(errno))
-#define log_err(M, ...)                                                        \
+#define log_warn(...)                                                          \
     fprintf(stderr,                                                            \
-            "%s ERROR [%s:%d] '%s': " M "\n",                                  \
+            "%s WARN [%s:%d] (%s) %s - ",                                      \
             timestamp(),                                                       \
             __FILENAME__,                                                      \
             __LINE__,                                                          \
-            clean_errno(),                                                     \
-            ##__VA_ARGS__)
+            __func__,                                                          \
+            clean_errno());                                                    \
+    fprintf(stderr, __VA_ARGS__);                                              \
+    fprintf(stderr, "\n")
 
-#define log_warn(M, ...)                                                       \
+#define log_info(...)                                                          \
     fprintf(stderr,                                                            \
-            "%s WARN  [%s:%d] '%s': " M "\n",                                  \
+            "%s INFO [%s:%d] (%s) - ",                                         \
             timestamp(),                                                       \
             __FILENAME__,                                                      \
             __LINE__,                                                          \
-            clean_errno(),                                                     \
-            ##__VA_ARGS__)
+            __func__);                                                         \
+    fprintf(stderr, __VA_ARGS__);                                              \
+    fprintf(stderr, "\n")
 
-#define log_info(M, ...)                                                       \
-    fprintf(stderr,                                                            \
-            "%s INFO  [%s:%d] " M "\n",                                        \
-            timestamp(),                                                       \
-            __FILENAME__,                                                      \
-            __LINE__,                                                          \
-            ##__VA_ARGS__)
-
-#define check(A, M, ...)                                                       \
+#define check(A, ...)                                                          \
     if (!(A)) {                                                                \
-        log_err(M, ##__VA_ARGS__);                                             \
-        errno = 0;                                                             \
-        goto error;                                                            \
-    }
-
-#define sentinel(M, ...)                                                       \
-    {                                                                          \
-        log_err(M, ##__VA_ARGS__);                                             \
+        log_err(__VA_ARGS__);                                                  \
         errno = 0;                                                             \
         goto error;                                                            \
     }
 
 #define check_mem(A) check((A), "Out of memory.")
-#define check_debug(A, M, ...)                                                 \
+#define check_debug(A, ...)                                                    \
     if (!(A)) {                                                                \
-        debug(M, ##__VA_ARGS__);                                               \
+        debug(__VA_ARGS__);                                                    \
+        errno = 0;                                                             \
+        goto error;                                                            \
+    }
+
+#define sentinel(...)                                                          \
+    {                                                                          \
+        log_err(__VA_ARGS__);                                                  \
         errno = 0;                                                             \
         goto error;                                                            \
     }

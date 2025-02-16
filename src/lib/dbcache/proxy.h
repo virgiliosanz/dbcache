@@ -1,7 +1,7 @@
 #pragma once
 
 #include <dbcache/config.h>
-#include <dbcache/db.h>
+#include <dbcache/db/common.h>
 
 typedef struct proxy {
     db_protocol_t *dbps;
@@ -9,5 +9,6 @@ typedef struct proxy {
     config_t      *cfg;
 } proxy_t;
 
-#define PROXY_BUFFER_SIZE (65536)
+// have a look at libevent: buffer.c define EVBUFFER_MAX_READ_DEFAULT
+#define PROXY_BUFFER_SIZE (4096)
 bool proxy_serve(void);

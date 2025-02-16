@@ -57,6 +57,9 @@ cache_t *cache_new(config_t *cfg)
         freeReplyObject(reply);
     }
 
+    //    cache->lua     = cfg->lua;
+    //    cache->lua_cbs = &cfg->callbacks;
+
     return cache;
 
 error:

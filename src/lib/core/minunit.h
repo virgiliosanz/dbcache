@@ -15,10 +15,10 @@
 
 #define mu_suite_start() char *message = NULL
 
-#define mu_assert(test, message, ...)                                          \
+#define mu_assert(test, ...)                                                   \
     if (!(test)) {                                                             \
-        log_err(message, ##__VA_ARGS__);                                       \
-        return message;                                                        \
+        log_err(__VA_ARGS__);                                                  \
+        return #test;                                                          \
     }
 
 #define mu_run_test(test)                                                      \

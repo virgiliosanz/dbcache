@@ -1,7 +1,9 @@
 #pragma once
 
-#include "config.h"
+#include <event2/buffer.h>
 #include <event2/bufferevent.h>
+#include <event2/event.h>
+#include <event2/util.h>
 
 #include <dbcache/cache.h>
 #include <dbcache/query.h>
@@ -31,11 +33,15 @@ typedef struct db_session {
 
 } db_session_t;
 
+#define db_current_request(dbp)                                                \
+    (dbp)->session.requests[(dbp)->session.requests_len - 1]
+
 typedef struct db_protocol {
     // network info
-    int                 conn_id;
-    char                client_ip[INET_ADDRSTRLEN + 1];
-    int                 client_port;
+    int  conn_id;
+    char client_ip[INET_ADDRSTRLEN + 1];
+    int  client_port;
+
     struct bufferevent *client_bev;
     struct bufferevent *server_bev;
 
@@ -49,11 +55,16 @@ typedef struct db_protocol {
     lua_State       *lua;
     conf_callbacks_t lua_cbs;
 
-    // DB Brand sessio info, data and callbacks
+    // Communication between sql staments
     db_session_t session;
-    void        *db_data;
-    bool (*client_req)(struct db_protocol *dbp, const char *stream, size_t n);
-    bool (*server_req)(struct db_protocol *dbp, const char *stream, size_t n);
+
+    // DB Brand data and callbacks
+    void *db_data;
+    // bool (*client_req)(struct db_protocol *dbp, const char *stream, size_t
+    // n); bool (*server_req)(struct db_protocol *dbp, const char *stream,
+    // size_t n);
+    bool (*client_req)(struct db_protocol *dbp, const char *buff, size_t n);
+    bool (*server_req)(struct db_protocol *dbp, const char *buff, size_t n);
     void (*free_db_data)(struct db_protocol *dpb);
 
 } db_protocol_t;
@@ -73,9 +84,14 @@ void           db_protocol_free(db_protocol_t *dbp);
 /* This function stores a stream in a list, so we can have the full dialog in a
  * session. I mean a "session" between sql staments from clients
  */
-bool db_request_add(db_protocol_t *dbp, direction_t dir, sds stream);
+bool db_add_request(db_protocol_t *dbp,
+                    direction_t    dir,
+                    const char    *buff,
+                    size_t         n);
 
 /* This one is used when the db founds a new session, normaly when there is new
  * sql stament from client
  */
 void db_session_new(db_protocol_t *dbp, sds sql);
+
+bool db_call_lua_on_prev_stmt(db_protocol_t *dbp);
