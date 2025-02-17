@@ -45,12 +45,19 @@ typedef struct conf_callbacks {
     conf_callback_t on_procedure;
 } conf_callbacks_t;
 
-typedef struct conf_entry {
-    lua_State       *lua;
+typedef struct conf_debug {
+    int level;
+    sds logs_path;
+} conf_debug_t;
+
+typedef struct config {
+    lua_State *lua;
+
     conf_redis_t     redis;
     conf_proxy_t     proxy;
     conf_cache_t     cache;
     conf_callbacks_t callbacks;
+    conf_debug_t     debug;
 } config_t;
 
 config_t *theConfig(void);

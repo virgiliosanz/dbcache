@@ -40,4 +40,8 @@ Config = {
     on_drop = "etc/on_drop.lua",
     on_procedure = "etc/on_procedure.lua",
   },
+  debug = {
+    level = 1, -- 0=no protocol log, 1=write for each connection
+    logs_path = "logs",
+  },
 }

@@ -9,6 +9,8 @@
 /* #error I need threads to build this program! */
 /* #endif */
 
+#define INITIAL_CACHE_DATA_STREAMS (5)
+
 cache_t *cache_new(config_t *cfg)
 {
     redisReply   *reply = 0;
@@ -57,8 +59,8 @@ cache_t *cache_new(config_t *cfg)
         freeReplyObject(reply);
     }
 
-    //    cache->lua     = cfg->lua;
-    //    cache->lua_cbs = &cfg->callbacks;
+    array_init(direction_t, cache->data.dirs, INITIAL_CACHE_DATA_STREAMS);
+    cache->data.streams = sds_array_alloc(INITIAL_CACHE_DATA_STREAMS);
 
     return cache;
 
@@ -73,5 +75,27 @@ void cache_free(cache_t *cache)
 
     if (cache->c) redisFree(cache->c);
     sdsfree(cache->prefix);
+
+    array_free(cache->data.dirs);
+    sds_array_free(cache->data.streams);
+
     ALLOC_FREE(cache);
+}
+
+void cache_reset_data(cache_t *cache)
+{
+    sds_array_reset(cache->data.streams);
+    array_reset(cache->data.dirs);
+}
+
+void cache_add_request(cache_t          *cache,
+                       const direction_t dir,
+                       const char       *stream,
+                       const size_t      n)
+{
+    sds_array_add_s(cache->data.streams, stream, n);
+    array_push(cache->data.dirs, dir);
+
+error:
+    return;
 }

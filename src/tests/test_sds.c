@@ -1,7 +1,7 @@
 #undef NDEBUG
 
 #include <core/minunit.h>
-#include <dbcache/sds.h>
+#include <core/sds.h>
 
 /* static void sds_array_debug(const sds_array_t *sa) */
 /* { */

@@ -1,4 +1,4 @@
-on_drop = function(query_info)
+on_drop = function(query_info, data)
   print("[LUA] on_drop")
   print("\tType: ", query_info.type)
   print("\tKey: ", query_info.key)
@@ -7,10 +7,9 @@ on_drop = function(query_info)
   print("\tQuery: ", query_info.query)
   print("\tNormalized: ", query_info.normalized)
 
+  print("\tdata: ", data)
+
   -- exported functions to lua from c:
   -- clean_cache_for_table(table_name)
   -- clean_cache_for_queries(fingerprint)
-
-  -- Return true if the query type is SELECT, false otherwise
-  return query_info.type == 7
 end

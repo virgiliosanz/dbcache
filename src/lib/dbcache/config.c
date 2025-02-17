@@ -10,6 +10,7 @@ config_t CFG;
 static void read_redis_config(lua_State *L, conf_redis_t *redis);
 static void read_proxy_config(lua_State *L, conf_proxy_t *proxy);
 static void read_cache_config(lua_State *L, conf_cache_t *cache);
+static void read_debug_config(lua_State *L, conf_debug_t *debug);
 
 static void read_callbacks_config(lua_State *L, conf_callbacks_t *cb);
 static void free_callbacks(void);
@@ -65,6 +66,15 @@ bool conf_read_lua(lua_State *L)
     }
     lua_pop(L, 1);
 
+    debug("lua - reading debug config");
+    lua_getfield(L, -1, "debug");
+    if (lua_istable(L, -1)) {
+        read_debug_config(L, &CFG.debug);
+    } else {
+        log_warn("Entry '%s' is not a lua struct/table", "debug");
+    }
+    lua_pop(L, 1);
+
     debug("lua - reading callbacks config");
     lua_getfield(L, -1, "callbacks");
     if (lua_istable(L, -1)) {
@@ -75,7 +85,6 @@ bool conf_read_lua(lua_State *L)
     lua_pop(L, 1);
 
     lua_pop(L, 1);
-
     debug("lua - reading callback scripts");
     load_lua_scripts();
 
@@ -126,6 +135,7 @@ void conf_free(void)
     sdsfree(CFG.cache.key_prefix);
 
     free_callbacks();
+    sdsfree(CFG.debug.logs_path);
 }
 
 /******************************************
@@ -169,6 +179,13 @@ static void read_cache_config(lua_State *L, conf_cache_t *cache)
     GET_STRING(cache->key_prefix, "key_prefix");
     GET_INT(cache->default_ttl, "default_ttl");
 }
+
+static void read_debug_config(lua_State *L, conf_debug_t *debug)
+{
+    GET_STRING(debug->logs_path, "logs_path");
+    GET_INT(debug->level, "level");
+}
+
 #undef GET_STRING
 #undef GET_INT
 

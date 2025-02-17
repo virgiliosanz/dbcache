@@ -2,6 +2,7 @@
 #include "config_tests.h"
 #include <core/minunit.h>
 #include <pg_query.h>
+#include <protobuf/pg_query.pb-c.h> // from pg_query
 #include <string.h>
 
 char *test_normalize(void)
@@ -107,6 +108,57 @@ char *test_split(void)
     return 0;
 }
 
+char *test_protobuf(void)
+{
+    size_t                    i;
+    PgQuery__ScanResult      *scan_result;
+    PgQuery__ScanToken       *scan_token;
+    const ProtobufCEnumValue *token_kind;
+    const ProtobufCEnumValue *keyword_kind;
+    PgQueryScanResult         result;
+
+    test_queries_t *test_query = test_queries;
+    while (test_query->query != 0) {
+        debug("%s", test_query->query);
+        result = pg_query_scan(test_query->query);
+        mu_assert(result.error == 0, "Error parsing: %s", test_query->query);
+
+        scan_result = pg_query__scan_result__unpack(
+            NULL, result.pbuf.len, (void *)result.pbuf.data);
+        for (i = 0; i < scan_result->n_tokens; i++) {
+            scan_token   = scan_result->tokens[i];
+            keyword_kind = protobuf_c_enum_descriptor_get_value(
+                &pg_query__keyword_kind__descriptor, scan_token->keyword_kind);
+
+            token_kind = protobuf_c_enum_descriptor_get_value(
+                &pg_query__token__descriptor, scan_token->token);
+            mu_assert(token_kind != NULL,
+                      "Invalid result for '%s': scan result token %zu",
+                      test_query->query,
+                      i);
+
+            debug("%.*s = %s, %s",
+                  scan_token->end - scan_token->start,
+                  &test_query->query[scan_token->start],
+                  token_kind->name,
+                  keyword_kind->name);
+            debug("TOKEN - name: %s c_name: %s id: %d",
+                  token_kind->name,
+                  token_kind->c_name,
+                  token_kind->value);
+            debug("KEYWORD - name: %s c_name: %s id: %d",
+                  keyword_kind->name,
+                  keyword_kind->c_name,
+                  keyword_kind->value);
+        }
+        pg_query__scan_result__free_unpacked(scan_result, NULL);
+        pg_query_free_scan_result(result);
+        test_query++;
+    }
+
+    return 0;
+}
+
 char *all_tests(void)
 {
     mu_suite_start();
@@ -115,6 +167,9 @@ char *all_tests(void)
     mu_run_test(test_fingerprint);
     mu_run_test(test_parse);
     mu_run_test(test_split);
+    mu_run_test(test_protobuf);
+
+    pg_query_exit();
 
     return NULL;
 }

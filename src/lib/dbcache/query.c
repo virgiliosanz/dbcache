@@ -37,7 +37,6 @@ bool query_parse(query_info_t *qi, char *query)
     } else if (QT_PROCEDURE == qi->type) {
         debug("Procedure: %s", query);
     } else {
-        debug("proper query: %s", query);
         r = fingerprint_query(qi);
         check(r, "Error fingerpring query");
 
@@ -165,7 +164,7 @@ static bool fill_type_and_tables(query_info_t *qi)
 
     check(qi, QI_NULL_ERR);
 
-    debug("Parsing: %s", qi->query);
+    // debug("Parsing: %s", qi->query);
 
     result = pg_query_parse(qi->query);
     check(!result.error,

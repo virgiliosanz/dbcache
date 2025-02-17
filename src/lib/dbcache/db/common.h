@@ -7,31 +7,7 @@
 
 #include <dbcache/cache.h>
 #include <dbcache/query.h>
-#include <dbcache/sds.h>
 #include <netinet/in.h>
-
-/* If the data comes from db server or client */
-typedef enum direction {
-    DIRECTION_UNKNOWN,
-    DIRECTION_SERVER,
-    DIRECTION_CLIENT
-} direction_t;
-
-typedef struct db_request {
-    direction_t dir;
-    sds         stream;
-} db_request_t;
-
-/** The requests array is reutilized between sessions. It grows as needed */
-typedef struct db_session {
-    query_info_t *qi_prev;
-    query_info_t *qi;
-
-    size_t        requests_len;
-    size_t        requests_capacity;
-    db_request_t *requests;
-
-} db_session_t;
 
 #define db_current_request(dbp)                                                \
     (dbp)->session.requests[(dbp)->session.requests_len - 1]
@@ -41,6 +17,11 @@ typedef struct db_protocol {
     int  conn_id;
     char client_ip[INET_ADDRSTRLEN + 1];
     int  client_port;
+
+    FILE *debug_fp;
+
+    query_info_t *qi_prev;
+    query_info_t *qi;
 
     struct bufferevent *client_bev;
     struct bufferevent *server_bev;
@@ -54,9 +35,6 @@ typedef struct db_protocol {
     // Lua Setup
     lua_State       *lua;
     conf_callbacks_t lua_cbs;
-
-    // Communication between sql staments
-    db_session_t session;
 
     // DB Brand data and callbacks
     void *db_data;
@@ -81,17 +59,9 @@ void           db_protocol_free(db_protocol_t *dbp);
  * and server_req
  */
 
-/* This function stores a stream in a list, so we can have the full dialog in a
- * session. I mean a "session" between sql staments from clients
- */
-bool db_add_request(db_protocol_t *dbp,
-                    direction_t    dir,
-                    const char    *buff,
-                    size_t         n);
-
 /* This one is used when the db founds a new session, normaly when there is new
  * sql stament from client
  */
 void db_session_new(db_protocol_t *dbp, sds sql);
 
-bool db_call_lua_on_prev_stmt(db_protocol_t *dbp);
+void db_call_lua_on_stmt(db_protocol_t *dbp);

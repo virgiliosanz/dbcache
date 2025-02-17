@@ -11,10 +11,10 @@
 #include <unistd.h>
 
 #include <core/dbg.h>
+#include <core/sds.h>
 #include <dbcache/config.h>
 #include <dbcache/db/common.h>
 #include <dbcache/proxy.h>
-#include <dbcache/sds.h>
 
 static int g_connections = 0;
 
@@ -23,8 +23,12 @@ static void accept_cb(struct evconnlistener *listener,
                       struct sockaddr       *addr,
                       int                    len,
                       void                  *ptr);
-static void read_from_client_cb(struct bufferevent *bev, void *ctx);
-static void read_from_server_cb(struct bufferevent *bev, void *ctx);
+static void client_read_cb(struct bufferevent *bev, void *ctx);
+static void server_read_cb(struct bufferevent *bev, void *ctx);
+
+static void client_event_cb(struct bufferevent *bev, short events, void *ctx);
+static void server_event_cb(struct bufferevent *bev, short events, void *ctx);
+
 static void signal_cb(evutil_socket_t sig, short events, void *user_data);
 static void get_ip_and_port(struct sockaddr *sa, char *ip_str, int *port);
 
@@ -79,9 +83,9 @@ error:
 /******************************
  * static utility functions
  */
-static void event_cb(struct bufferevent *bev, short events, void *ctx)
-{
 
+static void client_event_cb(struct bufferevent *bev, short events, void *ctx)
+{
     if (events & BEV_EVENT_ERROR) {
         log_err("Error in buffer event");
     }
@@ -105,24 +109,39 @@ static void event_cb(struct bufferevent *bev, short events, void *ctx)
     }
 }
 
-static void read_from_client_cb(struct bufferevent *bev, void *ctx)
+static void server_event_cb(struct bufferevent *bev, short events, void *ctx)
+{
+    UNUSED(ctx);
+    if (events & BEV_EVENT_ERROR) {
+        log_err("Error in buffer event");
+    }
+    if (events & (BEV_EVENT_EOF | BEV_EVENT_ERROR)) {
+        log_info("Closing connection to server");
+        // Free the bufferevent structures
+        //  https://stackoverflow.com/questions/31688709/knowing-all-callbacks-have-run-with-libevent-and-bufferevent-free
+        bufferevent_setcb(bev, NULL, NULL, NULL, NULL);
+        bufferevent_free(bev);
+    }
+}
+
+static void client_read_cb(struct bufferevent *bev, void *ctx)
 {
     db_protocol_t *dbp = ctx;
     char           buffer[PROXY_BUFFER_SIZE + 1];
     size_t         n;
     while ((n = bufferevent_read(bev, buffer, PROXY_BUFFER_SIZE)) > 0) {
-        debug("conn_id %d: reading %zu bytes from client", dbp->conn_id, n);
+        // debug("conn_id %d: reading %zu bytes from client", dbp->conn_id, n);
         dbp->client_req(dbp, buffer, n);
     }
 }
 
-static void read_from_server_cb(struct bufferevent *bev, void *ctx)
+static void server_read_cb(struct bufferevent *bev, void *ctx)
 {
     db_protocol_t *dbp = ctx;
     char           buffer[PROXY_BUFFER_SIZE + 1];
     size_t         n;
     while ((n = bufferevent_read(bev, buffer, PROXY_BUFFER_SIZE)) > 0) {
-        debug("conn_id %d: reading %zu bytes from client", dbp->conn_id, n);
+        // debug("conn_id %d: reading %zu bytes from client", dbp->conn_id, n);
         dbp->server_req(dbp, buffer, n);
     }
 }
@@ -133,12 +152,14 @@ static void accept_cb(struct evconnlistener *listener,
                       int                    len,
                       void                  *ptr)
 {
-    struct event_base *base = evconnlistener_get_base(listener);
     UNUSED(len);
     UNUSED(ptr);
 
     config_t *cfg = theConfig();
     check(cfg, "error getting config object");
+
+    // Buffer events for client and server socket
+    struct event_base *base = evconnlistener_get_base(listener);
 
     struct bufferevent *client_bev =
         bufferevent_socket_new(base, fd, BEV_OPT_CLOSE_ON_FREE);
@@ -148,8 +169,8 @@ static void accept_cb(struct evconnlistener *listener,
         bufferevent_socket_new(base, -1, BEV_OPT_CLOSE_ON_FREE);
     check(server_bev, "Cannot create server buffer event");
 
+    // Creating new session with protocol for db
     g_connections++;
-
     db_protocol_t *dbp =
         db_protocol_new(g_connections, cfg, client_bev, server_bev);
     check_mem(dbp);
@@ -160,12 +181,14 @@ static void accept_cb(struct evconnlistener *listener,
              dbp->client_ip,
              dbp->client_port);
 
-    bufferevent_setcb(client_bev, read_from_client_cb, NULL, event_cb, dbp);
+    // Define callbacks
+    bufferevent_setcb(client_bev, client_read_cb, NULL, client_event_cb, dbp);
     bufferevent_enable(client_bev, EV_READ | EV_WRITE);
 
-    bufferevent_setcb(server_bev, read_from_server_cb, NULL, event_cb, dbp);
+    bufferevent_setcb(server_bev, server_read_cb, NULL, server_event_cb, dbp);
     bufferevent_enable(server_bev, EV_READ | EV_WRITE);
 
+    // Connecting to server
     struct sockaddr_in server_addr;
     memset(&server_addr, 0, sizeof(server_addr));
     server_addr.sin_family      = AF_INET;
@@ -174,6 +197,7 @@ static void accept_cb(struct evconnlistener *listener,
     bufferevent_socket_connect(
         server_bev, (struct sockaddr *)&server_addr, sizeof(server_addr));
 
+    // All done
     log_info("New connection %d created!", dbp->conn_id);
 
 error:

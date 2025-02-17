@@ -4,7 +4,7 @@
 #include <sds.h>
 #include <stdint.h>
 #include <string.h>
-#include <vendor/xxhash/xxhash.h>
+#include <vendor/xxhash/xxhash.h> // from pg_query
 
 char *test_xhash(void)
 {

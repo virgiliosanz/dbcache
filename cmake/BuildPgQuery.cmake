@@ -7,7 +7,8 @@
 #
 
 set(PGQUERY_REPO "https://github.com/pganalyze/libpg_query.git")
-set(PGQUERY_TAG "17-6.0.0")
+# set(PGQUERY_TAG "17-6.0.0")
+set(PGQUERY_TAG "17-latest")
 
 message(STATUS "Using pg_query version ${PGQUERY_TAG}")
 
@@ -28,5 +29,6 @@ ExternalProject_add(pg_query
   LOG_INSTALL 1
 )
 
-set(PGQUERY_INCLUDE_DIR ${CMAKE_CURRENT_BINARY_DIR}/pg_query)
+set(PGQUERY_INCLUDE_DIR ${CMAKE_CURRENT_BINARY_DIR}/pg_query
+  ${CMAKE_CURRENT_BINARY_DIR}/pg_query/vendor)
 set(PGQUERY_STATIC_LIBRARIES ${CMAKE_CURRENT_BINARY_DIR}/pg_query/libpg_query.a)

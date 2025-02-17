@@ -73,11 +73,50 @@ error:
     return 0;
 }
 
+typedef enum direction {
+    DIRECTION_UNKNOWN,
+    DIRECTION_SERVER,
+    DIRECTION_CLIENT
+} direction_t;
+
+char *test_directions(void)
+{
+    array_define(direction_t) ca;
+    array_init(direction_t, ca, 4);
+
+    for (size_t i = 0; i < 10; i++) {
+        array_push(ca, DIRECTION_SERVER);
+        array_push(ca, DIRECTION_CLIENT);
+    }
+
+    for (size_t i = 0; i < array_size(ca); i += 2) {
+        mu_assert(array_at(ca, i) == DIRECTION_SERVER,
+                  "directions differ: %d <> %d",
+                  array_at(ca, i),
+                  DIRECTION_SERVER);
+        mu_assert(array_at(ca, i + 1) == DIRECTION_CLIENT,
+                  "directions differ: %d <> %d",
+                  array_at(ca, i + 1),
+                  DIRECTION_CLIENT);
+        debug("%zu = %d - %zu = %d",
+              i,
+              array_at(ca, i),
+              i + 1,
+              array_at(ca, i + 1));
+    }
+    debug("size = %zu capacity = %zu", array_size(ca), array_max(ca));
+
+    return 0;
+error:
+    return "Error in kvec";
+}
+
 char *all_tests(void)
 {
     mu_suite_start();
 
     mu_run_test(test_array);
+    mu_run_test(test_directions);
 
     return NULL;
 }
