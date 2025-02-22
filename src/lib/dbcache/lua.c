@@ -1,3 +1,4 @@
+#include "cache.h"
 #include <core/dbg.h>
 #include <core/macros.h>
 #include <dbcache/lua.h>
@@ -20,8 +21,24 @@ error:
     return NULL;
 }
 
+static int l_store_query(lua_State *L)
+{
+    cache_t *cache = lua_touserdata(L, 1);
+    check(cache, "Cache data empty from lua");
+
+    size_t ttl = luaL_checkinteger(L, 2);
+
+    cache_store_query(cache, ttl);
+
+    return 0;
+
+error:
+    return luaL_error(L, "error getting cache data");
+}
+
 void lua_register_functions(lua_State *L)
 {
-    UNUSED(L);
+    lua_register(L, "dbcache_store_query", l_store_query);
+
     return;
 }

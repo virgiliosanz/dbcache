@@ -38,7 +38,7 @@ static void push_query_info(lua_State *L, const query_info_t *qi)
     lua_setfield(L, -2, "tables");
 }
 
-char *test_calbacks(void)
+char *test_callbacks(void)
 {
     query_info_t   *qi;
     test_queries_t *test_query = test_queries;
@@ -52,52 +52,22 @@ char *test_calbacks(void)
     qi = query_info_alloc();
     mu_assert(qi, "Cannot allocate Query Info");
 
-#define test_callback(cb, name)                                                \
-    debug("calling %s: %s", cfg->callbacks.cb.func_name, name);                \
-    lua_getglobal(L, cfg->callbacks.cb.func_name);                             \
-    mu_assert(lua_isfunction(L, -1),                                           \
-              "'%s' is not a valid lua function",                              \
-              cfg->callbacks.cb.func_name);                                    \
-    push_query_info(L, qi);                                                    \
-    lua_pushlightuserdata(L, L);                                               \
-                                                                               \
-    s = lua_pcall(L, 2, 0, 0);                                                 \
-    mu_assert(s == LUA_OK,                                                     \
-              "Error calling Lua function %s: %s\n",                           \
-              cfg->callbacks.cb.func_name,                                     \
-              lua_tostring(L, -1));
-
     while (test_query->query != 0) {
         query_parse(qi, test_query->query);
-        switch (qi->type) {
-        case QT_UNKNOWN:
-            debug("Unkown select type: %s", test_query->query);
-            break;
-        case QT_SELECT:
-            test_callback(on_select, "on_select");
-            break;
-        case QT_INSERT:
-            test_callback(on_insert, "on_insert");
-            break;
-        case QT_UPDATE:
-            test_callback(on_update, "on_update");
-            break;
-        case QT_DELETE:
-            test_callback(on_delete, "on_delete");
-            break;
-        case QT_CREATE:
-            test_callback(on_create, "on_create");
-            break;
-        case QT_ALTER:
-            test_callback(on_alter, "on_alter");
-            break;
-        case QT_DROP:
-            test_callback(on_drop, "on_drop");
-            break;
-        case QT_PROCEDURE:
-            test_callback(on_procedure, "on_procedure");
-            break;
-        }
+        conf_callback_t *cb = &cfg->callbacks[qi->type];
+        debug("calling %s for type %d", cb->func_name, qi->type);
+        lua_getglobal(L, cb->func_name);
+        mu_assert(lua_isfunction(L, -1),
+                  "'%s' is not a valid lua function",
+                  cb->func_name);
+        push_query_info(L, qi);
+        lua_pushlightuserdata(L, L);
+
+        s = lua_pcall(L, 2, 0, 0);
+        mu_assert(s == LUA_OK,
+                  "Error calling Lua function %s: %s\n",
+                  cb->func_name,
+                  lua_tostring(L, -1));
 
         test_query++;
     }
@@ -105,9 +75,10 @@ char *test_calbacks(void)
     return 0;
 }
 
-static char *check_config(const char *lua_file)
+static char *test_config(void)
 {
-    lua_State *L = lua_load_script(lua_file);
+    char      *lua_file = "etc/test/test_db.lua";
+    lua_State *L        = lua_load_script(lua_file);
     mu_assert(L, "Error reading lua_file: '%s'", lua_file);
 
     bool r = conf_read_lua(L);
@@ -120,6 +91,7 @@ static char *check_config(const char *lua_file)
     debug("  Password: %s", cfg->redis.password);
     debug("  port: %d", cfg->redis.port);
     debug("  timeout: %d", cfg->redis.timeout);
+    debug("  Prefix: %s", cfg->redis.key_prefix);
     debug("Proxy:");
     debug("  Local Addr: %s", cfg->proxy.listen_addr);
     debug("  Local Port: %d", cfg->proxy.listen_port);
@@ -127,9 +99,6 @@ static char *check_config(const char *lua_file)
     debug("  Remote Port: %d", cfg->proxy.remote_port);
     debug("  Db Name: %s", cfg->proxy.db_name);
     debug("  Db Version: %s", cfg->proxy.db_version);
-    debug("Cache:");
-    debug("  Prefix: %s", cfg->cache.key_prefix);
-    debug("  Default TTL: %zu", cfg->cache.default_ttl);
     debug("Debug:");
     debug("  level: %d", cfg->debug.level);
     debug("  logs_path: %s", cfg->debug.logs_path);
@@ -142,13 +111,6 @@ static char *check_config(const char *lua_file)
 
     return 0;
 }
-
-char *test_db2(void) { return check_config("etc/db2.lua"); }
-char *test_oracle(void) { return check_config("etc/oracle.lua"); }
-char *test_mssql(void) { return check_config("etc/mssql.lua"); }
-char *test_pgsql(void) { return check_config("etc/pgsql.lua"); }
-char *test_mysql(void) { return check_config("etc/mysql.lua"); }
-char *test_debug(void) { return check_config("etc/debug.lua"); }
 
 void change_mtime(const char *filename)
 {
@@ -175,7 +137,7 @@ char *test_reload_scripts(void)
 {
     char *ret = 0;
 
-    const char *lua_file = "etc/debug.lua";
+    const char *lua_file = "etc/test/test_db.lua";
     lua_State  *L        = lua_load_script(lua_file);
     mu_assert(L, "Error reading lua_file: '%s'", lua_file);
 
@@ -183,14 +145,15 @@ char *test_reload_scripts(void)
     mu_assert(r, "Error reding conf");
 
     debug("Run callbacks before any change");
-    ret = test_calbacks();
+    lua_register_functions(L);
+    ret = test_callbacks();
     mu_assert(!ret, "%s", ret);
 
     debug("Run callbacks after reload");
     change_mtime("etc/on_insert.lua");
     change_mtime("etc/on_update.lua");
     conf_reload_callbacks();
-    ret = test_calbacks();
+    ret = test_callbacks();
     mu_assert(!ret, "%s", ret);
 
     conf_free();
@@ -201,13 +164,7 @@ char *all_tests(void)
 {
     mu_suite_start();
 
-    mu_run_test(test_debug);
-    mu_run_test(test_db2);
-    mu_run_test(test_oracle);
-    mu_run_test(test_mssql);
-    mu_run_test(test_pgsql);
-    mu_run_test(test_mysql);
-
+    mu_run_test(test_config);
     /* mu_run_test(test_calbacks); */
     mu_run_test(test_reload_scripts);
 

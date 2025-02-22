@@ -61,3 +61,8 @@ sds_array_t *sds_array_add_s(sds_array_t *sa, const char *s, size_t len)
 error:
     return NULL;
 }
+
+sds sds_array_join(sds_array_t *sa, char *sep, size_t n)
+{
+    return sdsjoinsds(sa->strs, n, sep, strlen(sep));
+}

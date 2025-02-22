@@ -18,6 +18,7 @@ sds_array_t *sds_array_alloc(size_t initial_size);
 void         sds_array_free(sds_array_t *sa);
 sds_array_t *sds_array_add(sds_array_t *sa, sds s);
 sds_array_t *sds_array_add_s(sds_array_t *sa, const char *s, size_t len);
+sds          sds_array_join(sds_array_t *sa, char *sep, size_t n);
 
 #define sds_array_len(sa) (sa)->len
 #define sds_array_reset(sa) (sa)->len = 0

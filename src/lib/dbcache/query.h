@@ -5,8 +5,9 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#define HASH_KEY_SIZE 16
+#define HASH_KEY_SIZE (16)
 
+#define QUERY_TYPES_N (9)
 typedef enum query_type {
     QT_UNKNOWN = 0,
     QT_SELECT,

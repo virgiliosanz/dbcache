@@ -7,10 +7,8 @@
 
 #include <dbcache/cache.h>
 #include <dbcache/query.h>
-#include <netinet/in.h>
 
-#define db_current_request(dbp)                                                \
-    (dbp)->session.requests[(dbp)->session.requests_len - 1]
+#include <netinet/in.h>
 
 typedef struct db_protocol {
     // network info
@@ -20,9 +18,6 @@ typedef struct db_protocol {
 
     FILE *debug_fp;
 
-    query_info_t *qi_prev;
-    query_info_t *qi;
-
     struct bufferevent *client_bev;
     struct bufferevent *server_bev;
 
@@ -31,10 +26,6 @@ typedef struct db_protocol {
 
     // redis cache
     cache_t *cache;
-
-    // Lua Setup
-    lua_State       *lua;
-    conf_callbacks_t lua_cbs;
 
     // DB Brand data and callbacks
     void *db_data;
@@ -53,15 +44,3 @@ db_protocol_t *db_protocol_new(size_t              conn_id,
                                struct bufferevent *client_bev,
                                struct bufferevent *server_bev);
 void           db_protocol_free(db_protocol_t *dbp);
-
-/******************************************************************************
- * The next 2 functions are meant to be used by db particularization client_req
- * and server_req
- */
-
-/* This one is used when the db founds a new session, normaly when there is new
- * sql stament from client
- */
-void db_session_new(db_protocol_t *dbp, sds sql);
-
-void db_call_lua_on_stmt(db_protocol_t *dbp);

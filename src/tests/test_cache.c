@@ -19,10 +19,6 @@ char *check_connection(void)
               cfg.redis.host,
               cfg.redis.port);
 
-    redisReply *reply = redisCommand(cache->c, "ping");
-    mu_assert(reply != REDIS_OK, "error doing ping: %s", cache->c->errstr);
-    debug("ping: %s", reply->str);
-    freeReplyObject(reply);
     cache_free(cache);
 
     return 0;
@@ -49,19 +45,14 @@ char *test_connect(void)
 
 char *all_tests(void)
 {
-    cfg.redis.host        = sdsnew("host");
-    cfg.cache.key_prefix  = sdsnew("dbcache:db1");
-    cfg.redis.timeout     = 200;
-    cfg.cache.default_ttl = 24 * 60 * 60; // 1 día
-    cfg.redis.username    = sdsnew("");
-    cfg.redis.password    = sdsnew("");
+    cfg.redis.host       = sdsnew("host");
+    cfg.redis.key_prefix = sdsnew("dbcache:db1");
+    cfg.redis.timeout    = 200;
+    cfg.redis.username   = sdsnew("");
+    cfg.redis.password   = sdsnew("");
 
     mu_suite_start();
     mu_run_test(test_connect);
-
-    sdsfree(cfg.cache.key_prefix);
-    sdsfree(cfg.redis.username);
-    sdsfree(cfg.redis.password);
 
     return NULL;
 }

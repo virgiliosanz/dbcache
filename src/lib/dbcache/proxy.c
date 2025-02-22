@@ -209,10 +209,12 @@ void signal_cb(evutil_socket_t sig, short events, void *user_data)
     UNUSED(sig);
     UNUSED(events);
 
-    struct event_base *base  = user_data;
-    struct timeval     delay = {1, 0};
+    int                seconds = 1;
+    struct event_base *base    = user_data;
+    struct timeval     delay   = {seconds, 0};
 
-    log_info("Caught an interrupt signal; exiting cleanly in 1 seconds.");
+    log_info("Caught an interrupt signal; exiting cleanly in %d seconds.",
+             seconds);
 
     event_base_loopexit(base, &delay);
 }

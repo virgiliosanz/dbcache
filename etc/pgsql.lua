@@ -1,15 +1,13 @@
-Redis = {
-  host = "127.0.0.1",
-  port = 6379,
-  -- username = "default",
-  -- password = "redis",
-  timeout = 500, -- 500 miliseconds = 0.5 secs
-}
-DefaultTTL = 86400
-
 -- Configuración del programa
 Config = {
-  redis = Redis,
+  redis = {
+    host = "127.0.0.1",
+    port = 6379,
+    -- username = "default",
+    -- password = "redis",
+    timeout = 500, -- 500 miliseconds = 0.5 secs
+    key_prefix = "dbc:pgsql",
+  },
   proxy = {
     listen_addr = "0.0.0.0",
     listen_port = 54320,
@@ -18,11 +16,8 @@ Config = {
     db_name = "pgsql",
     db_version = "X",
   },
-  cache = {
-    key_prefix = "dbc:pgsql",
-    default_ttl = DefaultTTL,
-  },
   callbacks = {
+    on_unknown = "etc/on_unknown.lua",
     on_select = "etc/on_select.lua",
     on_insert = "etc/on_insert.lua",
     on_update = "etc/on_update.lua",

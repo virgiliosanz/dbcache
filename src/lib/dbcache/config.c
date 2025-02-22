@@ -1,18 +1,28 @@
 #include <core/dbg.h>
 #include <dbcache/config.h>
 #include <dbcache/lua.h>
+#include <dbcache/query.h>
 #include <sys/stat.h>
 
 /** Global/Singleton config accessed from the function theConfig */
 config_t CFG;
 
+char *CB_NAMES[] = {"on_unknown",
+                    "on_select",
+                    "on_insert",
+                    "on_update",
+                    "on_delete",
+                    "on_create",
+                    "on_alter",
+                    "on_drop",
+                    "on_procedure"};
+
 // Helper functions
 static void read_redis_config(lua_State *L, conf_redis_t *redis);
 static void read_proxy_config(lua_State *L, conf_proxy_t *proxy);
-static void read_cache_config(lua_State *L, conf_cache_t *cache);
 static void read_debug_config(lua_State *L, conf_debug_t *debug);
 
-static void read_callbacks_config(lua_State *L, conf_callbacks_t *cb);
+static void read_callbacks_config(lua_State *L, conf_callback_t cb[]);
 static void free_callbacks(void);
 
 static void load_lua_cb_script(conf_callback_t *cb);
@@ -57,15 +67,6 @@ bool conf_read_lua(lua_State *L)
     }
     lua_pop(L, 1);
 
-    debug("lua - reading cache config");
-    lua_getfield(L, -1, "cache");
-    if (lua_istable(L, -1)) {
-        read_cache_config(L, &CFG.cache);
-    } else {
-        log_warn("Entry '%s' is not a lua struct/table", "cache");
-    }
-    lua_pop(L, 1);
-
     debug("lua - reading debug config");
     lua_getfield(L, -1, "debug");
     if (lua_istable(L, -1)) {
@@ -78,7 +79,7 @@ bool conf_read_lua(lua_State *L)
     debug("lua - reading callbacks config");
     lua_getfield(L, -1, "callbacks");
     if (lua_istable(L, -1)) {
-        read_callbacks_config(L, &CFG.callbacks);
+        read_callbacks_config(L, CFG.callbacks);
     } else {
         log_warn("Entry '%s' is not a lua struct/table", "callbacks");
     }
@@ -100,46 +101,41 @@ void conf_reload_callbacks(void)
 {
     time_t mtime = 0;
 
-#define LOAD_IF_MODIFIED(cb)                                                   \
-    mtime = modified_time_for_file(cb.lua_file);                               \
-    if (cb.last_modified < mtime) {                                            \
-        log_info("reloading '%s' timestamps differ %ld < %ld",                 \
-                 cb.lua_file,                                                  \
-                 cb.last_modified,                                             \
-                 mtime);                                                       \
-        load_lua_cb_script(&cb);                                               \
+    for (size_t i = 0; i < QUERY_TYPES_N; i++) {
+
+        if (!CFG.callbacks[i].lua_file) continue;
+        if (sdslen(CFG.callbacks[i].lua_file) == 0) continue;
+
+        mtime = modified_time_for_file(CFG.callbacks[i].lua_file);
+        if (CFG.callbacks[i].last_modified < mtime) {
+            log_info("reloading '%s' timestamps differ %ld < %ld",
+                     CFG.callbacks[i].lua_file,
+                     CFG.callbacks[i].last_modified,
+                     mtime);
+            load_lua_cb_script(&CFG.callbacks[i]);
+        }
     }
-
-    LOAD_IF_MODIFIED(CFG.callbacks.on_select);
-    LOAD_IF_MODIFIED(CFG.callbacks.on_insert);
-    LOAD_IF_MODIFIED(CFG.callbacks.on_update);
-    LOAD_IF_MODIFIED(CFG.callbacks.on_delete);
-    LOAD_IF_MODIFIED(CFG.callbacks.on_create);
-    LOAD_IF_MODIFIED(CFG.callbacks.on_alter);
-    LOAD_IF_MODIFIED(CFG.callbacks.on_drop);
-    LOAD_IF_MODIFIED(CFG.callbacks.on_procedure);
-
-#undef LOAD_IF_MODIFIED
 }
+
 void conf_free(void)
 {
     sdsfree(CFG.redis.host);
     sdsfree(CFG.redis.username);
     sdsfree(CFG.redis.password);
+    sdsfree(CFG.redis.key_prefix);
 
     sdsfree(CFG.proxy.listen_addr);
     sdsfree(CFG.proxy.remote_host);
     sdsfree(CFG.proxy.db_name);
     sdsfree(CFG.proxy.db_version);
 
-    sdsfree(CFG.cache.key_prefix);
+    sdsfree(CFG.debug.logs_path);
 
     free_callbacks();
-    sdsfree(CFG.debug.logs_path);
 }
 
 /******************************************
- * HELPER FUNCTIOS
+ * HELPER FUNCTIONS
  ******************************************/
 /* helpers to get data from lua */
 #define GET_STRING(field, name)                                                \
@@ -161,6 +157,7 @@ static void read_redis_config(lua_State *L, conf_redis_t *redis)
     GET_STRING(redis->username, "username");
     GET_STRING(redis->password, "password");
     GET_INT(redis->timeout, "timeout");
+    GET_STRING(redis->key_prefix, "key_prefix");
 }
 
 // Función para leer la configuración de "proxy"
@@ -172,12 +169,6 @@ static void read_proxy_config(lua_State *L, conf_proxy_t *proxy)
     GET_INT(proxy->remote_port, "remote_port");
     GET_STRING(proxy->db_name, "db_name");
     GET_STRING(proxy->db_version, "db_version");
-}
-
-static void read_cache_config(lua_State *L, conf_cache_t *cache)
-{
-    GET_STRING(cache->key_prefix, "key_prefix");
-    GET_INT(cache->default_ttl, "default_ttl");
 }
 
 static void read_debug_config(lua_State *L, conf_debug_t *debug)
@@ -199,32 +190,26 @@ time_t modified_time_for_file(const char *filename)
 }
 
 // Función para leer las referencias de "callbacks"
-static void read_callbacks_config(lua_State *L, conf_callbacks_t *cb)
+static void read_callbacks_config(lua_State *L, conf_callback_t cb[])
 {
-#define FILL_CALLBACK(callback, name)                                          \
-    lua_getfield(L, -1, name);                                                 \
-    if (lua_isstring(L, -1)) {                                                 \
-        callback.lua_file = sdsnew(luaL_checkstring(L, -1));                   \
-    }                                                                          \
-    lua_pop(L, 1);                                                             \
-    callback.func_name     = sdsnew(name);                                     \
-    callback.last_modified = 0;
-
-    FILL_CALLBACK(cb->on_select, "on_select");
-    FILL_CALLBACK(cb->on_insert, "on_insert");
-    FILL_CALLBACK(cb->on_update, "on_update");
-    FILL_CALLBACK(cb->on_delete, "on_delete");
-    FILL_CALLBACK(cb->on_create, "on_create");
-    FILL_CALLBACK(cb->on_alter, "on_alter");
-    FILL_CALLBACK(cb->on_drop, "on_drop");
-    FILL_CALLBACK(cb->on_procedure, "on_procedure");
-
-#undef FILL_CALLBACK
+    for (size_t i = 0; i < QUERY_TYPES_N; i++) {
+        lua_getfield(L, -1, CB_NAMES[i]);
+        if (lua_isstring(L, -1)) {
+            cb[i].lua_file = sdsnew(luaL_checkstring(L, -1));
+        }
+        lua_pop(L, 1);
+        cb[i].func_name     = sdsnew(CB_NAMES[i]);
+        cb[i].last_modified = 0;
+    }
 }
 
 static void load_lua_cb_script(conf_callback_t *cb)
 {
     lua_State *L = CFG.lua;
+
+    // No callback file to be read....
+    if (!cb->lua_file) return;
+    if (sdslen(cb->lua_file) == 0) return;
 
     int s = luaL_dofile(L, cb->lua_file);
     check(s == LUA_OK,
@@ -250,30 +235,15 @@ error:
  */
 static void load_lua_scripts(void)
 {
-    load_lua_cb_script(&CFG.callbacks.on_select);
-    load_lua_cb_script(&CFG.callbacks.on_insert);
-    load_lua_cb_script(&CFG.callbacks.on_update);
-    load_lua_cb_script(&CFG.callbacks.on_delete);
-    load_lua_cb_script(&CFG.callbacks.on_create);
-    load_lua_cb_script(&CFG.callbacks.on_alter);
-    load_lua_cb_script(&CFG.callbacks.on_drop);
-    load_lua_cb_script(&CFG.callbacks.on_procedure);
+    for (size_t i = 0; i < QUERY_TYPES_N; i++) {
+        load_lua_cb_script(&CFG.callbacks[i]);
+    }
 }
 
 static void free_callbacks(void)
 {
-#define FREE_CALLBACK(cb)                                                      \
-    sdsfree(cb.lua_file);                                                      \
-    sdsfree(cb.func_name)
-
-    FREE_CALLBACK(CFG.callbacks.on_select);
-    FREE_CALLBACK(CFG.callbacks.on_insert);
-    FREE_CALLBACK(CFG.callbacks.on_update);
-    FREE_CALLBACK(CFG.callbacks.on_delete);
-    FREE_CALLBACK(CFG.callbacks.on_create);
-    FREE_CALLBACK(CFG.callbacks.on_alter);
-    FREE_CALLBACK(CFG.callbacks.on_drop);
-    FREE_CALLBACK(CFG.callbacks.on_procedure);
-
-#undef FREE_CALLBACK
+    for (size_t i = 0; i < QUERY_TYPES_N; i++) {
+        sdsfree(CFG.callbacks[i].lua_file);
+        sdsfree(CFG.callbacks[i].func_name);
+    }
 }

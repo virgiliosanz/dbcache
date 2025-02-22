@@ -1,15 +1,13 @@
-Redis = {
-  host = "127.0.0.1",
-  port = 6379,
-  -- username = "default",
-  -- password = "redis",
-  timeout = 500, -- 500 miliseconds = 0.5 secs
-}
-DefaultTTL = 86400
-
 -- Configuración del programa
 Config = {
-  redis = Redis,
+  redis = {
+    host = "127.0.0.1",
+    port = 6379,
+    -- username = "default",
+    -- password = "redis",
+    timeout = 500, -- 500 miliseconds = 0.5 secs
+    key_prefix = "dbc:mmsql",
+  },
   proxy = {
     listen_addr = "0.0.0.0",
     listen_port = 14330,
@@ -17,10 +15,6 @@ Config = {
     remote_port = 1433,
     db_name = "mssql",
     db_version = "X",
-  },
-  cache = {
-    key_prefix = "dbc:mmsql",
-    default_ttl = DefaultTTL,
   },
   callbacks = {
     on_select = "etc/on_select.lua",

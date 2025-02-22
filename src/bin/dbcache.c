@@ -13,7 +13,7 @@ int main(int argc, char *argv[])
     if (argc == 2) {
         config_file = argv[1];
     } else {
-        config_file = "etc/debug.lua";
+        config_file = "etc/pgsql.lua";
     }
 
     log_info("reading configuration in '%s'", config_file);
@@ -23,6 +23,9 @@ int main(int argc, char *argv[])
 
     bool r = conf_read_lua(L);
     check(r, "Error parsing lua file: %s", config_file);
+
+    // register exported c functions
+    lua_register_functions(L);
 
     config_t *cfg = theConfig();
     check(cfg, "Cannot get configuration");
@@ -42,10 +45,6 @@ int main(int argc, char *argv[])
              cfg->redis.username ? "(empty)" : cfg->redis.username,
              cfg->redis.password ? "(empty)" : "xxxxxxx",
              cfg->redis.timeout);
-
-    log_info("cache: default ttl=%zums key prefix = '%s'",
-             cfg->cache.default_ttl,
-             cfg->cache.key_prefix);
 
     proxy_serve();
 

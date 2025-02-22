@@ -1,15 +1,13 @@
-Redis = {
-  host = "127.0.0.1",
-  port = 6379,
-  -- username = "default",
-  -- password = "redis",
-  timeout = 500, -- 500 miliseconds = 0.5 secs
-}
-DefaultTTL = 86400
-
 -- Configuración del programa
 Config = {
-  redis = Redis,
+  redis = {
+    host = "127.0.0.1",
+    port = 6379,
+    -- username = "default",
+    -- password = "redis",
+    timeout = 500, -- 500 miliseconds = 0.5 secs
+    key_prefix = "dbc:ora",
+  },
   proxy = {
     listen_addr = "0.0.0.0",
     listen_port = 15210,
@@ -17,10 +15,6 @@ Config = {
     remote_port = 1521,
     db_name = "oracle",
     db_version = "21",
-  },
-  cache = {
-    key_prefix = "dbc:ora",
-    default_ttl = DefaultTTL,
   },
   callbacks = {
     on_select = "etc/on_select.lua",
