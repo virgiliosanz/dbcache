@@ -1,17 +1,21 @@
-#undef NDBUG
-#include "config_tests.h"
-#include "core/dbg.h"
-#include <core/memory.h>
-#include <core/minunit.h>
-#include <jsmn.h>
-#include <pg_query.h>
-#include <sds.h>
+#undef NDEBUG
+
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+
+#include <jsmn.h>
+#include <pg_query.h>
+#include <sds.h>
 #include <vendor/xxhash/xxhash.h>
+
+#include <core/dbg.h>
+#include <core/memory.h>
+#include <core/minunit.h>
+
+#include "config_tests.h"
 
 #define MAX_TABLES 32
 #define MAX_TABLE_NAME 255
@@ -95,17 +99,14 @@ int qi_find_table(const QueryInfo *qi, const char *table)
 
 void qi_add(QueryInfo *qi, const char *table)
 {
-    check(MAX_TABLES >= qi->n,
-          "To many tables! curr = %zu max = %d",
-          qi->n,
-          MAX_TABLES);
+    warn_if(MAX_TABLES >= qi->n,
+            "To many tables! curr = %zu max = %d",
+            qi->n,
+            MAX_TABLES);
 
     strncpy(qi->tables[qi->n], table, MAX_TABLE_NAME);
     qi->tables[qi->n][MAX_TABLE_NAME] = 0;
     qi->n++;
-
-error:
-    return;
 }
 
 void qi_add_unique(QueryInfo *qi, const char *table)
@@ -143,9 +144,9 @@ void qi_fill_fingerprint(QueryInfo *qi, const char *query)
 {
     PgQueryFingerprintResult result = pg_query_fingerprint(query);
     if (result.error) {
-        log_warn("Error getting finger print: %s at %d",
-                 result.error->message,
-                 result.error->cursorpos);
+        warn("Error getting finger print: %s at %d",
+             result.error->message,
+             result.error->cursorpos);
     } else {
         strncpy(qi->fingerprint, result.fingerprint_str, HASH_SIZE);
         qi->fingerprint[HASH_SIZE] = 0;
@@ -167,7 +168,7 @@ void qi_fill_info(QueryInfo *qi, const char *query)
     jsmn_init(&parser);
     int n = jsmn_parse(&parser, json, len, NULL, 0);
     if (MAX_TOKENS < n) {
-        log_err("The query has more than %d tokens = %d", MAX_TOKENS, n);
+        warn("The query has more than %d tokens = %d", MAX_TOKENS, n);
         return;
     }
 
@@ -264,14 +265,14 @@ char *test_tables(void)
         qi_init(&qi);
         parse_query(&qi, test_query->query);
         found = 0;
-        log_info("Query: %s (%s) type: %d '%s', tables:",
-                 qi.key,
-                 qi.fingerprint,
-                 qi.type,
-                 qi_type2string(qi.type));
+        info("Query: %s (%s) type: %d '%s', tables:",
+             qi.key,
+             qi.fingerprint,
+             qi.type,
+             qi_type2string(qi.type));
 
         for (size_t i = 0; i < qi.n; i++) {
-            log_info("\t %s", qi.tables[i]);
+            info("\t %s", qi.tables[i]);
             for (int j = 0; test_query->tables[j] != 0; j++) {
                 if (0 == strcmp(qi.tables[i], test_query->tables[j])) {
                     found++;

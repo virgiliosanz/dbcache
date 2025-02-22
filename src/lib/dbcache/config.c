@@ -1,8 +1,10 @@
+#include <sys/stat.h>
+
 #include <core/dbg.h>
+
 #include <dbcache/config.h>
 #include <dbcache/lua.h>
 #include <dbcache/query.h>
-#include <sys/stat.h>
 
 /** Global/Singleton config accessed from the function theConfig */
 config_t CFG;
@@ -38,58 +40,58 @@ config_t *theConfig(void) { return &CFG; }
  */
 bool conf_read_lua(lua_State *L)
 {
-    check(L, "lua object is null");
+    error_if(L == NULL, error, "lua object is null");
 
-    debug("reading config from lua object");
+    trace("reading config from lua object");
 
     lua_getglobal(L, "Config");
-    check(lua_istable(L, -1), "Invalid LUA conf");
+    error_if(!lua_istable(L, -1), error, "Invalid LUA conf");
     lua_pushnil(L);
     lua_pop(L, 1);
 
     CFG.lua = L;
 
-    debug("lua - reading redis config");
+    trace("lua - reading redis config");
     lua_getfield(L, -1, "redis");
     if (lua_istable(L, -1)) {
         read_redis_config(L, &CFG.redis);
     } else {
-        log_warn("Entry '%s' is not a lua struct/table", "redis");
+        warn("Entry '%s' is not a lua struct/table", "redis");
     }
     lua_pop(L, 1);
 
-    debug("lua - reading proxy config");
+    trace("lua - reading proxy config");
     lua_getfield(L, -1, "proxy");
     if (lua_istable(L, -1)) {
         read_proxy_config(L, &CFG.proxy);
     } else {
-        log_warn("Entry '%s' is not a lua struct/table", "proxy");
+        warn("Entry '%s' is not a lua struct/table", "proxy");
     }
     lua_pop(L, 1);
 
-    debug("lua - reading debug config");
+    trace("lua - reading debug config");
     lua_getfield(L, -1, "debug");
     if (lua_istable(L, -1)) {
         read_debug_config(L, &CFG.debug);
     } else {
-        log_warn("Entry '%s' is not a lua struct/table", "debug");
+        warn("Entry '%s' is not a lua struct/table", "debug");
     }
     lua_pop(L, 1);
 
-    debug("lua - reading callbacks config");
+    trace("lua - reading callbacks config");
     lua_getfield(L, -1, "callbacks");
     if (lua_istable(L, -1)) {
         read_callbacks_config(L, CFG.callbacks);
     } else {
-        log_warn("Entry '%s' is not a lua struct/table", "callbacks");
+        warn("Entry '%s' is not a lua struct/table", "callbacks");
     }
     lua_pop(L, 1);
 
     lua_pop(L, 1);
-    debug("lua - reading callback scripts");
+    trace("lua - reading callback scripts");
     load_lua_scripts();
 
-    debug("lua - read configuration complete");
+    trace("lua - read configuration complete");
     return true;
 
 error:
@@ -108,10 +110,10 @@ void conf_reload_callbacks(void)
 
         mtime = modified_time_for_file(CFG.callbacks[i].lua_file);
         if (CFG.callbacks[i].last_modified < mtime) {
-            log_info("reloading '%s' timestamps differ %ld < %ld",
-                     CFG.callbacks[i].lua_file,
-                     CFG.callbacks[i].last_modified,
-                     mtime);
+            info("reloading '%s' timestamps differ %ld < %ld",
+                 CFG.callbacks[i].lua_file,
+                 CFG.callbacks[i].last_modified,
+                 mtime);
             load_lua_cb_script(&CFG.callbacks[i]);
         }
     }
@@ -212,16 +214,18 @@ static void load_lua_cb_script(conf_callback_t *cb)
     if (sdslen(cb->lua_file) == 0) return;
 
     int s = luaL_dofile(L, cb->lua_file);
-    check(s == LUA_OK,
-          "Error loading '%s': %s\n",
-          cb->lua_file,
-          lua_tostring(L, -1));
+    error_if(s != LUA_OK,
+             error,
+             "Error loading '%s': %s\n",
+             cb->lua_file,
+             lua_tostring(L, -1));
 
     lua_getglobal(L, cb->func_name);
-    check(lua_isfunction(L, -1),
-          "'%s is not a valid Lua function in '%s'\n",
-          cb->func_name,
-          cb->lua_file);
+    error_if(!lua_isfunction(L, -1),
+             error,
+             "'%s is not a valid Lua function in '%s'\n",
+             cb->func_name,
+             cb->lua_file);
 
     cb->last_modified = modified_time_for_file(cb->lua_file);
 

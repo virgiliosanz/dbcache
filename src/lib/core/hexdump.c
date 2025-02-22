@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <core/hexdump.h>
+
 void hexdump(FILE *f, uint8_t *buffer, size_t n, size_t width)
 {
     for (size_t line = 0; line < (n / width); line++) {

@@ -1,9 +1,13 @@
 #undef NDEBUG
-#include "config_tests.h"
-#include <core/minunit.h>
+
+#include <string.h>
+
 #include <pg_query.h>
 #include <protobuf/pg_query.pb-c.h> // from pg_query
-#include <string.h>
+
+#include <core/minunit.h>
+
+#include "config_tests.h"
 
 char *test_normalize(void)
 {
@@ -16,7 +20,7 @@ char *test_normalize(void)
                   result.error->message,
                   result.error->cursorpos);
 
-        log_info("normalized_query: '%s'", result.normalized_query);
+        info("normalized_query: '%s'", result.normalized_query);
 
         pg_query_free_normalize_result(result);
         test_query++;
@@ -36,7 +40,7 @@ char *test_fingerprint(void)
                   result.error->message,
                   result.error->cursorpos);
 
-        log_info("fingerprint_query: '%s'", result.fingerprint_str);
+        info("fingerprint_query: '%s'", result.fingerprint_str);
 
         pg_query_free_fingerprint_result(result);
         test_query++;
@@ -55,7 +59,7 @@ char *test_parse(void)
                   "error: %s at %d",
                   result.error->message,
                   result.error->cursorpos);
-        log_info("%s", result.parse_tree);
+        info("%s", result.parse_tree);
 
         pg_query_free_parse_result(result);
 
@@ -77,7 +81,7 @@ char *test_split(void)
                   result.error->message,
                   result.error->cursorpos);
 
-        log_info("n staments: %d", result.n_stmts);
+        info("n staments: %d", result.n_stmts);
 
         char *buf = malloc(100);
         for (int i = 0; i < result.n_stmts; i++) {
@@ -97,7 +101,7 @@ char *test_split(void)
         // Drop trailing ;
         if (strlen(buf) > 0 && buf[strlen(buf) - 1] == ';')
             buf[strlen(buf) - 1] = '\0';
-        log_info("Buf: >%s<", buf);
+        info("Buf: >%s<", buf);
 
         free(buf);
         pg_query_free_split_result(result);
@@ -119,7 +123,7 @@ char *test_protobuf(void)
 
     test_queries_t *test_query = test_queries;
     while (test_query->query != 0) {
-        debug("%s", test_query->query);
+        trace("%s", test_query->query);
         result = pg_query_scan(test_query->query);
         mu_assert(result.error == 0, "Error parsing: %s", test_query->query);
 
@@ -137,16 +141,16 @@ char *test_protobuf(void)
                       test_query->query,
                       i);
 
-            debug("%.*s = %s, %s",
+            trace("%.*s = %s, %s",
                   scan_token->end - scan_token->start,
                   &test_query->query[scan_token->start],
                   token_kind->name,
                   keyword_kind->name);
-            debug("TOKEN - name: %s c_name: %s id: %d",
+            trace("TOKEN - name: %s c_name: %s id: %d",
                   token_kind->name,
                   token_kind->c_name,
                   token_kind->value);
-            debug("KEYWORD - name: %s c_name: %s id: %d",
+            trace("KEYWORD - name: %s c_name: %s id: %d",
                   keyword_kind->name,
                   keyword_kind->c_name,
                   keyword_kind->value);

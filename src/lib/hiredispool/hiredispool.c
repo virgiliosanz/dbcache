@@ -30,8 +30,9 @@ int redis_pool_create(const redis_config_t *config, redis_instance_t **instance)
     inst->config = malloc(sizeof(redis_config_t));
     memset(inst->config, 0, sizeof(redis_config_t));
 
-    check(config->endpoints != NULL || config->num_endpoints > 0,
-          "must provide at least 1 redis endpoint");
+    error_if(config->endpoints == NULL || config->num_endpoints < 1,
+             error,
+             "must provide at least 1 redis endpoint");
 
     /* Assign config */
     inst->config->endpoints =
@@ -47,10 +48,11 @@ int redis_pool_create(const redis_config_t *config, redis_instance_t **instance)
         config->connect_failure_retry_delay;
 
     /* Check config */
-    check(inst->config->num_redis_socks < MAX_REDIS_SOCKS,
-          "number of redis sockets (%d) cannot exceed MAX_REDIS_SOCKS (%d)",
-          inst->config->num_redis_socks,
-          MAX_REDIS_SOCKS);
+    error_if(inst->config->num_redis_socks > MAX_REDIS_SOCKS,
+             error,
+             "number of redis sockets (%d) cannot exceed MAX_REDIS_SOCKS (%d)",
+             inst->config->num_redis_socks,
+             MAX_REDIS_SOCKS);
 
     if (inst->config->connect_timeout <= 0) inst->config->connect_timeout = 0;
     if (inst->config->net_readwrite_timeout <= 0)
@@ -61,20 +63,23 @@ int redis_pool_create(const redis_config_t *config, redis_instance_t **instance)
     for (i = 0; i < inst->config->num_endpoints; i++) {
         host = inst->config->endpoints[i].host;
         port = inst->config->endpoints[i].port;
-        check(host != NULL || strlen(host) > 0 || port > 0 || port < 65535,
-              "invalid redis endpoint @%d: %s:%d",
-              i,
-              host,
-              port);
-        log_info("got redis endpoint @%d: %s:%d", i, host, port);
+        error_if(host == NULL || strlen(host) == 0 || port == 0 || port > 65535,
+                 error,
+                 "invalid redis endpoint @%d: %s:%d",
+                 i,
+                 host,
+                 port);
+        info("got redis endpoint @%d: %s:%d", i, host, port);
     }
 
-    log_info("attempting to connect to above endpoints "
-             "with connect_timeout %d net_readwrite_timeout %d",
-             inst->config->connect_timeout,
-             inst->config->net_readwrite_timeout);
+    info("attempting to connect to above endpoints "
+         "with connect_timeout %d net_readwrite_timeout %d",
+         inst->config->connect_timeout,
+         inst->config->net_readwrite_timeout);
 
-    check(redis_init_socketpool(inst) >= 0, "error connecting to endpoints");
+    error_if(redis_init_socketpool(inst) < 0,
+             error,
+             "error connecting to endpoints");
 
     *instance = inst;
 
@@ -121,7 +126,7 @@ static int redis_init_socketpool(redis_instance_t *inst)
     inst->redis_pool    = NULL;
 
     for (i = 0; i < inst->config->num_redis_socks; i++) {
-        debug("starting %d", i);
+        trace("starting %d", i);
 
         redisocket         = malloc(sizeof(redis_socket_t));
         redisocket->conn   = NULL;
@@ -131,7 +136,7 @@ static int redis_init_socketpool(redis_instance_t *inst)
         redisocket->inuse  = 0;
 
         rcode = pthread_mutex_init(&redisocket->mutex, NULL);
-        check(rcode == 0, "failed to init lock: returns (%d)", rcode);
+        error_if(rcode != 0, error, "failed to init lock: returns (%d)", rcode);
     }
 
     if (time(NULL) > inst->connect_after) {
@@ -151,7 +156,7 @@ static int redis_init_socketpool(redis_instance_t *inst)
     inst->last_used = NULL;
 
     if (!success) {
-        log_warn("failed to connect to any redis server.");
+        warn("failed to connect to any redis server.");
     }
 
     return 0;
@@ -192,7 +197,7 @@ static int connect_single_socket(redis_socket_t   *redisocket,
     char          *host;
     int            port;
 
-    debug("attempting to connect #%d @%d", redisocket->id, redisocket->backup);
+    trace("attempting to connect #%d @%d", redisocket->id, redisocket->backup);
 
     /* convert timeout (ms) to timeval */
     timeout[0].tv_sec  = inst->config->connect_timeout / 1000;
@@ -209,7 +214,7 @@ static int connect_single_socket(redis_socket_t   *redisocket,
 
         c = redisConnectWithTimeout(host, port, timeout[0]);
         if (c && c->err == 0) {
-            debug("connected new redis handle #%d @%d",
+            trace("connected new redis handle #%d @%d",
                   redisocket->id,
                   redisocket->backup);
             redisocket->conn  = c;
@@ -223,13 +228,13 @@ static int connect_single_socket(redis_socket_t   *redisocket,
             }
 
             if (redisSetTimeout(c, timeout[1]) != REDIS_OK) {
-                log_warn("failed to set timeout: blocking-mode: %d, %s",
-                         (c->flags & REDIS_BLOCK),
-                         c->errstr);
+                warn("failed to set timeout: blocking-mode: %d, %s",
+                     (c->flags & REDIS_BLOCK),
+                     c->errstr);
             }
 
             if (redisEnableKeepAlive(c) != REDIS_OK) {
-                log_warn("failed to enable keepalive: %s", c->errstr);
+                warn("failed to enable keepalive: %s", c->errstr);
             }
 
             return 0;
@@ -240,16 +245,15 @@ static int connect_single_socket(redis_socket_t   *redisocket,
 
         /* We have more backups to try */
         if (c) {
-            log_warn(
-                "failed to connect redis handle #%d @%d: %s, trying backup",
-                redisocket->id,
-                redisocket->backup,
-                c->errstr);
+            warn("failed to connect redis handle #%d @%d: %s, trying backup",
+                 redisocket->id,
+                 redisocket->backup,
+                 c->errstr);
             redisFree(c);
         } else {
-            log_warn("can't allocate redis handle #%d @%d, trying backup",
-                     redisocket->id,
-                     redisocket->backup);
+            warn("can't allocate redis handle #%d @%d, trying backup",
+                 redisocket->id,
+                 redisocket->backup);
         }
         redisocket->backup =
             (redisocket->backup + 1) % inst->config->num_endpoints;
@@ -259,15 +263,15 @@ static int connect_single_socket(redis_socket_t   *redisocket,
      *  Error, or SERVER_DOWN.
      */
     if (c) {
-        log_warn("failed to connect redis handle #%d @%d: %s",
-                 redisocket->id,
-                 redisocket->backup,
-                 c->errstr);
+        warn("failed to connect redis handle #%d @%d: %s",
+             redisocket->id,
+             redisocket->backup,
+             c->errstr);
         redisFree(c);
     } else {
-        log_warn("can't allocate redis handle #%d @%d",
-                 redisocket->id,
-                 redisocket->backup);
+        warn("can't allocate redis handle #%d @%d",
+             redisocket->id,
+             redisocket->backup);
     }
     redisocket->conn   = NULL;
     redisocket->state  = sockunconnected;
@@ -286,7 +290,7 @@ static int redis_close_socket(redis_instance_t *inst,
 
     (void)inst;
 
-    debug("Closing redis socket =%d #%d @%d",
+    trace("Closing redis socket =%d #%d @%d",
           redisocket->state,
           redisocket->id,
           redisocket->backup);
@@ -296,12 +300,12 @@ static int redis_close_socket(redis_instance_t *inst,
     }
 
     if (redisocket->inuse) {
-        log_err("I'm still in use. Bug?");
+        error("I'm still in use. Bug?");
     }
 
     rcode = pthread_mutex_destroy(&redisocket->mutex);
     if (rcode != 0) {
-        log_warn("failed to destroy lock: returns (%d)", rcode);
+        warn("failed to destroy lock: returns (%d)", rcode);
     }
 
     free(redisocket);
@@ -336,18 +340,17 @@ redis_socket_t *redis_get_socket(redis_instance_t *inst)
         } /* else we now have the lock */
         else {
             locked = 1;
-            debug("obtained lock with handle %d", cur->id);
+            trace("obtained lock with handle %d", cur->id);
         }
 
         if (cur->inuse == 1) {
             if (locked) {
                 if ((rcode = pthread_mutex_unlock(&cur->mutex)) != 0) {
-                    log_warn(
-                        "Can not release lock with handle %d: returns (%d)",
-                        cur->id,
-                        rcode);
+                    warn("Can not release lock with handle %d: returns (%d)",
+                         cur->id,
+                         rcode);
                 } else {
-                    log_warn("released lock with handle %d", cur->id);
+                    warn("released lock with handle %d", cur->id);
                 }
             }
             goto next;
@@ -363,39 +366,38 @@ redis_socket_t *redis_get_socket(redis_instance_t *inst)
          */
         if ((cur->state == sockunconnected) &&
             (time(NULL) > inst->connect_after)) {
-            log_info("trying to (re)connect unconnected handle %d ...",
-                     cur->id);
+            info("trying to (re)connect unconnected handle %d ...", cur->id);
             tried_to_connect++;
             connect_single_socket(cur, inst);
         }
 
         /* if we still aren't connected, ignore this handle */
         if (cur->state == sockunconnected) {
-            debug("Ignoring unconnected handle %d ...", cur->id);
+            trace("Ignoring unconnected handle %d ...", cur->id);
             unconnected++;
 
             cur->inuse = 0;
 
             if ((rcode = pthread_mutex_unlock(&cur->mutex)) != 0) {
-                log_err("Can not release lock with handle %d: returns (%d)",
-                        cur->id,
-                        rcode);
+                error("Can not release lock with handle %d: returns (%d)",
+                      cur->id,
+                      rcode);
             } else {
-                debug("released lock with handle %d", cur->id);
+                trace("released lock with handle %d", cur->id);
             }
 
             goto next;
         }
 
         /* should be connected, grab it */
-        debug("obtained redis socket id: %d", cur->id);
+        trace("obtained redis socket id: %d", cur->id);
 
         if (unconnected != 0 || tried_to_connect != 0) {
-            log_info("got socket %d after skipping %d unconnected handles, "
-                     "tried to reconnect %d though",
-                     cur->id,
-                     unconnected,
-                     tried_to_connect);
+            info("got socket %d after skipping %d unconnected handles, "
+                 "tried to reconnect %d though",
+                 cur->id,
+                 unconnected,
+                 tried_to_connect);
         }
 
         /*
@@ -437,10 +439,9 @@ redis_socket_t *redis_get_socket(redis_instance_t *inst)
 
     /* We get here if every redis handle is unconnected and
      * unconnectABLE, or in use */
-    log_warn(
-        "there are no redis handles to use! skipped %d, tried to connect %d",
-        unconnected,
-        tried_to_connect);
+    warn("there are no redis handles to use! skipped %d, tried to connect %d",
+         unconnected,
+         tried_to_connect);
 
     return NULL;
 }
@@ -455,19 +456,19 @@ int redis_release_socket(redis_instance_t *inst, redis_socket_t *redisocket)
     }
 
     if (redisocket->inuse != 1) {
-        log_err("I'm NOT in use. Bug?");
+        error("I'm NOT in use. Bug?");
     }
     redisocket->inuse = 0;
 
     if ((rcode = pthread_mutex_unlock(&redisocket->mutex)) != 0) {
-        log_err("can not release lock with handle %d: returns (%d)",
-                redisocket->id,
-                rcode);
+        error("can not release lock with handle %d: returns (%d)",
+              redisocket->id,
+              rcode);
     } else {
-        debug("released lock with handle %d", redisocket->id);
+        trace("released lock with handle %d", redisocket->id);
     }
 
-    debug("released redis socket id: %d", redisocket->id);
+    trace("released redis socket id: %d", redisocket->id);
 
     return 0;
 }
@@ -509,16 +510,18 @@ void *redis_vcommand(redis_socket_t   *redisocket,
         redisFree(c);
 
         /* reconnect the socket */
-        check(connect_single_socket(redisocket, inst) >= 0,
-              "reconnect failed, server down?");
+        error_if(connect_single_socket(redisocket, inst) < 0,
+                 error,
+                 "reconnect failed, server down?");
 
         /* retry on the newly connected socket */
         c     = redisocket->conn;
         reply = redisvCommand(c, format, ap2);
-        check(reply != NULL,
-              "failed after reconnect: %s (%d)",
-              c->errstr,
-              c->err);
+        error_if(reply == NULL,
+                 error,
+                 "failed after reconnect: %s (%d)",
+                 c->errstr,
+                 c->err);
     }
 
 error:

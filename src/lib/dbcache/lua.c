@@ -7,13 +7,13 @@
 lua_State *lua_load_script(const char *file)
 {
     lua_State *L = luaL_newstate();
-    check(L, "Cannot create lua state!!!");
+    error_if(L == NULL, error, "Cannot create lua state!!!");
 
     luaL_openlibs(L);
 
-    debug("parsing lua %s", file);
+    trace("parsing lua %s", file);
     int res = luaL_dofile(L, file);
-    check(res == LUA_OK, "Error reading lua_file: '%s'", file);
+    error_if(res != LUA_OK, error, "Error reading lua_file: '%s'", file);
 
     return L;
 
@@ -24,7 +24,7 @@ error:
 static int l_store_query(lua_State *L)
 {
     cache_t *cache = lua_touserdata(L, 1);
-    check(cache, "Cache data empty from lua");
+    error_if(cache == NULL, error, "Cache data empty from lua");
 
     size_t ttl = luaL_checkinteger(L, 2);
 

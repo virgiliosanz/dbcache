@@ -16,8 +16,6 @@ typedef struct db_protocol {
     char client_ip[INET_ADDRSTRLEN + 1];
     int  client_port;
 
-    FILE *debug_fp;
-
     struct bufferevent *client_bev;
     struct bufferevent *server_bev;
 

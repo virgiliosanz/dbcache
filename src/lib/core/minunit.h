@@ -9,15 +9,16 @@
  * @see http://www.learncthehardway.com
  */
 #undef NDEBUG
-#include <core/dbg.h>
 #include <stdio.h>
 #include <stdlib.h>
+
+#include <core/dbg.h>
 
 #define mu_suite_start() char *message = NULL
 
 #define mu_assert(test, ...)                                                   \
     if (!(test)) {                                                             \
-        log_err(__VA_ARGS__);                                                  \
+        error(__VA_ARGS__);                                                    \
         return #test;                                                          \
     }
 
@@ -30,6 +31,7 @@
 #define RUN_TESTS(name)                                                        \
     int main(void)                                                             \
     {                                                                          \
+        dbg_level_set(dbg_level_all);                                          \
         printf("----\nRUNNING: \n");                                           \
         char *result = name();                                                 \
         if (result != 0) {                                                     \

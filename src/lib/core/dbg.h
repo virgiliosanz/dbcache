@@ -1,15 +1,55 @@
 #pragma once
 /**
- * Debug and error handling macros. Have ea look at test_dbg.h
+ * @file dbg.h
+ * @author Virgilio Sanz <virgilio.sanz@gmail.com>
+ * @date Apr 2017
+ * @brief Contains debug macros an rutines for your program.
+ *
+ * A part from debugging the module it's really usefull to manage error
+ * checking. Maily using *_if functions. For example:
+ *
+ * @code
+ * #include <stdlib.h>
+ * #include <dbg.h>
+ *
+ * int main() {
+ *
+ * 	int* mem = calloc(10000, sizeof(int));
+ * 	error_if(NULL == mem, error, "Alloc error: %s", strerror(errno));
+ *
+ * 	free(mem);
+ * 	return EXIT_SUCCESS;
+ *
+ * error:
+ *  if (mem) free(mem);
+ * 	return EXIT_FAILED;
+ * };
+ * @endcode
+ *
  *
  * @see http://www.learncodethehardway.com/
  */
-#include <errno.h>
+#include <stdbool.h>
 #include <stdio.h>
-#include <string.h>
 
-char *timestamp(void);
+typedef enum dbg_level {
+    dbg_level_error = 1,
+    dbg_level_warn,
+    dbg_level_info,
+    dbg_level_trace,
+    dbg_level_all
+} dbg_level_t;
+/**
+ * Sets debug level.. You might chaning everywhere in your code. For example,
+ * you want to debug just one method
+ */
+void        dbg_level_set(dbg_level_t level);
+dbg_level_t dbg_level_get(void);
+const char *dbg_level_str(dbg_level_t level);
+bool        dbg_level_is_visible(dbg_level_t level);
+const char *dbg_time(void);
 
+// __FILENAME__ is defined in CMakelist.txt and passed to compiler
 #ifndef __FILENAME__
 #ifdef __FILE_NAME__
 #define __FILENAME__ __FILE_NAME__
@@ -18,72 +58,54 @@ char *timestamp(void);
 #endif
 #endif
 
-#ifdef NDEBUG
-#define debug(...)
-#else
-#define debug(...)                                                             \
-    fprintf(stderr,                                                            \
-            "%s DEBUG [%s:%d] (%s) - ",                                        \
-            timestamp(),                                                       \
-            __FILENAME__,                                                      \
-            __LINE__,                                                          \
-            __func__);                                                         \
-    fprintf(stderr, __VA_ARGS__);                                              \
-    fprintf(stderr, "\n");
-#endif
-
-#define clean_errno() (errno == 0 ? "" : strerror(errno))
-
-#define log_err(...)                                                           \
-    fprintf(stderr,                                                            \
-            "%s ERROR [%s:%d] (%s) %s - ",                                     \
-            timestamp(),                                                       \
-            __FILENAME__,                                                      \
-            __LINE__,                                                          \
-            __func__,                                                          \
-            clean_errno());                                                    \
-    fprintf(stderr, __VA_ARGS__);                                              \
-    fprintf(stderr, "\n")
-
-#define log_warn(...)                                                          \
-    fprintf(stderr,                                                            \
-            "%s WARN [%s:%d] (%s) %s - ",                                      \
-            timestamp(),                                                       \
-            __FILENAME__,                                                      \
-            __LINE__,                                                          \
-            __func__,                                                          \
-            clean_errno());                                                    \
-    fprintf(stderr, __VA_ARGS__);                                              \
-    fprintf(stderr, "\n")
-
-#define log_info(...)                                                          \
-    fprintf(stderr,                                                            \
-            "%s INFO [%s:%d] (%s) - ",                                         \
-            timestamp(),                                                       \
-            __FILENAME__,                                                      \
-            __LINE__,                                                          \
-            __func__);                                                         \
-    fprintf(stderr, __VA_ARGS__);                                              \
-    fprintf(stderr, "\n")
-
-#define check(A, ...)                                                          \
-    if (!(A)) {                                                                \
-        log_err(__VA_ARGS__);                                                  \
-        errno = 0;                                                             \
-        goto error;                                                            \
+/**
+ * Generic Macro. Do not use it directly...
+ */
+#define debug(level, ...)                                                      \
+    if (dbg_level_is_visible(level)) {                                         \
+        fprintf(stderr,                                                        \
+                "[%s] %s - [%s:%d] (%s): ",                                    \
+                dbg_level_str(level),                                          \
+                dbg_time(),                                                    \
+                __FILENAME__,                                                  \
+                __LINE__,                                                      \
+                __func__);                                                     \
+        fprintf(stderr, __VA_ARGS__);                                          \
+        fprintf(stderr, "\n");                                                 \
     }
 
-#define check_mem(A) check((A), "Out of memory.")
-#define check_debug(A, ...)                                                    \
-    if (!(A)) {                                                                \
-        debug(__VA_ARGS__);                                                    \
-        errno = 0;                                                             \
-        goto error;                                                            \
+/**
+ * Info debug level. Use it for information on running, like normal activity
+ * information
+ */
+
+#define error(...) debug(dbg_level_error, __VA_ARGS__)
+#define error_if(A, label, ...)                                                \
+    if (A) {                                                                   \
+        error("assert failed: " #A " - " __VA_ARGS__);                         \
+        goto label;                                                            \
     }
 
-#define sentinel(...)                                                          \
-    {                                                                          \
-        log_err(__VA_ARGS__);                                                  \
-        errno = 0;                                                             \
-        goto error;                                                            \
+#define warn(...) debug(dbg_level_warn, __VA_ARGS__)
+#define warn_if(A, ...)                                                        \
+    if (A) {                                                                   \
+        warn("assert failed: " #A " - " __VA_ARGS__);                          \
+    }
+/** alias for info */
+#define info(...) debug(dbg_level_info, __VA_ARGS__)
+#define info_if(A, ...)                                                        \
+    if (A) {                                                                   \
+        info("assert failed: " #A " - " __VA_ARGS__);                          \
+    }
+
+#define trace(...) debug(dbg_level_trace, __VA_ARGS__)
+#define trace_if(A, ...)                                                       \
+    if (A) {                                                                   \
+        trace("assert failed: " #A " - " __VA_ARGS__);                         \
+    }
+
+#define trace_hexdump(buffer, n, width)                                        \
+    if (dbg_level_is_visible(dbg_level_info)) {                                \
+        debug(dbg_level_info, "\n");                                           \
+        hexdump(stderr, buffer, n, width);                                     \
     }

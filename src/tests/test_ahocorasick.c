@@ -1,11 +1,16 @@
-#include "config_tests.h"
-#include <ahocorasick/ahocorasick.h>
-#include <core/dbg.h>
-#include <core/macros.h>
-#include <core/minunit.h>
+#undef NDEBUG
+
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
+
+#include <core/dbg.h>
+#include <core/macros.h>
+#include <core/minunit.h>
+
+#include <ahocorasick/ahocorasick.h>
+
+#include "config_tests.h"
 
 void callback_match_total(void *arg, struct aho_match_t *m)
 {
@@ -18,13 +23,12 @@ void callback_match_pos(void *arg, struct aho_match_t *m)
 {
     char *text = (char *)arg;
 
-    printf("\tmatch text:");
+    trace("\tmatch text:");
     for (unsigned int i = m->pos; i < (m->pos + m->len); i++) {
         printf("%c", text[i]);
     }
 
-    printf(
-        " (match id: %d position: %llu length: %d)\n", m->id, m->pos, m->len);
+    trace(" (match id: %d position: %llu length: %d)\n", m->id, m->pos, m->len);
 }
 
 char *sample_code(void)
@@ -42,9 +46,9 @@ char *sample_code(void)
     aho_create_trie(&aho);
     aho_register_match_callback(&aho, callback_match_total, &match_total);
 
-    printf("try: %s\n", "dabcacdfc");
-    printf("total match:%u\n",
-           aho_findtext(&aho, "dabcacdfc", strlen("dabcacdfc")));
+    trace("try: %s\n", "dabcacdfc");
+    trace("total match:%u\n",
+          aho_findtext(&aho, "dabcacdfc", strlen("dabcacdfc")));
 
     aho_destroy(&aho);
     return 0;
@@ -92,8 +96,8 @@ char *sample_code3(void)
     aho_create_trie(&aho);
     aho_register_match_callback(&aho, callback_match_pos, (void *)target);
 
-    printf("try: %s\n", target);
-    printf("total match:%u\n", aho_findtext(&aho, target, strlen(target)));
+    trace("try: %s\n", target);
+    trace("total match:%u\n", aho_findtext(&aho, target, strlen(target)));
 
     aho_destroy(&aho);
     return 0;
@@ -164,9 +168,9 @@ void *__sample_code_thread(void *t)
 {
     struct ahocorasick *aho = (struct ahocorasick *)t;
 
-    printf("try: %s\n", "dabcacdfc");
-    printf("total match:%u\n",
-           aho_findtext(aho, "dabcacdfc", strlen("dabcacdfc")));
+    trace("try: %s\n", "dabcacdfc");
+    trace("total match:%u\n",
+          aho_findtext(aho, "dabcacdfc", strlen("dabcacdfc")));
 
     pthread_exit((void *)t);
 }
@@ -197,11 +201,11 @@ void sample_code_thread(void)
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_JOINABLE);
 
     for (int tid = 0; tid < NUM_THREADS; tid++) {
-        printf("creating thread %d\n", tid);
+        trace("creating thread %d\n", tid);
         rc = pthread_create(
             &thread[tid], &attr, __sample_code_thread, (void *)&aho);
         if (rc) {
-            printf("ERROR; return code from pthread_create() is %d\n", rc);
+            trace("ERROR; return code from pthread_create() is %d\n", rc);
             return;
         }
     }
@@ -213,12 +217,12 @@ void sample_code_thread(void)
         if (rc) {
             return;
         }
-        printf("completed join with thread %d having a status of %ld\n",
-               tid,
-               (long)status);
+        trace("completed join with thread %d having a status of %ld\n",
+              tid,
+              (long)status);
     }
 
-    printf("program completed.\n");
+    trace("program completed.\n");
     aho_destroy(&aho);
     pthread_exit(NULL);
 }

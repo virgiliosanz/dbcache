@@ -1,9 +1,11 @@
 #undef NDEBUG
-#include <core/dbg.h>
-#include <core/minunit.h>
+
 #include <lauxlib.h>
 #include <lua.h>
 #include <lualib.h>
+
+#include <core/dbg.h>
+#include <core/minunit.h>
 
 static lua_State *L = 0;
 
@@ -59,15 +61,15 @@ char *test_get_config(void)
     lua_pop(L, 1); // pop server table
 
     // Print configurations
-    debug("Database Configuration:");
-    debug("  Host: %s", db_host);
-    debug("  Port: %d", db_port);
-    debug("  User: %s", db_user);
-    debug("  Password: %s", db_password);
+    trace("Database Configuration:");
+    trace("  Host: %s", db_host);
+    trace("  Port: %d", db_port);
+    trace("  User: %s", db_user);
+    trace("  Password: %s", db_password);
 
-    debug("Server Configuration:");
-    debug("  Port: %d", server_port);
-    debug("  Max Clients: %d", max_clients);
+    trace("Server Configuration:");
+    trace("  Port: %d", server_port);
+    trace("  Max Clients: %d", max_clients);
 
     return 0;
 }
@@ -108,7 +110,7 @@ MyStruct getMyStruct(lua_State *L, int index)
 int processMyStruct(lua_State *L)
 {
     MyStruct input = getMyStruct(L, 1);
-    debug("Lua called processMyStruct with id: %d, name: %s",
+    trace("Lua called processMyStruct with id: %d, name: %s",
           input.id,
           input.name);
     MyStruct output = {input.id + 1, "Processed"};
@@ -138,7 +140,7 @@ char *test_run_lua_func(void)
 
     // Get the result
     MyStruct result = getMyStruct(L, -2);
-    debug("C received id: %d, name: %s", result.id, result.name);
+    trace("C received id: %d, name: %s", result.id, result.name);
 
     return 0;
 }

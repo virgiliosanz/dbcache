@@ -8,10 +8,10 @@ sds_array_t *sds_array_alloc(size_t initial_size)
 {
     sds_array_t *sa = ALLOC_INIT(
         sds_array_t, {.capacity = initial_size, .len = 0, .strs = 0});
-    check_mem(sa);
+    error_if(!sa, error, "no memory");
 
     sa->strs = calloc(initial_size, sizeof(sds));
-    check_mem(sa->strs);
+    error_if(!sa->strs, error, "no memory");
     for (size_t i = 0; i < sa->capacity; i++) {
         sa->strs[i] = sdsempty();
     }
@@ -45,7 +45,7 @@ sds_array_t *sds_array_add_s(sds_array_t *sa, const char *s, size_t len)
         size_t new_capacity = sa->capacity * 2;
 
         sa->strs = realloc(sa->strs, new_capacity * sizeof(sds));
-        check_mem(sa->strs);
+        error_if(!sa->strs, error, "no memory");
 
         for (size_t i = sa->capacity; i < new_capacity; i++) {
             sa->strs[i] = sdsempty();

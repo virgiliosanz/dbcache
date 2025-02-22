@@ -1,13 +1,18 @@
 #undef NDEBUG
-#include "config_tests.h"
+
+#include <string.h>
+
 #include <core/minunit.h>
+
 #include <dbcache/query.h>
+
+#include "config_tests.h"
 
 void print_query_info(const query_info_t *qi)
 {
 
-    debug("query: %s", qi->query);
-    debug("normalized: %s", qi->normalized);
+    trace("query: %s", qi->query);
+    trace("normalized: %s", qi->normalized);
 
     char *type;
     switch (qi->type) {
@@ -37,12 +42,12 @@ void print_query_info(const query_info_t *qi)
         type = "?";
         break;
     }
-    debug("Type: (%d) %s", qi->type, type);
-    debug("key: %s", qi->key);
-    debug("fingerprint: %s", qi->fingerprint);
-    debug("%zu tables:", sds_array_len(qi->tables));
+    trace("Type: (%d) %s", qi->type, type);
+    trace("key: %s", qi->key);
+    trace("fingerprint: %s", qi->fingerprint);
+    trace("%zu tables:", sds_array_len(qi->tables));
     for (size_t i = 0; i < sds_array_len(qi->tables); i++) {
-        debug("%s", sds_array_get(qi->tables, i));
+        trace("%s", sds_array_get(qi->tables, i));
     }
 }
 

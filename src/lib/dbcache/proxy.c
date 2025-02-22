@@ -40,10 +40,10 @@ bool proxy_serve(void)
     struct event_base     *base;
 
     config_t *cfg = theConfig();
-    check(cfg, "Configuration is empty!!!");
+    error_if(cfg == NULL, error, "Configuration is empty!!!");
 
     base = event_base_new();
-    check(base, "cannot create event base");
+    error_if(base == NULL, error, "cannot create event base");
 
     memset(&sin, 0, sizeof(sin));
     sin.sin_family      = AF_INET;
@@ -58,7 +58,7 @@ bool proxy_serve(void)
                                 -1,
                                 (struct sockaddr *)&sin,
                                 sizeof(sin));
-    check(listener, "Cannot bind callback to event");
+    error_if(listener == NULL, error, "Cannot bind callback to event");
 
     // Add signals to die gracefully
     signal_event = evsignal_new(base, SIGINT, signal_cb, (void *)base);
@@ -87,16 +87,16 @@ error:
 static void client_event_cb(struct bufferevent *bev, short events, void *ctx)
 {
     if (events & BEV_EVENT_ERROR) {
-        log_err("Error in buffer event");
+        error("Error in buffer event");
     }
     if (events & (BEV_EVENT_EOF | BEV_EVENT_ERROR)) {
         // free connection
         if (g_connections > 0) {
             db_protocol_t *dbp = ctx;
-            log_info("Drop connection %d from %s on port %d",
-                     dbp->conn_id,
-                     dbp->client_ip,
-                     dbp->client_port);
+            info("Drop connection %d from %s on port %d",
+                 dbp->conn_id,
+                 dbp->client_ip,
+                 dbp->client_port);
 
             db_protocol_free(dbp);
             g_connections--;
@@ -113,10 +113,10 @@ static void server_event_cb(struct bufferevent *bev, short events, void *ctx)
 {
     UNUSED(ctx);
     if (events & BEV_EVENT_ERROR) {
-        log_err("Error in buffer event");
+        error("Error in buffer event");
     }
     if (events & (BEV_EVENT_EOF | BEV_EVENT_ERROR)) {
-        log_info("Closing connection to server");
+        info("Closing connection to server");
         // Free the bufferevent structures
         //  https://stackoverflow.com/questions/31688709/knowing-all-callbacks-have-run-with-libevent-and-bufferevent-free
         bufferevent_setcb(bev, NULL, NULL, NULL, NULL);
@@ -130,7 +130,7 @@ static void client_read_cb(struct bufferevent *bev, void *ctx)
     char           buffer[PROXY_BUFFER_SIZE + 1];
     size_t         n;
     while ((n = bufferevent_read(bev, buffer, PROXY_BUFFER_SIZE)) > 0) {
-        // debug("conn_id %d: reading %zu bytes from client", dbp->conn_id, n);
+        // trace("conn_id %d: reading %zu bytes from client", dbp->conn_id, n);
         dbp->client_req(dbp, buffer, n);
     }
 }
@@ -141,7 +141,7 @@ static void server_read_cb(struct bufferevent *bev, void *ctx)
     char           buffer[PROXY_BUFFER_SIZE + 1];
     size_t         n;
     while ((n = bufferevent_read(bev, buffer, PROXY_BUFFER_SIZE)) > 0) {
-        // debug("conn_id %d: reading %zu bytes from client", dbp->conn_id, n);
+        // trace("conn_id %d: reading %zu bytes from client", dbp->conn_id, n);
         dbp->server_req(dbp, buffer, n);
     }
 }
@@ -156,30 +156,30 @@ static void accept_cb(struct evconnlistener *listener,
     UNUSED(ptr);
 
     config_t *cfg = theConfig();
-    check(cfg, "error getting config object");
+    error_if(cfg == NULL, error, "error getting config object");
 
     // Buffer events for client and server socket
     struct event_base *base = evconnlistener_get_base(listener);
 
     struct bufferevent *client_bev =
         bufferevent_socket_new(base, fd, BEV_OPT_CLOSE_ON_FREE);
-    check(client_bev, "Cannot create client buffer event");
+    error_if(client_bev == NULL, error, "Cannot create client buffer event");
 
     struct bufferevent *server_bev =
         bufferevent_socket_new(base, -1, BEV_OPT_CLOSE_ON_FREE);
-    check(server_bev, "Cannot create server buffer event");
+    error_if(server_bev == NULL, error, "Cannot create server buffer event");
 
     // Creating new session with protocol for db
     g_connections++;
     db_protocol_t *dbp =
         db_protocol_new(g_connections, cfg, client_bev, server_bev);
-    check_mem(dbp);
+    error_if(dbp == NULL, error, "creating protocol structure");
 
     get_ip_and_port(addr, dbp->client_ip, &dbp->client_port);
-    log_info("connection %d: from %s on port %d",
-             dbp->conn_id,
-             dbp->client_ip,
-             dbp->client_port);
+    info("connection %d: from %s on port %d",
+         dbp->conn_id,
+         dbp->client_ip,
+         dbp->client_port);
 
     // Define callbacks
     bufferevent_setcb(client_bev, client_read_cb, NULL, client_event_cb, dbp);
@@ -198,7 +198,7 @@ static void accept_cb(struct evconnlistener *listener,
         server_bev, (struct sockaddr *)&server_addr, sizeof(server_addr));
 
     // All done
-    log_info("New connection %d created!", dbp->conn_id);
+    info("New connection %d created!", dbp->conn_id);
 
 error:
     return;
@@ -213,8 +213,7 @@ void signal_cb(evutil_socket_t sig, short events, void *user_data)
     struct event_base *base    = user_data;
     struct timeval     delay   = {seconds, 0};
 
-    log_info("Caught an interrupt signal; exiting cleanly in %d seconds.",
-             seconds);
+    info("Caught an interrupt signal; exiting cleanly in %d seconds.", seconds);
 
     event_base_loopexit(base, &delay);
 }

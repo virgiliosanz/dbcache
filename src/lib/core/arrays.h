@@ -48,7 +48,7 @@
         if ((v).n == (v).m) {                                                  \
             size_t _new_m_ = (v).m * 2;                                        \
             (v).a = realloc_zero((v).a, (v).m * (v).s, _new_m_ * (v).s);       \
-            check_mem((v).a);                                                  \
+            error_if((v).a == NULL, error, "not enough memory");               \
             (v).m = _new_m_;                                                   \
         }                                                                      \
         (v).a[(v).n++] = (x);                                                  \

@@ -18,7 +18,6 @@ typedef struct pgsql_data {
     bool               sql_found;
     sds                sql;
     struct ahocorasick aho;
-    FILE              *fp;
     sds                stream;
     bool               was_cached;
 } pg_data_t;
@@ -35,31 +34,25 @@ static void pg_aho_init(db_protocol_t *dbp);
 #define SEP_END                                                                \
     "==================================================================\n"
 
-#define debug_proto(data, ...)                                                 \
-    if (data->fp) {                                                            \
-        fprintf(data->fp, __VA_ARGS__);                                        \
-    }
-
 bool pgsql_alloc(db_protocol_t *dbp)
 {
     pg_data_t *data = 0;
 
-    check(dbp, "protocol struct is empty");
+    error_if(dbp == NULL, error, "protocol struct is empty");
 
     data = ALLOC_INIT(pg_data_t,
                       {.sql_found  = false,
                        .sql        = sdsempty(),
-                       .fp         = dbp->debug_fp,
                        .was_cached = false,
                        .stream     = sdsempty()});
-    check_mem(data);
+    error_if(data == NULL, error, "not enough memory");
 
     dbp->db_data      = data;
     dbp->free_db_data = pgsql_free;
     dbp->client_req   = pgsql_client_req;
     dbp->server_req   = pgsql_server_req;
 
-    debug("Calling pg_aho_init....");
+    trace("Calling pg_aho_init....");
     pg_aho_init(dbp);
 
     return true;
@@ -71,15 +64,14 @@ error:
 
 void pgsql_free(db_protocol_t *dbp)
 {
-    check(dbp, "dbp is empty");
-    check(dbp->db_data, "db data is empty");
+    error_if(dbp == NULL, error, "dbp is empty");
+    error_if(dbp->db_data == NULL, error, "db data is empty");
+
     pg_data_t *data = dbp->db_data;
 
     sdsfree(data->sql);
     sdsfree(data->stream);
     aho_destroy(&data->aho);
-
-    if (data->fp) fclose(data->fp);
 
     ALLOC_FREE(data);
 
@@ -92,11 +84,9 @@ bool pgsql_client_req(db_protocol_t *dbp, const char *buff, size_t n)
 {
     pg_data_t *data = dbp->db_data;
 
-    if (data->fp) {
-        fprintf(data->fp, SEP_D, "FROM CLIENT");
-        hexdump(data->fp, (uint8_t *)buff, n, 16);
-        fprintf(data->fp, SEP_S, " ANALYSIS  ");
-    }
+    trace(SEP_D, "FROM CLIENT");
+    trace_hexdump((uint8_t *)buff, n, 16);
+    trace(SEP_S, " ANALYSIS  ");
     /*
     The first thing I need to do is check if I need to cache
     or perform any other action based on the previous request/session.
@@ -112,19 +102,19 @@ bool pgsql_client_req(db_protocol_t *dbp, const char *buff, size_t n)
     pg_data_reset(data);
     data->stream = sdscatlen(data->stream, buff, n);
     aho_findtext(&data->aho, buff, n);
-    debug_proto(data, SEP_END);
+    trace(SEP_END);
 
     if (data->sql_found) {
-        debug("Calling exec lua for");
+        trace("Calling exec lua for");
         if (!data->was_cached) {
             cache_exec_lua_callback(dbp->cache);
         }
-        debug("After cache_exec_lua_callback");
+        trace("After cache_exec_lua_callback");
 
-        debug("Calling new session");
+        trace("Calling new session");
         cache_new_session(dbp->cache, data->sql);
 
-        debug("Calling cache aside");
+        trace("Calling cache aside");
         data->was_cached = cache_aside(dbp->cache, dbp->client_bev);
 
         if (!data->was_cached) {
@@ -141,13 +131,9 @@ bool pgsql_server_req(db_protocol_t *dbp, const char *buff, size_t n)
 {
     bufferevent_write(dbp->client_bev, buff, n);
 
-    pg_data_t *data = dbp->db_data;
-
-    if (data->fp) {
-        fprintf(data->fp, SEP_D, "FROM SERVER");
-        hexdump(data->fp, (uint8_t *)buff, n, 16);
-        fprintf(data->fp, SEP_END);
-    }
+    trace(SEP_D, "FROM SERVER");
+    trace_hexdump((uint8_t *)buff, n, 16);
+    trace(SEP_END);
 
     cache_add_server_request(dbp->cache, buff, n);
 
@@ -156,7 +142,8 @@ bool pgsql_server_req(db_protocol_t *dbp, const char *buff, size_t n)
 
 static void pg_aho_callback(void *arg, struct aho_match_t *m)
 {
-    check(arg, "no data comming....");
+    error_if(arg == NULL, error, "no data comming....");
+
     pg_data_t *data = (pg_data_t *)arg;
     if (data->sql_found) return;
 
@@ -164,19 +151,12 @@ static void pg_aho_callback(void *arg, struct aho_match_t *m)
     data->sql       = sdscpylen(
         data->sql, &data->stream[m->pos], sdslen(data->stream) - m->pos - 1);
 
-    if (data->fp) {
-        fprintf(data->fp,
-                "[aho_callback] (match id: %d position: %llu length: %d)\n",
-                m->id,
-                m->pos,
-                m->len);
-        fprintf(data->fp, "[aho_callback] SQL: '%s'\n", data->sql);
-        debug("[aho_callback] (match id: %d position: %llu length: %d)\n",
-              m->id,
-              m->pos,
-              m->len);
-        debug("[aho_callback] SQL: '%s'\n", data->sql);
-    }
+    trace("[aho_callback] (match id: %d position: %llu length: %d)\n",
+          m->id,
+          m->pos,
+          m->len);
+    trace("[aho_callback] SQL: '%s'\n", data->sql);
+
 error:
     return;
 }
@@ -184,11 +164,11 @@ error:
 static void pg_aho_init(db_protocol_t *dbp)
 {
     pg_data_t *data = 0;
-    check(dbp, "protocol data is empty");
-    check(dbp->db_data, "db brand data is empty");
-    check(dbp->sql_stmts, "sql stmts list is empty");
+    error_if(dbp == NULL, error, "protocol data is empty");
+    error_if(dbp->db_data, error, "db brand data is empty");
+    error_if(dbp->sql_stmts, error, "sql stmts list is empty");
 
-    debug("Creating ahocorasick trie...");
+    trace("Creating ahocorasick trie...");
 
     data = dbp->db_data;
 

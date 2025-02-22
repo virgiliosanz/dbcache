@@ -1,10 +1,12 @@
-
 #undef NDEBUG
-#include <core/arrays.h>
-#include <core/minunit.h>
-#include <sds.h>
+
 #include <stdint.h>
 #include <string.h>
+
+#include <sds.h>
+
+#include <core/arrays.h>
+#include <core/minunit.h>
 
 typedef struct complex {
     int pos;
@@ -31,16 +33,16 @@ char *test_array(void)
     array_define(complex_t *) ca;
     array_init(complex_t *, ca, 100);
 
-    debug("Creating array");
+    trace("Creating array");
     for (i = 0; i < N; i++) {
         s = sdscatprintf(sdsempty(), "Hola %zu", i);
         c = ALLOC_INIT(complex_t, {.pos = i, .s = s});
 
-        /* debug("array push - %zu n=%zu m=%zu '%s'", i, ca.n, ca.m, s); */
+        /* trace("array push - %zu n=%zu m=%zu '%s'", i, ca.n, ca.m, s); */
         array_push(ca, c);
     }
 
-    debug("Checking contents");
+    trace("Checking contents");
     for (i = 0; i < array_size(ca); i++) {
         sdsclear(s);
         s = sdscatprintf(s, "Hola %zu", i);
@@ -48,27 +50,27 @@ char *test_array(void)
         mu_assert(sdscmp(s, c->s) == 0, "Items differ: '%s' '%s'", s, c->s);
     }
 
-    debug("n = %zu m=%zu", array_size(ca), array_max(ca));
+    trace("n = %zu m=%zu", array_size(ca), array_max(ca));
 
     array_reset(ca);
-    debug("Creating array");
+    trace("Creating array");
     for (i = 0; i < M; i++) {
         s = sdscatprintf(sdsempty(), "Adios %zu", i);
         c = ALLOC_INIT(complex_t, {.pos = i, .s = s});
         array_push(ca, c);
     }
 
-    debug("Checking contents");
+    trace("Checking contents");
     for (i = 0; i < array_size(ca); i++) {
         sdsclear(s);
         s = sdscatprintf(s, "Adios %zu", i);
         c = array_at(ca, i);
         mu_assert(sdscmp(s, c->s) == 0, "Items differ: '%s' '%s'", s, c->s);
     }
-    debug("n = %zu m=%zu", array_size(ca), array_max(ca));
+    trace("n = %zu m=%zu", array_size(ca), array_max(ca));
 
 error:
-    debug("Free memory - m = %zu n = %zu", ca.m, ca.n);
+    trace("Free memory - m = %zu n = %zu", ca.m, ca.n);
     array_free_all(ca, complex_free);
     return 0;
 }
@@ -98,13 +100,13 @@ char *test_directions(void)
                   "directions differ: %d <> %d",
                   array_at(ca, i + 1),
                   DIRECTION_CLIENT);
-        debug("%zu = %d - %zu = %d",
+        trace("%zu = %d - %zu = %d",
               i,
               array_at(ca, i),
               i + 1,
               array_at(ca, i + 1));
     }
-    debug("size = %zu capacity = %zu", array_size(ca), array_max(ca));
+    trace("size = %zu capacity = %zu", array_size(ca), array_max(ca));
 
     return 0;
 error:

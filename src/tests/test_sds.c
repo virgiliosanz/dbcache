@@ -22,7 +22,7 @@ char *test_sds_array(void)
     sa = sds_array_alloc(10);
     mu_assert(sa, "Error initializing sds_array");
 
-    debug("Prueba 1");
+    trace("Prueba 1");
     for (size_t i = 0; i < n; i++) {
         sdsclear(s);
         s = sdscatprintf(s, "Hola: %zu", i);

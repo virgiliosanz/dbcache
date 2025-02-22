@@ -1,3 +1,5 @@
+#undef NDEBUG
+
 #include <pthread.h>
 #include <time.h>
 #include <unistd.h>
@@ -41,7 +43,7 @@ int main(int argc, char **argv)
         redis_pool_destroy(inst);
         return -1;
     }
-    log_info("PING: %s", reply->str);
+    info("PING: %s", reply->str);
     freeReplyObject(reply);
 
     redis_release_socket(inst, sock);

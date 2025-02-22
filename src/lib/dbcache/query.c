@@ -1,10 +1,14 @@
-#include "sds.h"
-#include <core/dbg.h>
-#include <core/memory.h>
-#include <dbcache/query.h>
+#include <string.h>
+
 #include <jsmn.h>
 #include <pg_query.h>
 #include <vendor/xxhash/xxhash.h>
+
+#include <core/dbg.h>
+#include <core/memory.h>
+#include <core/sds.h>
+
+#include <dbcache/query.h>
 
 /* #define MAX_JSON_TOKENS 8192 */
 #define MAX_JSON_TOKENS 16384
@@ -20,8 +24,8 @@ static bool fill_type_and_tables(query_info_t *qi);
 
 bool query_parse(query_info_t *qi, char *query)
 {
-    check(qi, QI_NULL_ERR);
-    check(query, "query is empty");
+    error_if(qi == NULL, error, QI_NULL_ERR);
+    error_if(query == NULL, error, "query is empty");
 
     bool r;
 
@@ -30,18 +34,18 @@ bool query_parse(query_info_t *qi, char *query)
     qi->query = sdscpy(qi->query, query);
 
     r = fill_type_and_tables(qi);
-    check(r, "Error geeting tables");
+    error_if(r == false, error, "geeting tables from sql");
 
     if (QT_UNKNOWN == qi->type) {
-        debug("Unknown query type: %s", query);
+        trace("Unknown query type: %s", query);
     } else if (QT_PROCEDURE == qi->type) {
-        debug("Procedure: %s", query);
+        trace("Procedure: %s", query);
     } else {
         r = fingerprint_query(qi);
-        check(r, "Error fingerpring query");
+        error_if(r == false, error, "fingerprinting query");
 
         r = normalize_query(qi);
-        check(r, "Error normalizing query");
+        error_if(r == false, error, "normalizing query");
 
         hash_query(qi);
     }
@@ -62,10 +66,10 @@ query_info_t *query_info_alloc(void)
                     .key[0]         = 0,
                     .fingerprint[0] = 0,
                     .tables         = sds_array_alloc(TABLES_INIT_SIZE)});
-    check_mem(qi);
-    check_mem(qi->key);
-    check_mem(qi->normalized);
-    check_mem(qi->tables);
+    error_if(qi == NULL, error, "empty");
+    error_if(qi->key == NULL, error, "empty");
+    error_if(qi->normalized == NULL, error, "empty");
+    error_if(qi->tables == NULL, error, "empty");
 
     return qi;
 
@@ -90,7 +94,7 @@ void query_info_free(query_info_t *qi)
 
 static void query_info_reset(query_info_t *qi)
 {
-    check(qi, QI_NULL_ERR);
+    error_if(qi == NULL, error, QI_NULL_ERR);
 
     qi->type = QT_UNKNOWN;
     sdsclear(qi->query);
@@ -105,7 +109,7 @@ error:
 
 static void hash_query(query_info_t *qi)
 {
-    check(qi, QI_NULL_ERR);
+    error_if(qi == NULL, error, QI_NULL_ERR);
 
     XXH64_hash_t hash = XXH3_64bits(qi->query, strlen(qi->query));
     snprintf(qi->key, HASH_KEY_SIZE + 1, "%016lX", hash);
@@ -116,14 +120,17 @@ error:
 
 static bool fingerprint_query(query_info_t *qi)
 {
-    check(qi, QI_NULL_ERR);
+    PgQueryFingerprintResult result = {0};
+    error_if(qi == NULL, error, QI_NULL_ERR);
 
-    PgQueryFingerprintResult result = pg_query_fingerprint(qi->query);
-    check(!result.error,
-          "Error getting fingerprint: %s at %d on: %s",
-          result.error->message,
-          result.error->cursorpos,
-          qi->query);
+    result = pg_query_fingerprint(qi->query);
+
+    error_if(result.error,
+             error,
+             "Error getting fingerprint: %s at %d on: %s",
+             result.error->message,
+             result.error->cursorpos,
+             qi->query);
 
     strncpy(qi->fingerprint, result.fingerprint_str, HASH_KEY_SIZE);
     qi->fingerprint[HASH_KEY_SIZE] = 0;
@@ -137,14 +144,16 @@ error:
 
 static bool normalize_query(query_info_t *qi)
 {
-    check(qi, QI_NULL_ERR);
+    PgQueryNormalizeResult result = {0};
+    error_if(qi == NULL, error, QI_NULL_ERR);
 
-    PgQueryNormalizeResult result = pg_query_normalize(qi->query);
-    check(!result.error,
-          "error normalizing query: %s at %d on %s",
-          result.error->message,
-          result.error->cursorpos,
-          qi->query);
+    result = pg_query_normalize(qi->query);
+    error_if(result.error,
+             error,
+             "error normalizing query: %s at %d on %s",
+             result.error->message,
+             result.error->cursorpos,
+             qi->query);
 
     qi->normalized = sdscpy(qi->normalized, result.normalized_query);
     pg_query_free_normalize_result(result);
@@ -158,29 +167,31 @@ error:
 static bool fill_type_and_tables(query_info_t *qi)
 {
     jsmntok_t          t[MAX_JSON_TOKENS];
-    jsmn_parser        parser;
+    jsmn_parser        parser     = {0};
     bool               found_stmt = false;
-    PgQueryParseResult result;
+    PgQueryParseResult result     = {0};
 
-    check(qi, QI_NULL_ERR);
+    error_if(qi == NULL, error, QI_NULL_ERR);
 
-    // debug("Parsing: %s", qi->query);
+    // trace("Parsing: %s", qi->query);
 
     result = pg_query_parse(qi->query);
-    check(!result.error,
-          "error: %s at %d on %s",
-          result.error->message,
-          result.error->cursorpos,
-          qi->query);
+    error_if(result.error,
+             error,
+             "error: %s at %d on %s",
+             result.error->message,
+             result.error->cursorpos,
+             qi->query);
 
     size_t len = strlen(result.parse_tree);
 
     jsmn_init(&parser);
     int n = jsmn_parse(&parser, result.parse_tree, len, NULL, 0);
-    check(MAX_JSON_TOKENS > n,
-          "The query has more than %d tokens = %d",
-          MAX_JSON_TOKENS,
-          n);
+    error_if(n > MAX_JSON_TOKENS,
+             error,
+             "The query has more than %d tokens = %d",
+             MAX_JSON_TOKENS,
+             n);
     jsmn_init(&parser);
     jsmn_parse(&parser, result.parse_tree, len, t, n);
 

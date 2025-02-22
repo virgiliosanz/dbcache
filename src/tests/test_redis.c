@@ -1,8 +1,5 @@
 #undef NDEBUG
-#include "config_tests.h"
-#include <core/minunit.h>
-#include <hiredis.h>
-#include <pg_query.h>
+
 #include <pthread.h>
 #include <read.h>
 #include <sds.h>
@@ -10,6 +7,13 @@
 #include <string.h>
 #include <sys/time.h>
 #include <unistd.h>
+
+#include <hiredis.h>
+#include <pg_query.h>
+
+#include <core/minunit.h>
+
+#include "config_tests.h"
 
 /* #ifdef __STDC_NO_THREADS__ */
 /* #error I need threads to build this program! */
@@ -50,7 +54,7 @@ char *test_pingredis(void)
     redisReply *reply;
     reply = redisCommand(c, "PING");
     mu_assert(reply != NULL, "%s", c->errstr);
-    debug("PING: '%s'", reply->str);
+    trace("PING: '%s'", reply->str);
     mu_assert(
         strcmp("PONG", reply->str) == 0, "error doing ping = '%s'", reply->str);
     freeReplyObject(reply);
@@ -62,12 +66,12 @@ char *test_info(void)
     redisReply *reply;
     reply = redisCommand(c, "CLIENT INFO");
     mu_assert(reply != NULL, "%s", c->errstr);
-    debug("info = '%s'", reply->str);
+    trace("info = '%s'", reply->str);
     freeReplyObject(reply);
 
     reply = redisCommand(c, "CLIENT GETNAME");
     mu_assert(reply != NULL, "%s", c->errstr);
-    debug("getname = '%s'", reply->str);
+    trace("getname = '%s'", reply->str);
     freeReplyObject(reply);
 
     return 0;
@@ -83,19 +87,19 @@ char *test_setget(void)
 
     reply = redisCommand(c, "EXISTS %s", "foo");
     mu_assert(reply != NULL, "%s", c->errstr);
-    debug("Key exists: %lld", reply->integer);
+    trace("Key exists: %lld", reply->integer);
     mu_assert(reply->integer == 1, "value = %lld", reply->integer);
     freeReplyObject(reply);
 
     reply = redisCommand(c, "GET %s", "foo");
     mu_assert(reply != NULL, "%s", c->errstr);
-    debug("GET = '%s'", reply->str);
+    trace("GET = '%s'", reply->str);
     mu_assert(
         strcmp("bar", reply->str) == 0, "error getting foo = '%s'", reply->str);
     freeReplyObject(reply);
 
     reply = redisCommand(c, "GET %s", "--non-existing-key--");
-    debug("len %zu: %s ", reply->len, reply->str);
+    trace("len %zu: %s ", reply->len, reply->str);
     mu_assert(reply != NULL, "%s", c->errstr);
     mu_assert(reply != NULL, "Should not be null. Even on a non existing key");
     mu_assert(reply->str == NULL, "Should be null");
@@ -104,7 +108,7 @@ char *test_setget(void)
 
     reply = redisCommand(c, "EXISTS %s", "--non-existing-key--");
     mu_assert(reply != NULL, "%s", c->errstr);
-    debug("Key exists: %lld", reply->integer);
+    trace("Key exists: %lld", reply->integer);
     mu_assert(reply->integer == 0, "value = %lld", reply->integer);
     freeReplyObject(reply);
 
@@ -123,7 +127,7 @@ char *test_hash(void)
                   "error: %s at %d",
                   fingerprint_res.error->message,
                   fingerprint_res.error->cursorpos);
-        log_info("fingerprint_query: '%s'", fingerprint_res.fingerprint_str);
+        info("fingerprint_query: '%s'", fingerprint_res.fingerprint_str);
 
         if (q->tables[0] != 0) {
             normalize_res = pg_query_normalize(q->query);
@@ -131,7 +135,7 @@ char *test_hash(void)
                       "error: %s at %d",
                       normalize_res.error->message,
                       normalize_res.error->cursorpos);
-            log_info("normalized_query: '%s'", normalize_res.normalized_query);
+            info("normalized_query: '%s'", normalize_res.normalized_query);
 
             reply = redisCommand(
                 c,
@@ -162,7 +166,7 @@ char *test_hash(void)
                   "error: %s at %d",
                   fingerprint_res.error->message,
                   fingerprint_res.error->cursorpos);
-        log_info("fingerprint_query: '%s'", fingerprint_res.fingerprint_str);
+        info("fingerprint_query: '%s'", fingerprint_res.fingerprint_str);
 
         reply = redisCommand(c,
                              "HGETALL dbcache:query:%s:info",
@@ -173,7 +177,7 @@ char *test_hash(void)
                   reply->type);
 
         for (size_t i = 0; i < reply->elements; i = i + 2) {
-            debug("HGETALL: %s = %s",
+            trace("HGETALL: %s = %s",
                   reply->element[i]->str,
                   reply->element[i + 1]->str);
             if (strcmp(reply->element[i]->str, "query") == 0) {
@@ -218,7 +222,7 @@ char *test_timeseries(void)
                   result.error->message,
                   result.error->cursorpos);
 
-        log_info("fingerprint_query: '%s'", result.fingerprint_str);
+        info("fingerprint_query: '%s'", result.fingerprint_str);
         query_id = result.fingerprint_str;
 
         char *action;
@@ -271,12 +275,12 @@ void *consume_stream(void *vargp)
     mu_assert(r != NULL, "Cannot connect to redis");
     mu_assert(!r->err, "Error connecting to redis: %s", r->errstr);
 
-    debug("consume thread (%d) stream name = %s", proc_id, stream_name);
+    trace("consume thread (%d) stream name = %s", proc_id, stream_name);
     while (1) {
         sdsclear(redis_command);
         redis_command =
             sdscatprintf(redis_command, "XRANGE %s %s +", stream_name, last_id);
-        debug("Command: %s", redis_command);
+        trace("Command: %s", redis_command);
         reply = redisCommand(r, redis_command);
         /* mu_assert(reply != NULL, */
         /*           "Error reading message from %s: %s", */
@@ -288,23 +292,23 @@ void *consume_stream(void *vargp)
         /*           reply->type); */
 
         if (reply->type != REDIS_REPLY_ARRAY || reply->elements == 0) {
-            debug("End reading stream messages in %s", stream_name);
+            trace("End reading stream messages in %s", stream_name);
             goto end_reading;
         }
 
-        debug("Elements: %zu", reply->elements);
+        trace("Elements: %zu", reply->elements);
 
         for (size_t i = 0; i < reply->elements; i++) {
             last_id = sdscpy(last_id, reply->element[i]->element[0]->str);
 
-            debug("Reading Entry ID: %s", last_id);
+            trace("Reading Entry ID: %s", last_id);
             for (size_t j = 1; j < reply->element[i]->element[1]->elements;
                  j += 2) {
-                debug("\t%s: %s",
+                trace("\t%s: %s",
                       reply->element[i]->element[1]->element[j - 1]->str,
                       reply->element[i]->element[1]->element[j]->str);
             }
-            debug("Deleting Entry ID: %s", last_id);
+            trace("Deleting Entry ID: %s", last_id);
 
             reply2 = redisCommand(r, "XDEL %s %s", stream_name, last_id);
             mu_assert(reply2 != NULL,
@@ -334,7 +338,7 @@ void *generate_messages(void *vargp)
 
     const char *stream_name = vargp;
 
-    debug("consume thread (%d) stream name = %s", proc_id, stream_name);
+    trace("consume thread (%d) stream name = %s", proc_id, stream_name);
 
     static const struct timeval timeout = {1, 500000}; // 1.5 seconds
     r = redisConnectWithTimeout("127.0.0.1", 6379, timeout);
@@ -342,7 +346,7 @@ void *generate_messages(void *vargp)
     mu_assert(!r->err, "Error connecting to redis: %s", r->errstr);
 
     /* Sending messages  */
-    debug("sending messages to stream");
+    trace("sending messages to stream");
     for (int i = 0; i < 30; i++) {
         reply = redisCommand(
             r, "XADD %s * name %s id %d", stream_name, "messsage txt", i);

@@ -1,15 +1,19 @@
-#undef NDBUG
-#include "config_tests.h"
-#include <core/minunit.h>
-#include <core/sds.h>
-#include <dbcache/config.h>
-#include <dbcache/lua.h>
-#include <dbcache/query.h>
+#undef NDEBUG
+
 #include <stdint.h>
 #include <stdio.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <utime.h>
+
+#include <core/minunit.h>
+#include <core/sds.h>
+
+#include <dbcache/config.h>
+#include <dbcache/lua.h>
+#include <dbcache/query.h>
+
+#include "config_tests.h"
 
 static void push_query_info(lua_State *L, const query_info_t *qi)
 {
@@ -55,7 +59,7 @@ char *test_callbacks(void)
     while (test_query->query != 0) {
         query_parse(qi, test_query->query);
         conf_callback_t *cb = &cfg->callbacks[qi->type];
-        debug("calling %s for type %d", cb->func_name, qi->type);
+        trace("calling %s for type %d", cb->func_name, qi->type);
         lua_getglobal(L, cb->func_name);
         mu_assert(lua_isfunction(L, -1),
                   "'%s' is not a valid lua function",
@@ -85,23 +89,23 @@ static char *test_config(void)
     mu_assert(r, "Error reding conf");
     config_t *cfg = theConfig();
 
-    debug("Redis:");
-    debug("  Host: %s", cfg->redis.host);
-    debug("  UserName: %s", cfg->redis.username);
-    debug("  Password: %s", cfg->redis.password);
-    debug("  port: %d", cfg->redis.port);
-    debug("  timeout: %d", cfg->redis.timeout);
-    debug("  Prefix: %s", cfg->redis.key_prefix);
-    debug("Proxy:");
-    debug("  Local Addr: %s", cfg->proxy.listen_addr);
-    debug("  Local Port: %d", cfg->proxy.listen_port);
-    debug("  Remote Addr: %s", cfg->proxy.remote_host);
-    debug("  Remote Port: %d", cfg->proxy.remote_port);
-    debug("  Db Name: %s", cfg->proxy.db_name);
-    debug("  Db Version: %s", cfg->proxy.db_version);
-    debug("Debug:");
-    debug("  level: %d", cfg->debug.level);
-    debug("  logs_path: %s", cfg->debug.logs_path);
+    trace("Redis:");
+    trace("  Host: %s", cfg->redis.host);
+    trace("  UserName: %s", cfg->redis.username);
+    trace("  Password: %s", cfg->redis.password);
+    trace("  port: %d", cfg->redis.port);
+    trace("  timeout: %d", cfg->redis.timeout);
+    trace("  Prefix: %s", cfg->redis.key_prefix);
+    trace("Proxy:");
+    trace("  Local Addr: %s", cfg->proxy.listen_addr);
+    trace("  Local Port: %d", cfg->proxy.listen_port);
+    trace("  Remote Addr: %s", cfg->proxy.remote_host);
+    trace("  Remote Port: %d", cfg->proxy.remote_port);
+    trace("  Db Name: %s", cfg->proxy.db_name);
+    trace("  Db Version: %s", cfg->proxy.db_version);
+    trace("trace:");
+    trace("  level: %d", cfg->debug.level);
+    trace("  logs_path: %s", cfg->debug.logs_path);
 
     /* if (0 == cfg->redis.username[0]) { */
     /*     printf("username is empty\n"); */
@@ -119,17 +123,14 @@ void change_mtime(const char *filename)
     int            r = 0;
 
     r = stat(filename, &foo);
-    check(r >= 0, "Error stating: %s", filename);
+    warn_if(r >= 0, "Error stating: %s", filename);
 
     new_times.actime  = foo.st_atime; /* keep atime unchanged */
     new_times.modtime = time(NULL);   /* set mtime to current time */
 
     r = utime(filename, &new_times);
-    check(r >= 0, "Error calling utime: %s", filename);
+    warn_if(r >= 0, "Error calling utime: %s", filename);
 
-    return;
-
-error:
     return;
 }
 
@@ -144,12 +145,12 @@ char *test_reload_scripts(void)
     bool r = conf_read_lua(L);
     mu_assert(r, "Error reding conf");
 
-    debug("Run callbacks before any change");
+    trace("Run callbacks before any change");
     lua_register_functions(L);
     ret = test_callbacks();
     mu_assert(!ret, "%s", ret);
 
-    debug("Run callbacks after reload");
+    trace("Run callbacks after reload");
     change_mtime("etc/on_insert.lua");
     change_mtime("etc/on_update.lua");
     conf_reload_callbacks();

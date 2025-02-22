@@ -1,4 +1,5 @@
-#undef NDBUG
+#undef NDEBUG
+
 #include <core/minunit.h>
 #include <dbcache/cache.h>
 #include <dbcache/config.h>
@@ -12,7 +13,7 @@ void init_badpass_conf(void);
 char *check_connection(void)
 {
     cache_t *cache;
-    debug("connecting to %s:%d", cfg.redis.host, cfg.redis.port);
+    trace("connecting to %s:%d", cfg.redis.host, cfg.redis.port);
     cache = cache_new(&cfg);
     mu_assert(cache,
               "cannot connect to local redis %s:%d",

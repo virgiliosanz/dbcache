@@ -25,7 +25,6 @@ static const char *DB_STMTS[] = {"select ",
                                  NULL};
 
 static void db_alloc_brand_session(db_protocol_t *dbp, const config_t *cfg);
-static void db_open_debug_log(db_protocol_t *dbp, const config_t *cfg);
 
 db_protocol_t *db_protocol_new(size_t              conn_id,
                                config_t           *cfg,
@@ -35,25 +34,20 @@ db_protocol_t *db_protocol_new(size_t              conn_id,
 {
     db_protocol_t *dbp = 0;
 
-    check_debug(cfg, "config object is empty");
+    warn_if(cfg == NULL, "config object is empty");
 
     dbp = ALLOC_INIT(db_protocol_t,
                      {
                          .conn_id    = conn_id,
-                         .debug_fp   = 0,
                          .db_data    = 0,
                          .sql_stmts  = DB_STMTS,
                          .client_bev = client_bev,
                          .server_bev = server_bev,
                      });
-    check_mem(dbp);
-
-    if (cfg->debug.level > 0) {
-        db_open_debug_log(dbp, cfg);
-    }
+    error_if(dbp == NULL, error, "not enough memory");
 
     dbp->cache = cache_new(cfg);
-    check_mem(dbp->cache);
+    error_if(dbp->cache == NULL, error, "not enough memory");
 
     db_alloc_brand_session(dbp, cfg);
 
@@ -66,7 +60,7 @@ error:
 
 void db_protocol_free(db_protocol_t *dbp)
 {
-    check(dbp, "conn %d: protocol data empty", dbp->conn_id);
+    error_if(dbp == NULL, error, "conn %d: protocol data empty", dbp->conn_id);
 
     if (dbp->free_db_data) dbp->free_db_data(dbp);
 
@@ -86,8 +80,14 @@ error:
 
 static void db_alloc_brand_session(db_protocol_t *dbp, const config_t *cfg)
 {
-    check_debug(dbp, "conn %d: protocol empty -> no db session", dbp->conn_id);
-    check_debug(cfg, "conn %d: config empty -> no db session", dbp->conn_id);
+    error_if(dbp == NULL,
+             error,
+             "conn %d: protocol empty -> no db session",
+             dbp->conn_id);
+    error_if(cfg == NULL,
+             error,
+             "conn %d: config empty -> no db session",
+             dbp->conn_id);
 
     /*
         const char *brand = cfg->proxy.db_name;
@@ -115,21 +115,4 @@ static void db_alloc_brand_session(db_protocol_t *dbp, const config_t *cfg)
 
 error:
     return;
-}
-
-static void db_open_debug_log(db_protocol_t *dbp, const config_t *cfg)
-{
-    sds fname = sdscatprintf(
-        sdsempty(), "%s/protocol_%d.log", cfg->debug.logs_path, dbp->conn_id);
-    check_mem(fname);
-
-    dbp->debug_fp = fopen(fname, "wt");
-    check(dbp->debug_fp, "cannot open: %s", fname);
-
-    sdsfree(fname);
-    return;
-
-error:
-    sdsfree(fname);
-    if (dbp->debug_fp) fclose(dbp->debug_fp);
 }
