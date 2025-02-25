@@ -5,7 +5,10 @@ Config = {
     port = 6379,
     -- username = "default",
     -- password = "redis",
-    timeout = 500, -- 500 miliseconds = 0.5 secs
+    connect_timeout = 10000,
+    net_readwrite_timeout = 5000,
+    num_redis_socks = 20,
+    connect_failure_retry_delay = 1,
     key_prefix = "dbc:debug",
   },
   proxy = {
@@ -20,12 +23,12 @@ Config = {
     -- listen_port = 33060, -- mysql
     -- remote_port = 3306, -- mysql
     listen_port = 54320, -- pgsql
-    remote_port = 5432, -- pgsql
+    remote_port = 5432,  -- pgsql
     db_name = "debug",
     db_version = "X",
   },
   callbacks = {
-    on_select = "etc/test/on_unknown.lua",
+    on_unknown = "etc/test/on_unknown.lua",
     on_select = "etc/test/on_select.lua",
     on_insert = "etc/test/on_insert.lua",
     on_update = "etc/test/on_update.lua",
@@ -36,7 +39,6 @@ Config = {
     on_procedure = "etc/test/on_procedure.lua",
   },
   debug = {
-    level = 1, -- 0=no protocol log, 1=write for each connection
-    logs_path = "logs",
+    verbosity = 3, -- 1: warn, 2: info, 3: trace
   },
 }

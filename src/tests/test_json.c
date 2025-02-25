@@ -99,7 +99,7 @@ int qi_find_table(const QueryInfo *qi, const char *table)
 
 void qi_add(QueryInfo *qi, const char *table)
 {
-    warn_if(MAX_TABLES >= qi->n,
+    warn_if(MAX_TABLES < qi->n,
             "To many tables! curr = %zu max = %d",
             qi->n,
             MAX_TABLES);

@@ -15,6 +15,8 @@
 
 #include "config_tests.h"
 
+char *lua_file = "etc/test/test_db.lua";
+
 static void push_query_info(lua_State *L, const query_info_t *qi)
 {
     lua_newtable(L);
@@ -48,7 +50,7 @@ char *test_callbacks(void)
     test_queries_t *test_query = test_queries;
     int             s          = 0;
 
-    config_t *cfg = theConfig();
+    config_t *cfg = conf_load(lua_file);
     mu_assert(cfg, "Config is empty");
 
     lua_State *L = cfg->lua;
@@ -81,20 +83,16 @@ char *test_callbacks(void)
 
 static char *test_config(void)
 {
-    char      *lua_file = "etc/test/test_db.lua";
-    lua_State *L        = lua_load_script(lua_file);
-    mu_assert(L, "Error reading lua_file: '%s'", lua_file);
 
-    bool r = conf_read_lua(L);
-    mu_assert(r, "Error reding conf");
-    config_t *cfg = theConfig();
+    config_t *cfg = conf_load(lua_file);
+    mu_assert(cfg, "Error loading lua_file: '%s'", lua_file);
 
     trace("Redis:");
     trace("  Host: %s", cfg->redis.host);
     trace("  UserName: %s", cfg->redis.username);
     trace("  Password: %s", cfg->redis.password);
     trace("  port: %d", cfg->redis.port);
-    trace("  timeout: %d", cfg->redis.timeout);
+    trace("  timeout: %d", cfg->redis.connect_timeout);
     trace("  Prefix: %s", cfg->redis.key_prefix);
     trace("Proxy:");
     trace("  Local Addr: %s", cfg->proxy.listen_addr);
@@ -104,14 +102,14 @@ static char *test_config(void)
     trace("  Db Name: %s", cfg->proxy.db_name);
     trace("  Db Version: %s", cfg->proxy.db_version);
     trace("trace:");
-    trace("  level: %d", cfg->debug.level);
-    trace("  logs_path: %s", cfg->debug.logs_path);
+    trace("  level: %d", cfg->debug.verbosity);
+    //    trace("  logs_path: %s", cfg->debug.logs_path);
 
     /* if (0 == cfg->redis.username[0]) { */
     /*     printf("username is empty\n"); */
     /* } */
 
-    conf_free();
+    conf_free(cfg);
 
     return 0;
 }
@@ -139,25 +137,21 @@ char *test_reload_scripts(void)
     char *ret = 0;
 
     const char *lua_file = "etc/test/test_db.lua";
-    lua_State  *L        = lua_load_script(lua_file);
-    mu_assert(L, "Error reading lua_file: '%s'", lua_file);
 
-    bool r = conf_read_lua(L);
-    mu_assert(r, "Error reding conf");
+    config_t *cfg = conf_load(lua_file);
+    mu_assert(cfg, "Error loading lua_file: '%s'", lua_file);
 
-    trace("Run callbacks before any change");
-    lua_register_functions(L);
     ret = test_callbacks();
     mu_assert(!ret, "%s", ret);
 
     trace("Run callbacks after reload");
     change_mtime("etc/on_insert.lua");
     change_mtime("etc/on_update.lua");
-    conf_reload_callbacks();
+    conf_reload_callbacks(cfg);
     ret = test_callbacks();
     mu_assert(!ret, "%s", ret);
 
-    conf_free();
+    conf_free(cfg);
     return 0;
 }
 
@@ -166,7 +160,7 @@ char *all_tests(void)
     mu_suite_start();
 
     mu_run_test(test_config);
-    /* mu_run_test(test_calbacks); */
+    mu_run_test(test_callbacks);
     mu_run_test(test_reload_scripts);
 
     return NULL;

@@ -5,7 +5,11 @@ Config = {
     port = 6379,
     -- username = "default",
     -- password = "redis",
-    timeout = 500, -- 500 miliseconds = 0.5 secs
+    connect_timeout = 10000,
+    net_readwrite_timeout = 5000,
+    num_redis_socks = 100,
+    connect_failure_retry_delay = 1,
+
     key_prefix = "dbc:pgsql",
   },
   proxy = {
@@ -28,7 +32,6 @@ Config = {
     on_procedure = "etc/on_procedure.lua",
   },
   debug = {
-    level = 1, -- 0=no protocol log, 1=write for each connection
-    logs_path = "logs",
+    verbosity = 3, -- 1: warn, 2: info, 3: trace
   },
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "redis.h"
 #include <event2/bufferevent.h>
 
 #include <dbcache/config.h>
@@ -7,7 +8,7 @@
 
 typedef struct cache cache_t;
 
-cache_t *cache_new(const config_t *cfg);
+cache_t *cache_new(const config_t *cfg, redis_instance_t *inst);
 void     cache_free(cache_t *cache);
 void     cache_add_server_request(cache_t     *cache,
                                   const char  *stream,

@@ -1,18 +1,25 @@
 #pragma once
 
-#include "query.h"
+#include <stdbool.h>
+
 #include <lauxlib.h>
 #include <lua.h>
 #include <lualib.h>
 #include <sds.h>
-#include <stdbool.h>
+
+#include <core/dbg.h>
+
+#include <dbcache/query.h>
 
 typedef struct conf_redis {
     sds host;
     int port;
     sds username;
     sds password;
-    int timeout;
+    int connect_timeout;
+    int net_readwrite_timeout;
+    int num_redis_socks;
+    int connect_failure_retry_delay;
     sds key_prefix;
 } conf_redis_t;
 
@@ -32,20 +39,17 @@ typedef struct conf_callback {
 } conf_callback_t;
 
 typedef struct conf_debug {
-    int level;
-    sds logs_path;
+    dbg_level_t verbosity;
 } conf_debug_t;
 
 typedef struct config {
-    lua_State *lua;
-
+    lua_State      *lua;
     conf_redis_t    redis;
     conf_proxy_t    proxy;
     conf_callback_t callbacks[QUERY_TYPES_N];
     conf_debug_t    debug;
 } config_t;
 
-config_t *theConfig(void);
-bool      conf_read_lua(lua_State *L);
-void      conf_reload_callbacks(void);
-void      conf_free(void);
+config_t *conf_load(const char *file);
+void      conf_reload_callbacks(config_t *cfg);
+void      conf_free(config_t *cfg);

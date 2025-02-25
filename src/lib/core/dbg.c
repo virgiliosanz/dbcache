@@ -11,7 +11,7 @@
 static dbg_level_t __global_debug_level = dbg_level_trace;
 
 static const char *__global_debug_level_to_s[] = {
-    "INFO", "ERROR", "WARN", "TRACE"};
+    "ERROR", "WARN", "INFO", "TRACE", "DEBUG"};
 
 void dbg_level_set(dbg_level_t level) { __global_debug_level = level; }
 

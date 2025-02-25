@@ -13,6 +13,7 @@
 #include <dbcache/cache.h>
 #include <dbcache/config.h>
 #include <dbcache/query.h>
+#include <dbcache/redis.h>
 
 typedef enum direction {
     DIRECTION_UNKNOWN,
@@ -20,16 +21,19 @@ typedef enum direction {
     DIRECTION_CLIENT
 } direction_t;
 
-typedef struct redis_data {
-    size_t  n;
-    size_t  m;
-    char  **streams;
-    size_t *strlen;
-} redis_data_t;
+// Define the max number of streams that we can process
+// Using this limit, means that the maximun server response can be
+// about 4 Mb = 4096 * 1024
+#define MAX_STREAMS (1024)
+
+typedef struct cache_data {
+    size_t ids[MAX_STREAMS];
+    size_t n;
+} cache_data_t;
 
 typedef struct cache {
-    redisContext *redis;
-    const sds     prefix;
+    redis_instance_t *inst;
+    const sds         prefix;
 
     query_info_t *qi;
 
@@ -41,29 +45,26 @@ typedef struct cache {
     const conf_callback_t *lua_cbs[QUERY_TYPES_N];
 
     // To store redis data and reutilize it
-    redis_data_t rd;
+    cache_data_t data;
 } cache_t;
 
-#define INITIAL_CACHE_DATA_STREAMS (5)
-
 // Helper functions
-static void cache_fill_data_from_redis(cache_t *cache, const redisReply *r);
-static redisContext *cache_new_redis_context(const conf_redis_t *r);
+static void cache_fill_data_from_redis(cache_data_t *data, const redisReply *r);
 
 #define ERR_NO_MEMORY "not enough memory"
+#define INITIAL_STREAMS_N (10)
 
-cache_t *cache_new(const config_t *cfg)
+cache_t *cache_new(const config_t *cfg, redis_instance_t *inst)
 {
     cache_t *cache = 0;
 
     error_if(cfg == NULL, error, "Config is empty");
+    error_if(inst == NULL, error, "redis instance is empty");
 
-    cache =
-        ALLOC_INIT(cache_t, {.prefix = cfg->redis.key_prefix, .lua = cfg->lua});
+    cache = ALLOC_INIT(
+        cache_t,
+        {.prefix = cfg->redis.key_prefix, .lua = cfg->lua, .inst = inst});
     error_if(cache == NULL, error, ERR_NO_MEMORY);
-
-    cache->redis = cache_new_redis_context(&cfg->redis);
-    error_if(cache->redis == NULL, error, "cannot connect to redis");
 
     for (size_t i = 0; i < QUERY_TYPES_N; i++) {
         cache->lua_cbs[i] = &cfg->callbacks[i];
@@ -72,16 +73,10 @@ cache_t *cache_new(const config_t *cfg)
     cache->qi = query_info_alloc();
     error_if(cache->qi == NULL, error, ERR_NO_MEMORY);
 
-    cache->streams = sds_array_alloc(INITIAL_CACHE_DATA_STREAMS);
+    cache->streams = sds_array_alloc(10);
     error_if(cache->streams == NULL, error, ERR_NO_MEMORY);
 
-    cache->rd.streams = calloc(INITIAL_CACHE_DATA_STREAMS, sizeof(char *));
-    error_if(cache->rd.streams == NULL, error, ERR_NO_MEMORY);
-
-    cache->rd.strlen = calloc(INITIAL_CACHE_DATA_STREAMS, sizeof(size_t));
-    error_if(cache->rd.streams, error, ERR_NO_MEMORY);
-
-    cache->rd.m = INITIAL_CACHE_DATA_STREAMS;
+    cache->data.n = 0;
 
     return cache;
 
@@ -94,13 +89,9 @@ void cache_free(cache_t *cache)
 {
     if (!cache) return;
 
-    if (cache->redis) redisFree(cache->redis);
     sdsfree(cache->prefix);
 
     sds_array_free(cache->streams);
-
-    ALLOC_FREE(cache->rd.streams);
-    ALLOC_FREE(cache->rd.strlen);
 
     ALLOC_FREE(cache);
 }
@@ -136,25 +127,29 @@ void cache_new_session(cache_t *cache, sds sql)
 
 bool cache_aside(cache_t *cache, struct bufferevent *client_bev)
 {
-    redisReply *r = 0;
-    char        key[MAX_KEY + 1];
+    redisReply     *r    = 0;
+    redis_socket_t *sock = 0;
+
+    char key[MAX_KEY + 1];
 
     if (cache->qi->type == QT_SELECT || cache->qi->type == QT_PROCEDURE) {
-        QUERY_KEY(key, cache, cache->qi);
-        trace("============================================================");
-        trace("Key: %s SQL: \n%s", key, cache->qi->query);
+        sock = redis_get_socket(cache->inst);
+        error_if(sock == NULL, notcached, "cannot get redis connection");
 
-        r = redisCommand(cache->redis, "HGETALL %s", key);
+        QUERY_KEY(key, cache, cache->qi);
+        debug("Key: %s SQL: \n%s", key, cache->qi->query);
+
+        r = redis_command(sock, cache->inst, "HGETALL %s", key);
         error_if(r == NULL,
-                 error,
+                 notcached,
                  "redis hgetall for '%s': %s",
                  key,
-                 cache->redis->errstr);
+                 redis_errstr(sock));
         error_if(r->type == REDIS_REPLY_ERROR,
-                 error,
+                 notcached,
                  "redis hgetall error for '%s': %s",
                  key,
-                 cache->redis->errstr);
+                 redis_errstr(sock));
 
         if (r->type != REDIS_REPLY_ARRAY) {
             freeReplyObject(r);
@@ -163,26 +158,29 @@ bool cache_aside(cache_t *cache, struct bufferevent *client_bev)
         }
 
         // The query is cached
-        cache_fill_data_from_redis(cache, r);
-        freeReplyObject(r);
+        cache_fill_data_from_redis(&cache->data, r);
 
-        if (cache->rd.n == 0) {
+        if (cache->data.n == 0) {
             trace("query key '%s' 0 cached elements -> not cached", key);
             return false;
         }
 
-        trace("query key '%s' cached!!! :-)", key);
-        for (size_t i = 0; i < cache->rd.n; i++) {
-            bufferevent_write(
-                client_bev, cache->rd.streams[i], cache->rd.strlen[i]);
+        trace("query key '%s' cached!!!", key);
+        for (size_t i = 0; i < cache->data.n; i++) {
+            bufferevent_write(client_bev,
+                              r->element[cache->data.ids[i]]->str,
+                              r->element[cache->data.ids[i]]->len);
         }
-        trace("------------------------------------------------------------");
+        freeReplyObject(r);
+        redis_release_socket(cache->inst, sock);
 
         return true;
     }
 
-error:
-    trace("------------------------------------------------------------");
+notcached:
+    freeReplyObject(r);
+    redis_release_socket(cache->inst, sock);
+
     return false;
 }
 
@@ -210,107 +208,155 @@ error:
 #define INFO_TABLE_LIST_KEY(buff, cache)                                       \
     snprintf(buff, MAX_KEY, "{%s:info}:tables", cache->prefix);
 
-#define BEGIN_TRANSACTION(cache, redis, r)                                     \
-    r = redisCommand(redis, "MULTI");                                          \
-    error_if(r == NULL || redis->err,                                          \
+#define BEGIN_TRANSACTION(inst, sock, r)                                       \
+    r = redis_command(sock, inst, "MULTI");                                    \
+    error_if(r == NULL || r->type == REDIS_REPLY_ERROR,                        \
              error,                                                            \
              "starting transaction: %s",                                       \
-             redis->errstr);                                                   \
+             redis_errstr(sock));                                              \
     freeReplyObject(r);
 
-#define EXEC_TRANSACTION(cache, redis, r)                                      \
-    r = redisCommand(redis, "EXEC");                                           \
-    error_if(r == NULL || redis->err,                                          \
+#define EXEC_TRANSACTION(inst, sock, r)                                        \
+    r = redis_command(sock, inst, "EXEC");                                     \
+    error_if(r == NULL || r->type == REDIS_REPLY_ERROR,                        \
              error,                                                            \
              "commiting transaction: %s",                                      \
-             redis->errstr);                                                   \
+             redis_errstr(sock));                                              \
     freeReplyObject(r);
 
 void cache_store_query(cache_t *cache, const size_t ttl)
 {
-    redisReply *r = 0;
-    size_t      i = 0;
-    sds         s = 0;
-    size_t      n = 0;
+    redisReply       *r    = 0;
+    redis_socket_t   *sock = 0;
+    redis_instance_t *inst = 0;
 
-    char normalized_key[MAX_KEY + 1] = {0};
-    char query_key[MAX_KEY + 1]      = {0};
-    char key[MAX_KEY + 1]            = {0};
+    size_t i      = 0;
+    sds    s      = 0;
+    int    ret    = 0;
+    sds    tables = 0;
+
+    char normalized_key[MAX_KEY + 1]      = {0};
+    char query_key[MAX_KEY + 1]           = {0};
+    char normalized_list_key[MAX_KEY + 1] = {0};
+
+    error_if(cache == NULL, error, "cache objet is null");
+    error_if(cache->inst == NULL, error, "redis pool instance is null");
+
+    inst = cache->inst;
+    sock = redis_get_socket(inst);
+    error_if(sock == NULL, error, "error getting socket");
 
     const query_info_t *qi = cache->qi;
-
-    sds tables = sds_array_join(qi->tables, ",", sds_array_len(qi->tables));
+    tables = sds_array_join(qi->tables, ",", sds_array_len(qi->tables));
     error_if(tables == NULL, error, "Error joining the list of tables");
 
     NORMALIZED_KEY(normalized_key, cache, qi);
     QUERY_KEY(query_key, cache, qi);
-    NORMALIZED_LIST_KEY(key, cache, qi);
+    NORMALIZED_LIST_KEY(normalized_list_key, cache, qi);
+
+    trace("KEYS: normalized: %s query: %s normalized_list: %si tables: %s",
+          normalized_key,
+          query_key,
+          normalized_list_key,
+          tables);
 
     // Start process
-    BEGIN_TRANSACTION(cache, cache->redis, r);
+    BEGIN_TRANSACTION(inst, sock, r);
 
     // Adding normalized query (it may already exist)
-    redisAppendCommand(cache->redis,
-                       "HSET %s normalized %s tables %s statement %s",
-                       normalized_key,
-                       qi->fingerprint,
-                       tables,
-                       qi->normalized);
+    ret = redis_append_command(sock,
+                               inst,
+                               "HSET %s normalized %s tables %s statement %s",
+                               normalized_key,
+                               qi->fingerprint,
+                               tables,
+                               qi->normalized);
+    error_if(
+        ret == REDIS_ERR, error, "error in command: %s", redis_errstr(sock));
+
     // Add query to list of query type
-    redisAppendCommand(cache->redis, "SADD %s %s", key, query_key);
+    ret = redis_append_command(
+        sock, inst, "SADD %s %s", normalized_list_key, query_key);
+    error_if(
+        ret == REDIS_ERR, error, "error in command: %s", redis_errstr(sock));
     // Add query to cache
-    redisAppendCommand(cache->redis,
-                       "HSET %s normalized %s statement %s",
-                       query_key,
-                       qi->fingerprint,
-                       qi->query);
+    ret = redis_append_command(sock,
+                               inst,
+                               "HSET %s normalized %s statement %s",
+                               query_key,
+                               qi->fingerprint,
+                               qi->query);
+    error_if(
+        ret == REDIS_ERR, error, "error in command: %s", redis_errstr(sock));
 
     // Add cache data to key, only save data from server
     for (i = 0; i < sds_array_len(cache->streams); i++) {
         s = sds_array_get(cache->streams, i);
-        redisAppendCommand(cache->redis,
-                           "HSET %s cache_data_%d %b",
-                           query_key,
-                           i,
-                           s,
-                           sdslen(s));
-        n++;
+        redis_append_command(
+            sock, inst, "HSET %s cache_data_%d %b", query_key, i, s, sdslen(s));
     }
 
-    redisAppendCommand(cache->redis, "HSET %s cache_data_n %d", query_key, n);
+    error_if(
+        ret == REDIS_ERR, error, "error in command: %s", redis_errstr(sock));
     if (ttl > 0) {
-        redisAppendCommand(cache->redis, "EXPIRE %s %d", query_key, ttl);
+        ret = redis_append_command(sock, inst, "EXPIRE %s %d", query_key, ttl);
+        error_if(ret == REDIS_ERR,
+                 error,
+                 "error in command: %s",
+                 redis_errstr(sock));
     }
 
-    EXEC_TRANSACTION(cache, cache->redis, r);
+    EXEC_TRANSACTION(inst, sock, r);
 
     // adding query_type and query to tables lists
     // have to be made in twho transactions to avoid cross slots error.
-    BEGIN_TRANSACTION(cache, cache->redis, r);
+    BEGIN_TRANSACTION(inst, sock, r);
     for (i = 0; i < sds_array_len(qi->tables); i++) {
         s = sds_array_get(qi->tables, i);
-        INFO_TABLE_NORMALIZED_KEY(key, cache, s);
-        redisAppendCommand(cache->redis, "SADD %s %s", key, normalized_key);
+        INFO_TABLE_NORMALIZED_KEY(normalized_list_key, cache, s);
+        ret = redis_append_command(
+            sock, inst, "SADD %s %s", normalized_list_key, normalized_key);
+        error_if(ret == REDIS_ERR,
+                 error,
+                 "error in command: %s",
+                 redis_errstr(sock));
 
-        INFO_TABLE_QUERY_KEY(key, cache, s);
-        redisAppendCommand(cache->redis, "SADD %s %s", key, query_key);
+        INFO_TABLE_QUERY_KEY(normalized_list_key, cache, s);
+        ret = redis_append_command(
+            sock, inst, "SADD %s %s", normalized_list_key, query_key);
+        error_if(ret == REDIS_ERR,
+                 error,
+                 "error in command: %s",
+                 redis_errstr(sock));
 
-        INFO_TABLE_LIST_KEY(key, cache);
-        redisAppendCommand(cache->redis, "SADD %s %s", key, s);
+        INFO_TABLE_LIST_KEY(normalized_list_key, cache);
+        ret = redis_append_command(
+            sock, inst, "SADD %s %s", normalized_list_key, s);
+        error_if(ret == REDIS_ERR,
+                 error,
+                 "error in command: %s",
+                 redis_errstr(sock));
     }
 
-    INFO_QUERY_LIST_KEY(key, cache);
-    redisAppendCommand(cache->redis, "SADD %s %s", key, normalized_key);
+    INFO_QUERY_LIST_KEY(normalized_list_key, cache);
+    ret = redis_append_command(
+        sock, inst, "SADD %s %s", normalized_list_key, normalized_key);
+    error_if(
+        ret == REDIS_ERR, error, "error in command: %s", redis_errstr(sock));
 
-    EXEC_TRANSACTION(cache, cache->redis, r);
+    EXEC_TRANSACTION(inst, sock, r);
+
+    trace("all keys are saved.... this is called from LUA");
 
     sdsfree(tables);
-    trace("all keys are saved.... this is called from LUA");
+    redis_release_socket(inst, sock);
     return;
 
 error:
     sdsfree(tables);
     freeReplyObject(r);
+    redis_release_socket(inst, sock);
+
     return;
 }
 
@@ -345,7 +391,13 @@ static void push_query_info(lua_State *L, const query_info_t *qi)
 void cache_exec_lua_callback(cache_t *cache)
 {
     const conf_callback_t *cb = cache->lua_cbs[cache->qi->type];
-    trace("Calling lua for: %s - %s", cb->func_name, cache->qi->query);
+    info("Calling lua for: %s - (%s - %s)",
+         cb->func_name,
+         cache->qi->fingerprint,
+         cache->qi->key);
+
+    trace("SQL from lua:\n%s", cache->qi->query);
+
     lua_State *L = cache->lua;
     lua_getglobal(L, cb->func_name);
     error_if(lua_isfunction(L, -1) == 0,
@@ -357,7 +409,7 @@ void cache_exec_lua_callback(cache_t *cache)
     lua_pushlightuserdata(L, cache);
 
     int s = lua_pcall(L, 2, 0, 0);
-    trace("After lua call....");
+    debug("After lua call....");
     error_if(s != LUA_OK,
              error,
              "Error calling Lua function %s: %s\n",
@@ -372,108 +424,21 @@ error:
 }
 
 // Stores data from redis hgetall, nsuring the order of the streams...
-static void cache_fill_data_from_redis(cache_t *cache, const redisReply *r)
+static void cache_fill_data_from_redis(cache_data_t *data, const redisReply *r)
 {
     size_t i = 0;
 
-    cache->rd.n = 0;
-    trace("\tfilling data - elements: %zu len: %zu", r->elements, r->len);
-    if (r->len > 0) {
-        trace("redisReply->str: %zu", r->len);
-    }
-    // Look for the number of streams stored in redis
-    for (i = 0; i < r->elements; i += 2) {
-        trace("\telement: %zu -> '%s' => '%s'",
-              i,
-              r->element[i]->str,
-              r->element[i + 1]->str);
-        if (r->element[i]->str && r->element[i + 1]->str) {
-            if (strncmp("cache_data_n", r->element[i]->str, 12)) {
-                trace("cache_data_n: %lld", r->element[i + 1]->integer);
-                cache->rd.n = atoi(r->element[i + 1]->str);
-                break;
-            }
-        }
-    }
-    trace("\telements in cache: %zu", cache->rd.n);
-
-    /* if (cache->rd.n == 0) return; // There is no cache data */
-
-    // realloc arrays if needed....
-    if (cache->rd.n > cache->rd.m) {
-        trace("\trealloc cache->rd from %zu to %zu", cache->rd.m, cache->rd.n);
-        cache->rd.streams =
-            realloc(cache->rd.streams, cache->rd.n * sizeof(char *));
-        error_if(cache->rd.streams == NULL, error, "not enough memory");
-        cache->rd.strlen =
-            realloc(cache->rd.strlen, cache->rd.n * sizeof(size_t));
-        error_if(cache->rd.strlen == NULL, error, "not enough memory");
-
-        cache->rd.m = cache->rd.n;
-    }
+    debug("\tfilling data - elements: %zu len: %zu", r->elements, r->len);
 
     // fill streams in order...
-    int j = 0;
+    int j   = 0;
+    data->n = 0;
     for (i = 0; i < r->elements; i += 2) {
-        trace("\tfill streams in order: %s -> %s",
-              r->element[i]->str,
-              r->element[i + 1]->str);
         if (r->element[i]->str && r->element[i + 1]->str) {
             if (sscanf(r->element[i]->str, "cache_data_%d", &j) == 1) {
-                cache->rd.streams[j] = r->element[i + 1]->str;
-                cache->rd.strlen[j]  = r->element[i + 1]->len;
+                data->ids[j] = i + 1;
+                data->n++;
             }
         }
     }
-
-    return;
-
-error:
-    cache->rd.n = 0;
-    return;
-}
-
-static redisContext *cache_new_redis_context(const conf_redis_t *r)
-{
-    redisReply   *reply = 0;
-    redisContext *ctx   = 0;
-    trace("New redis connection: %s:%d", r->host, r->port);
-    ctx = redisConnect(r->host, r->port);
-    error_if(ctx == NULL, error, "Cannot connect to redis");
-    error_if(ctx->err, error, "Error connecting to redis: %s", ctx->errstr);
-
-    /* timeout comes in miliseconds */
-    struct timeval timeout = {.tv_sec = 0, .tv_usec = r->timeout * 1000};
-    if (r->timeout > 0) {
-        int r = redisContextSetTimeout(ctx, timeout);
-        if (r != REDIS_OK) {
-            warn("could not set redis command timout: %s", ctx->errstr);
-        }
-    }
-    redisEnableKeepAlive(ctx);
-
-    if (r->password && sdslen(r->password) != 0) {
-        if (r->username && sdslen(r->username) != 0) {
-            reply = redisCommand(ctx, "auth %s %s", r->username, r->password);
-        } else {
-            reply = redisCommand(ctx, "auth %s", r->password);
-        }
-        error_if((reply != REDIS_OK) || (strncmp("OK", reply->str, 2) != 0),
-                 error,
-                 "User password invalid for %s:%d with %s/%s prefix %s: %s",
-                 r->host,
-                 r->port,
-                 r->username,
-                 r->password,
-                 r->key_prefix,
-                 ctx->errstr);
-
-        freeReplyObject(reply);
-    }
-    trace("redis connection OK");
-
-    return ctx;
-
-error:
-    return NULL;
 }

@@ -6,14 +6,17 @@
 #include <event2/util.h>
 
 #include <dbcache/cache.h>
+#include <dbcache/proxy.h>
 #include <dbcache/query.h>
 
 #include <netinet/in.h>
 
 typedef struct db_protocol {
     // network info
-    int  conn_id;
-    char client_ip[INET_ADDRSTRLEN + 1];
+    int      conn_id;
+    proxy_t *proxy;
+
+    char client_ip[INET6_ADDRSTRLEN + 1];
     int  client_port;
 
     struct bufferevent *client_bev;
@@ -38,7 +41,7 @@ typedef struct db_protocol {
 
 // The proxy calls this functions on open and close connection
 db_protocol_t *db_protocol_new(size_t              conn_id,
-                               config_t           *cfg,
+                               proxy_t            *proxy,
                                struct bufferevent *client_bev,
                                struct bufferevent *server_bev);
 void           db_protocol_free(db_protocol_t *dbp);

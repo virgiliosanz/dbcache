@@ -1,3 +1,4 @@
+#include "redis.h"
 #include <arpa/inet.h>
 #include <core/macros.h>
 #include <event2/bufferevent.h>
@@ -16,8 +17,6 @@
 #include <dbcache/db/common.h>
 #include <dbcache/proxy.h>
 
-static int g_connections = 0;
-
 static void accept_cb(struct evconnlistener *listener,
                       evutil_socket_t        fd,
                       struct sockaddr       *addr,
@@ -32,15 +31,18 @@ static void server_event_cb(struct bufferevent *bev, short events, void *ctx);
 static void signal_cb(evutil_socket_t sig, short events, void *user_data);
 static void get_ip_and_port(struct sockaddr *sa, char *ip_str, int *port);
 
-bool proxy_serve(void)
+void proxy_serve(const config_t *cfg, redis_instance_t *inst)
 {
     struct sockaddr_in     sin;
     struct event          *signal_event;
     struct evconnlistener *listener;
     struct event_base     *base;
 
-    config_t *cfg = theConfig();
     error_if(cfg == NULL, error, "Configuration is empty!!!");
+    error_if(inst == NULL, error, "No redis connection!!!");
+
+    proxy_t proxy = {
+        .last_conn = -1, .live_conns = 0, .cfg = cfg, .inst = inst};
 
     base = event_base_new();
     error_if(base == NULL, error, "cannot create event base");
@@ -53,7 +55,7 @@ bool proxy_serve(void)
     listener =
         evconnlistener_new_bind(base,
                                 accept_cb,
-                                NULL,
+                                (void *)&proxy,
                                 LEV_OPT_CLOSE_ON_FREE | LEV_OPT_REUSEABLE,
                                 -1,
                                 (struct sockaddr *)&sin,
@@ -74,78 +76,13 @@ bool proxy_serve(void)
     event_free(signal_event);
     event_base_free(base);
 
-    return true;
-
 error:
-    return false;
+    return;
 }
 
 /******************************
  * static utility functions
  */
-
-static void client_event_cb(struct bufferevent *bev, short events, void *ctx)
-{
-    if (events & BEV_EVENT_ERROR) {
-        error("Error in buffer event");
-    }
-    if (events & (BEV_EVENT_EOF | BEV_EVENT_ERROR)) {
-        // free connection
-        if (g_connections > 0) {
-            db_protocol_t *dbp = ctx;
-            info("Drop connection %d from %s on port %d",
-                 dbp->conn_id,
-                 dbp->client_ip,
-                 dbp->client_port);
-
-            db_protocol_free(dbp);
-            g_connections--;
-        }
-
-        // Free the bufferevent structures
-        //  https://stackoverflow.com/questions/31688709/knowing-all-callbacks-have-run-with-libevent-and-bufferevent-free
-        bufferevent_setcb(bev, NULL, NULL, NULL, NULL);
-        bufferevent_free(bev);
-    }
-}
-
-static void server_event_cb(struct bufferevent *bev, short events, void *ctx)
-{
-    UNUSED(ctx);
-    if (events & BEV_EVENT_ERROR) {
-        error("Error in buffer event");
-    }
-    if (events & (BEV_EVENT_EOF | BEV_EVENT_ERROR)) {
-        info("Closing connection to server");
-        // Free the bufferevent structures
-        //  https://stackoverflow.com/questions/31688709/knowing-all-callbacks-have-run-with-libevent-and-bufferevent-free
-        bufferevent_setcb(bev, NULL, NULL, NULL, NULL);
-        bufferevent_free(bev);
-    }
-}
-
-static void client_read_cb(struct bufferevent *bev, void *ctx)
-{
-    db_protocol_t *dbp = ctx;
-    char           buffer[PROXY_BUFFER_SIZE + 1];
-    size_t         n;
-    while ((n = bufferevent_read(bev, buffer, PROXY_BUFFER_SIZE)) > 0) {
-        // trace("conn_id %d: reading %zu bytes from client", dbp->conn_id, n);
-        dbp->client_req(dbp, buffer, n);
-    }
-}
-
-static void server_read_cb(struct bufferevent *bev, void *ctx)
-{
-    db_protocol_t *dbp = ctx;
-    char           buffer[PROXY_BUFFER_SIZE + 1];
-    size_t         n;
-    while ((n = bufferevent_read(bev, buffer, PROXY_BUFFER_SIZE)) > 0) {
-        // trace("conn_id %d: reading %zu bytes from client", dbp->conn_id, n);
-        dbp->server_req(dbp, buffer, n);
-    }
-}
-
 static void accept_cb(struct evconnlistener *listener,
                       evutil_socket_t        fd,
                       struct sockaddr       *addr,
@@ -153,10 +90,9 @@ static void accept_cb(struct evconnlistener *listener,
                       void                  *ptr)
 {
     UNUSED(len);
-    UNUSED(ptr);
 
-    config_t *cfg = theConfig();
-    error_if(cfg == NULL, error, "error getting config object");
+    proxy_t *proxy = (proxy_t *)ptr;
+    error_if(proxy == NULL, error, "error getting proxy info");
 
     // Buffer events for client and server socket
     struct event_base *base = evconnlistener_get_base(listener);
@@ -170,9 +106,10 @@ static void accept_cb(struct evconnlistener *listener,
     error_if(server_bev == NULL, error, "Cannot create server buffer event");
 
     // Creating new session with protocol for db
-    g_connections++;
+    proxy->live_conns++;
+    proxy->last_conn++;
     db_protocol_t *dbp =
-        db_protocol_new(g_connections, cfg, client_bev, server_bev);
+        db_protocol_new(proxy->last_conn, proxy, client_bev, server_bev);
     error_if(dbp == NULL, error, "creating protocol structure");
 
     get_ip_and_port(addr, dbp->client_ip, &dbp->client_port);
@@ -192,8 +129,8 @@ static void accept_cb(struct evconnlistener *listener,
     struct sockaddr_in server_addr;
     memset(&server_addr, 0, sizeof(server_addr));
     server_addr.sin_family      = AF_INET;
-    server_addr.sin_addr.s_addr = inet_addr(cfg->proxy.remote_host);
-    server_addr.sin_port        = htons(cfg->proxy.remote_port);
+    server_addr.sin_addr.s_addr = inet_addr(proxy->cfg->proxy.remote_host);
+    server_addr.sin_port        = htons(proxy->cfg->proxy.remote_port);
     bufferevent_socket_connect(
         server_bev, (struct sockaddr *)&server_addr, sizeof(server_addr));
 
@@ -202,6 +139,76 @@ static void accept_cb(struct evconnlistener *listener,
 
 error:
     return;
+}
+
+static void client_read_cb(struct bufferevent *bev, void *ctx)
+{
+    db_protocol_t *dbp = ctx;
+    char           buffer[PROXY_BUFFER_SIZE + 1];
+    size_t         n;
+    while ((n = bufferevent_read(bev, buffer, PROXY_BUFFER_SIZE)) > 0) {
+        // trace("conn_id %d: reading %zu bytes from client", dbp->conn_id, n);
+        dbp->client_req(dbp, buffer, n);
+    }
+}
+
+static void client_event_cb(struct bufferevent *bev, short events, void *ctx)
+{
+    if (events & BEV_EVENT_ERROR) {
+        error("Error in buffer event");
+    }
+    if (events & (BEV_EVENT_EOF | BEV_EVENT_ERROR)) {
+        // free connection
+        db_protocol_t *dbp = 0;
+        error_if(ctx == NULL, error, "context is null");
+        dbp = (db_protocol_t *)ctx;
+
+        if (dbp->proxy->live_conns > 0) {
+            info("Drop connection %d from %s on port %d. current connections: "
+                 "%zu",
+                 dbp->conn_id,
+                 dbp->client_ip,
+                 dbp->client_port,
+                 dbp->proxy->live_conns);
+
+            db_protocol_free(dbp);
+            dbp->proxy->live_conns--;
+        }
+
+        // Free the bufferevent structures
+        //  https://stackoverflow.com/questions/31688709/knowing-all-callbacks-have-run-with-libevent-and-bufferevent-free
+        bufferevent_setcb(bev, NULL, NULL, NULL, NULL);
+        bufferevent_free(bev);
+    }
+
+error:
+    return;
+}
+
+static void server_read_cb(struct bufferevent *bev, void *ctx)
+{
+    db_protocol_t *dbp = ctx;
+    char           buffer[PROXY_BUFFER_SIZE + 1];
+    size_t         n;
+    while ((n = bufferevent_read(bev, buffer, PROXY_BUFFER_SIZE)) > 0) {
+        // trace("conn_id %d: reading %zu bytes from client", dbp->conn_id, n);
+        dbp->server_req(dbp, buffer, n);
+    }
+}
+
+static void server_event_cb(struct bufferevent *bev, short events, void *ctx)
+{
+    UNUSED(ctx);
+    if (events & BEV_EVENT_ERROR) {
+        error("Error in buffer event");
+    }
+    if (events & (BEV_EVENT_EOF | BEV_EVENT_ERROR)) {
+        info("Closing connection to server");
+        // Free the bufferevent structures
+        //  https://stackoverflow.com/questions/31688709/knowing-all-callbacks-have-run-with-libevent-and-bufferevent-free
+        bufferevent_setcb(bev, NULL, NULL, NULL, NULL);
+        bufferevent_free(bev);
+    }
 }
 
 void signal_cb(evutil_socket_t sig, short events, void *user_data)
@@ -231,7 +238,7 @@ static void get_ip_and_port(struct sockaddr *sa, char *ip_str, int *port)
         inet_ntop(AF_INET6, &(sa_in6->sin6_addr), ip_str, INET6_ADDRSTRLEN);
         *port = ntohs(sa_in6->sin6_port);
     } else {
-        ip_str = strcpy(ip_str, "Unknow AF");
+        ip_str = strncpy(ip_str, "Unknow AF", INET6_ADDRSTRLEN);
         *port  = -1;
     }
 }

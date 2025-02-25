@@ -1,0 +1,41 @@
+/* Author:   Huanghao
+ * Date:     2017-2
+ * Revision: 0.1
+ * Url: https://github.com/aclisp/hiredispool.git
+ * Function: Simple lightweight connection pool for hiredis
+ *     + Connection pooling
+ *     + Auto-reconnect and retry
+ *     + Multiple server endpoints
+ * Usage:
+ * Notes (vsanz):
+ *  - Remove multinode connection and backup.
+ *  - Use dbcache general configuration
+ */
+#pragma once
+
+#include <pthread.h>
+#include <stdarg.h>
+
+#include <dbcache/config.h>
+
+typedef struct redis_socket   redis_socket_t;
+typedef struct redis_instance redis_instance_t;
+
+/* Functions */
+redis_instance_t *redis_pool_create(const conf_redis_t *config);
+int               redis_pool_destroy(redis_instance_t *instance);
+
+redis_socket_t *redis_get_socket(redis_instance_t *instance);
+int             redis_release_socket(redis_instance_t *instance,
+                                     redis_socket_t   *redisocket);
+
+void *redis_command(redis_socket_t   *redisocket,
+                    redis_instance_t *instance,
+                    const char       *format,
+                    ...);
+int   redis_append_command(redis_socket_t   *redisocket,
+                           redis_instance_t *instance,
+                           const char       *format,
+                           ...);
+
+const char *redis_errstr(const redis_socket_t *redisocket);

@@ -37,7 +37,7 @@ bool query_parse(query_info_t *qi, char *query)
     error_if(r == false, error, "geeting tables from sql");
 
     if (QT_UNKNOWN == qi->type) {
-        trace("Unknown query type: %s", query);
+        warn("Unknown query type: %s", query);
     } else if (QT_PROCEDURE == qi->type) {
         trace("Procedure: %s", query);
     } else {

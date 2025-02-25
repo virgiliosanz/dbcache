@@ -27,18 +27,20 @@ static const char *DB_STMTS[] = {"select ",
 static void db_alloc_brand_session(db_protocol_t *dbp, const config_t *cfg);
 
 db_protocol_t *db_protocol_new(size_t              conn_id,
-                               config_t           *cfg,
+                               proxy_t            *proxy,
                                struct bufferevent *client_bev,
                                struct bufferevent *server_bev)
 
 {
     db_protocol_t *dbp = 0;
 
-    warn_if(cfg == NULL, "config object is empty");
+    warn_if(proxy == NULL, "proxy object is empty");
+    warn_if(proxy->cfg == NULL, "config object is empty");
 
     dbp = ALLOC_INIT(db_protocol_t,
                      {
                          .conn_id    = conn_id,
+                         .proxy      = proxy,
                          .db_data    = 0,
                          .sql_stmts  = DB_STMTS,
                          .client_bev = client_bev,
@@ -46,10 +48,10 @@ db_protocol_t *db_protocol_new(size_t              conn_id,
                      });
     error_if(dbp == NULL, error, "not enough memory");
 
-    dbp->cache = cache_new(cfg);
+    dbp->cache = cache_new(proxy->cfg, proxy->inst);
     error_if(dbp->cache == NULL, error, "not enough memory");
 
-    db_alloc_brand_session(dbp, cfg);
+    db_alloc_brand_session(dbp, proxy->cfg);
 
     return dbp;
 

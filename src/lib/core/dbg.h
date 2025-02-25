@@ -33,10 +33,11 @@
 #include <stdio.h>
 
 typedef enum dbg_level {
-    dbg_level_error = 1,
+    dbg_level_error = 0,
     dbg_level_warn,
     dbg_level_info,
     dbg_level_trace,
+    dbg_level_debug,
     dbg_level_all
 } dbg_level_t;
 /**
@@ -61,7 +62,7 @@ const char *dbg_time(void);
 /**
  * Generic Macro. Do not use it directly...
  */
-#define debug(level, ...)                                                      \
+#define print_log(level, ...)                                                  \
     if (dbg_level_is_visible(level)) {                                         \
         fprintf(stderr,                                                        \
                 "[%s] %s - [%s:%d] (%s): ",                                    \
@@ -79,33 +80,39 @@ const char *dbg_time(void);
  * information
  */
 
-#define error(...) debug(dbg_level_error, __VA_ARGS__)
+#define error(...) print_log(dbg_level_error, __VA_ARGS__)
 #define error_if(A, label, ...)                                                \
     if (A) {                                                                   \
         error("assert failed: " #A " - " __VA_ARGS__);                         \
         goto label;                                                            \
     }
 
-#define warn(...) debug(dbg_level_warn, __VA_ARGS__)
+#define warn(...) print_log(dbg_level_warn, __VA_ARGS__)
 #define warn_if(A, ...)                                                        \
     if (A) {                                                                   \
         warn("assert failed: " #A " - " __VA_ARGS__);                          \
     }
 /** alias for info */
-#define info(...) debug(dbg_level_info, __VA_ARGS__)
+#define info(...) print_log(dbg_level_info, __VA_ARGS__)
 #define info_if(A, ...)                                                        \
     if (A) {                                                                   \
         info("assert failed: " #A " - " __VA_ARGS__);                          \
     }
 
-#define trace(...) debug(dbg_level_trace, __VA_ARGS__)
+#define trace(...) print_log(dbg_level_trace, __VA_ARGS__)
 #define trace_if(A, ...)                                                       \
     if (A) {                                                                   \
         trace("assert failed: " #A " - " __VA_ARGS__);                         \
     }
 
-#define trace_hexdump(buffer, n, width)                                        \
-    if (dbg_level_is_visible(dbg_level_info)) {                                \
-        debug(dbg_level_info, "\n");                                           \
+#define debug(...) print_log(dbg_level_debug, __VA_ARGS__)
+#define debug_if(A, ...)                                                       \
+    if (A) {                                                                   \
+        debug("assert failed: " #A " - " __VA_ARGS__);                         \
+    }
+
+#define debug_hexdump(buffer, n, width)                                        \
+    if (dbg_level_is_visible(dbg_level_debug)) {                               \
+        print_log(dbg_level_info, "\n");                                       \
         hexdump(stderr, buffer, n, width);                                     \
     }
