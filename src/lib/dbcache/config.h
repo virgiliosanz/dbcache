@@ -1,9 +1,5 @@
 #pragma once
 
-#include <stdbool.h>
-
-#include <lauxlib.h>
-#include <lua.h>
 #include <lualib.h>
 #include <sds.h>
 

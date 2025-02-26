@@ -2,8 +2,6 @@
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/time.h>
-#include <time.h>
 
 #include <hiredis.h>
 
@@ -42,10 +40,6 @@ static void *vcommand(redis_socket_t   *redisocket,
                       redis_instance_t *instance,
                       const char       *format,
                       va_list           ap);
-static int   append_vcommand(redis_socket_t   *redisocket,
-                             redis_instance_t *instance,
-                             const char       *format,
-                             va_list           ap);
 
 redis_instance_t *redis_pool_create(const conf_redis_t *config)
 {
@@ -251,11 +245,12 @@ int redis_release_socket(redis_instance_t *inst, redis_socket_t *redisocket)
 
     (void)inst;
     if (redisocket == NULL) {
+        warn("release socket NULL");
         return 0;
     }
 
     if (redisocket->inuse != 1) {
-        error("I'm NOT in use. Bug?");
+        error("I'm NOT in use (%d). Bug?", redisocket->id);
     }
 
     redisocket->inuse = 0;
@@ -267,8 +262,6 @@ int redis_release_socket(redis_instance_t *inst, redis_socket_t *redisocket)
     } else {
         trace("released lock with handle %d", redisocket->id);
     }
-
-    trace("released lock with handle %d", redisocket->id);
 
     return 0;
 }
@@ -291,10 +284,12 @@ int redis_append_command(redis_socket_t   *redisocket,
                          const char       *format,
                          ...)
 {
+    UNUSED(inst);
     va_list ap;
     int     ret;
     va_start(ap, format);
-    ret = append_vcommand(redisocket, inst, format, ap);
+    ret = redisvAppendCommand(redisocket->conn, format, ap);
+    /* ret = append_vcommand(redisocket, inst, format, ap); */
     va_end(ap);
     return ret;
 }
@@ -510,22 +505,4 @@ static void *vcommand(redis_socket_t   *redisocket,
 error:
     va_end(ap2);
     return reply;
-}
-
-static int append_vcommand(redis_socket_t   *redisocket,
-                           redis_instance_t *inst,
-                           const char       *format,
-                           va_list           ap)
-{
-    UNUSED(inst);
-    va_list ap2;
-    int     ret;
-
-    va_copy(ap2, ap);
-
-    /* forward to hiredis API */
-    ret = redisvAppendCommand(redisocket->conn, format, ap);
-    va_end(ap2);
-
-    return ret;
 }

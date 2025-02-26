@@ -1,9 +1,8 @@
 #pragma once
 
 #include <core/sds.h>
-#include <sds.h>
-#include <stdbool.h>
-#include <stddef.h>
+
+#include <dbcache/query.h>
 
 #define HASH_KEY_SIZE (16)
 

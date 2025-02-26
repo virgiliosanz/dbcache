@@ -1,7 +1,5 @@
 #pragma once
 #include <dbcache/db/common.h>
-#include <sds.h>
-#include <stdbool.h>
 
 bool pgsql_alloc(db_protocol_t *dbp);
 void pgsql_free(db_protocol_t *dbp);

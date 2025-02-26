@@ -6,7 +6,6 @@
 
 #include <core/dbg.h>
 #include <core/memory.h>
-#include <core/sds.h>
 
 #include <dbcache/query.h>
 
@@ -215,6 +214,8 @@ static bool fill_type_and_tables(query_info_t *qi)
                     len = curr_at.end - curr_at.start;
                     sdscpylen(value, &result.parse_tree[curr_at.start], len);
                     /* log_info("table: %s", value); */
+                    sdstolower(value); // store table name lowercase to easy
+                                       // future comparissons
                     sds_array_add(qi->tables, value);
                 }
             }

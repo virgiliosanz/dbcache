@@ -1,10 +1,5 @@
-#include <core/arrays.h>
 #include <core/dbg.h>
 #include <core/memory.h>
-#include <core/sds.h>
-#include <dbcache/cache.h>
-
-#include <hiredis.h>
 
 #include <dbcache/db/common.h>
 /* #include <dbcache/db/debug.h> */

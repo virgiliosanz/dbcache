@@ -13,9 +13,6 @@
  */
 #pragma once
 
-#include <pthread.h>
-#include <stdarg.h>
-
 #include <dbcache/config.h>
 
 typedef struct redis_socket   redis_socket_t;

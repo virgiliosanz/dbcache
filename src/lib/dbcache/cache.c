@@ -1,25 +1,12 @@
-#include <net.h> /* hiredis net.h */
-#include <pthread.h>
-#include <sds.h>
-#include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <sys/time.h>
 
-#include <core/arrays.h>
+#include <hiredis.h>
+
 #include <core/dbg.h>
 #include <core/memory.h>
 
 #include <dbcache/cache.h>
-#include <dbcache/config.h>
 #include <dbcache/query.h>
-#include <dbcache/redis.h>
-
-typedef enum direction {
-    DIRECTION_UNKNOWN,
-    DIRECTION_SERVER,
-    DIRECTION_CLIENT
-} direction_t;
 
 // Define the max number of streams that we can process
 // Using this limit, means that the maximun server response can be
@@ -27,29 +14,30 @@ typedef enum direction {
 #define MAX_STREAMS (1024)
 
 typedef struct cache_data {
-    size_t ids[MAX_STREAMS];
-    size_t n;
+    size_t n; // number of streams to be sent to the client from cache
+    size_t ids[MAX_STREAMS]; // streams from server orderer
 } cache_data_t;
 
 typedef struct cache {
-    redis_instance_t *inst;
-    const sds         prefix;
+    redis_instance_t *inst;   // redis pool instance
+    const sds         prefix; // redis prefix for this "proxy"
 
-    query_info_t *qi;
+    // Internal database tables to be ignored
+    sds internal_tables;
 
-    // Request in currrent session
-    sds_array_t *streams;
+    // Request in current session
+    sds_array_t        *streams; // requests from server
+    const query_info_t *qi;      // query info data of current requests session
 
     // Lua Setup
     lua_State             *lua;
     const conf_callback_t *lua_cbs[QUERY_TYPES_N];
-
-    // To store redis data and reutilize it
-    cache_data_t data;
 } cache_t;
 
 // Helper functions
 static void cache_fill_data_from_redis(cache_data_t *data, const redisReply *r);
+static bool has_internal_tables(const cache_t *cache, const query_info_t *qi);
+static void push_query_info(lua_State *L, const query_info_t *qi);
 
 #define ERR_NO_MEMORY "not enough memory"
 #define INITIAL_STREAMS_N (10)
@@ -76,7 +64,8 @@ cache_t *cache_new(const config_t *cfg, redis_instance_t *inst)
     cache->streams = sds_array_alloc(10);
     error_if(cache->streams == NULL, error, ERR_NO_MEMORY);
 
-    cache->data.n = 0;
+    // Convert the list of tables to a simple table and convert to lowercase
+    cache->internal_tables = sdsempty();
 
     return cache;
 
@@ -89,9 +78,8 @@ void cache_free(cache_t *cache)
 {
     if (!cache) return;
 
-    sdsfree(cache->prefix);
-
     sds_array_free(cache->streams);
+    sdsfree(cache->internal_tables);
 
     ALLOC_FREE(cache);
 }
@@ -108,12 +96,16 @@ void cache_add_server_request(cache_t     *cache,
     cache->streams = sds_array_add_s(cache->streams, stream, n);
 }
 
-void cache_new_session(cache_t *cache, sds sql)
+void cache_add_internal_tables(cache_t *cache, const char *internal_tables)
+{
+    cache->internal_tables = sdscat(cache->internal_tables, internal_tables);
+    sdstolower(cache->internal_tables);
+}
+
+void cache_new_session(cache_t *cache, const query_info_t *qi)
 {
     sds_array_reset(cache->streams);
-    if (!query_parse(cache->qi, sql)) {
-        warn("Error parsing query: %s", sql);
-    }
+    cache->qi = qi;
 }
 
 #define MAX_KEY (1024)
@@ -125,61 +117,121 @@ void cache_new_session(cache_t *cache, sds sql)
              qi->fingerprint,                                                  \
              qi->key);
 
+bool cache_query_stored(cache_t *cache, const query_info_t *qi)
+{
+    redisReply     *r      = 0;
+    redis_socket_t *sock   = 0;
+    bool            cached = false;
+
+    error_if(cache == NULL, error, "cache object is null");
+
+    if (!cache_is_cacheable(cache, qi)) {
+        debug("query not cacheable:\n%s", qi->query);
+        return false;
+    }
+
+    sock = redis_get_socket(cache->inst);
+    error_if(sock == NULL, error, "cannot get redis connection");
+
+    char key[MAX_KEY + 1];
+    QUERY_KEY(key, cache, qi);
+    r = redis_command(sock, cache->inst, "EXISTS %s", key);
+    error_if(r == NULL,
+             error,
+             "redis hgetall for '%s': %s",
+             key,
+             redis_errstr(sock));
+
+    trace("type: %d integer: %d value: %lld (%s)",
+          r->type,
+          REDIS_REPLY_INTEGER,
+          r->integer,
+          r->str);
+    if (r->type == REDIS_REPLY_INTEGER) {
+        if (r->integer > 0) {
+            cached = true;
+        }
+    } else {
+        warn("redis reply is not an integer.. :-?")
+    }
+
+    freeReplyObject(r);
+    redis_release_socket(cache->inst, sock);
+    return cached;
+
+error:
+    freeReplyObject(r);
+    redis_release_socket(cache->inst, sock);
+    return false;
+}
+
+bool cache_is_cacheable(cache_t *cache, const query_info_t *qi)
+{
+    if (cache->qi->type != QT_SELECT && cache->qi->type != QT_PROCEDURE) {
+        return false;
+    }
+
+    return !has_internal_tables(cache, qi);
+}
+
 bool cache_aside(cache_t *cache, struct bufferevent *client_bev)
 {
     redisReply     *r    = 0;
     redis_socket_t *sock = 0;
 
+    if (!cache_is_cacheable(cache, cache->qi)) {
+        trace("session is not cacheable: %s", cache->qi->query);
+        return false;
+    }
+
     char key[MAX_KEY + 1];
 
-    if (cache->qi->type == QT_SELECT || cache->qi->type == QT_PROCEDURE) {
-        sock = redis_get_socket(cache->inst);
-        error_if(sock == NULL, notcached, "cannot get redis connection");
+    sock = redis_get_socket(cache->inst);
+    error_if(sock == NULL, notcached, "cannot get redis connection");
 
-        QUERY_KEY(key, cache, cache->qi);
-        debug("Key: %s SQL: \n%s", key, cache->qi->query);
+    QUERY_KEY(key, cache, cache->qi);
+    trace("Key: %s SQL: \n%s", key, cache->qi->query);
 
-        r = redis_command(sock, cache->inst, "HGETALL %s", key);
-        error_if(r == NULL,
-                 notcached,
-                 "redis hgetall for '%s': %s",
-                 key,
-                 redis_errstr(sock));
-        error_if(r->type == REDIS_REPLY_ERROR,
-                 notcached,
-                 "redis hgetall error for '%s': %s",
-                 key,
-                 redis_errstr(sock));
+    r = redis_command(sock, cache->inst, "HGETALL %s", key);
+    error_if(r == NULL,
+             notcached,
+             "redis hgetall for '%s': %s",
+             key,
+             redis_errstr(sock));
+    error_if(r->type == REDIS_REPLY_ERROR,
+             notcached,
+             "redis hgetall error for '%s': %s",
+             key,
+             redis_errstr(sock));
+    /*
+            if (r->type != REDIS_REPLY_ARRAY) {
+                trace("query key '%s' not cached -> no data in redis", key);
+                goto notcached;
+            }
+    */
+    // The query is cached
+    cache_data_t data;
+    cache_fill_data_from_redis(&data, r);
 
-        if (r->type != REDIS_REPLY_ARRAY) {
-            freeReplyObject(r);
-            trace("query key '%s' not cached -> no data in redis", key);
-            return false;
-        }
-
-        // The query is cached
-        cache_fill_data_from_redis(&cache->data, r);
-
-        if (cache->data.n == 0) {
-            trace("query key '%s' 0 cached elements -> not cached", key);
-            return false;
-        }
-
-        trace("query key '%s' cached!!!", key);
-        for (size_t i = 0; i < cache->data.n; i++) {
-            bufferevent_write(client_bev,
-                              r->element[cache->data.ids[i]]->str,
-                              r->element[cache->data.ids[i]]->len);
-        }
-        freeReplyObject(r);
-        redis_release_socket(cache->inst, sock);
-
-        return true;
+    if (data.n == 0) {
+        trace("query key '%s' 0 cached elements -> not cached", key);
+        goto notcached;
     }
+
+    trace("query cached!");
+    for (size_t i = 0; i < data.n; i++) {
+        bufferevent_write(client_bev,
+                          r->element[data.ids[i]]->str,
+                          r->element[data.ids[i]]->len);
+    }
+    freeReplyObject(r);
+    redis_release_socket(cache->inst, sock);
+
+    return true;
 
 notcached:
     freeReplyObject(r);
-    redis_release_socket(cache->inst, sock);
+    if (sock) redis_release_socket(cache->inst, sock);
 
     return false;
 }
@@ -226,21 +278,26 @@ notcached:
 
 void cache_store_query(cache_t *cache, const size_t ttl)
 {
-    redisReply       *r    = 0;
-    redis_socket_t   *sock = 0;
-    redis_instance_t *inst = 0;
+    redisReply       *r      = 0;
+    redis_socket_t   *sock   = 0;
+    redis_instance_t *inst   = 0;
+    sds               tables = 0;
 
-    size_t i      = 0;
-    sds    s      = 0;
-    int    ret    = 0;
-    sds    tables = 0;
+    error_if(cache == NULL, error, "cache objet is null");
+    error_if(cache->inst == NULL, error, "redis pool instance is null");
+
+    if (cache->qi->type != QT_SELECT && cache->qi->type != QT_PROCEDURE) {
+        warn("only selects and certain prpcedures can be cached");
+        return;
+    }
+
+    size_t i   = 0;
+    sds    s   = 0;
+    int    ret = 0;
 
     char normalized_key[MAX_KEY + 1]      = {0};
     char query_key[MAX_KEY + 1]           = {0};
     char normalized_list_key[MAX_KEY + 1] = {0};
-
-    error_if(cache == NULL, error, "cache objet is null");
-    error_if(cache->inst == NULL, error, "redis pool instance is null");
 
     inst = cache->inst;
     sock = redis_get_socket(inst);
@@ -291,13 +348,15 @@ void cache_store_query(cache_t *cache, const size_t ttl)
 
     // Add cache data to key, only save data from server
     for (i = 0; i < sds_array_len(cache->streams); i++) {
-        s = sds_array_get(cache->streams, i);
-        redis_append_command(
+        s   = sds_array_get(cache->streams, i);
+        ret = redis_append_command(
             sock, inst, "HSET %s cache_data_%d %b", query_key, i, s, sdslen(s));
+        error_if(ret == REDIS_ERR,
+                 error,
+                 "error in command: %s",
+                 redis_errstr(sock));
     }
 
-    error_if(
-        ret == REDIS_ERR, error, "error in command: %s", redis_errstr(sock));
     if (ttl > 0) {
         ret = redis_append_command(sock, inst, "EXPIRE %s %d", query_key, ttl);
         error_if(ret == REDIS_ERR,
@@ -349,17 +408,63 @@ void cache_store_query(cache_t *cache, const size_t ttl)
     trace("all keys are saved.... this is called from LUA");
 
     sdsfree(tables);
+    trace("releasing socket -> store ok");
     redis_release_socket(inst, sock);
     return;
 
 error:
     sdsfree(tables);
     freeReplyObject(r);
+    trace("releasing socket -> store error");
     redis_release_socket(inst, sock);
 
     return;
 }
 
+void cache_exec_lua_callback(cache_t *cache)
+{
+    const conf_callback_t *cb = cache->lua_cbs[cache->qi->type];
+    trace("Calling lua for: %s - (%s - %s)",
+          cb->func_name,
+          cache->qi->fingerprint,
+          cache->qi->key);
+
+    if (has_internal_tables(cache, cache->qi)) {
+        trace("do not run lua on internal database tables: %s",
+              cache->qi->query);
+        return;
+    }
+
+    trace("SQL from lua:\n%s", cache->qi->query);
+
+    lua_State *L = cache->lua;
+    lua_getglobal(L, cb->func_name);
+    error_if(lua_isfunction(L, -1) == 0,
+             error,
+             "'%s' is not a valid lua function",
+             cb->func_name);
+    push_query_info(L, cache->qi);
+
+    lua_pushlightuserdata(L, cache);
+
+    int s = lua_pcall(L, 2, 0, 0);
+    debug("After lua call....");
+    error_if(s != LUA_OK,
+             error,
+             "Error calling Lua function %s: %s\n",
+             cb->func_name,
+             lua_tostring(L, -1));
+
+    return;
+
+error:
+    lua_pop(L, 1);
+    return;
+}
+
+// ===========================================================================
+// Helper functions
+// ===========================================================================
 // Helper functions
 static void push_query_info(lua_State *L, const query_info_t *qi)
 {
@@ -388,39 +493,15 @@ static void push_query_info(lua_State *L, const query_info_t *qi)
     lua_setfield(L, -2, "tables");
 }
 
-void cache_exec_lua_callback(cache_t *cache)
+static bool has_internal_tables(const cache_t *cache, const query_info_t *qi)
 {
-    const conf_callback_t *cb = cache->lua_cbs[cache->qi->type];
-    info("Calling lua for: %s - (%s - %s)",
-         cb->func_name,
-         cache->qi->fingerprint,
-         cache->qi->key);
-
-    trace("SQL from lua:\n%s", cache->qi->query);
-
-    lua_State *L = cache->lua;
-    lua_getglobal(L, cb->func_name);
-    error_if(lua_isfunction(L, -1) == 0,
-             error,
-             "'%s' is not a valid lua function",
-             cb->func_name);
-    push_query_info(L, cache->qi);
-
-    lua_pushlightuserdata(L, cache);
-
-    int s = lua_pcall(L, 2, 0, 0);
-    debug("After lua call....");
-    error_if(s != LUA_OK,
-             error,
-             "Error calling Lua function %s: %s\n",
-             cb->func_name,
-             lua_tostring(L, -1));
-
-    return;
-
-error:
-    lua_pop(L, 1);
-    return;
+    for (size_t i = 0; i < sds_array_len(qi->tables); i++) {
+        if (strstr(cache->internal_tables, sds_array_get(qi->tables, i)) !=
+            NULL) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // Stores data from redis hgetall, nsuring the order of the streams...

@@ -32,6 +32,6 @@ Config = {
     on_procedure = "etc/on_procedure.lua",
   },
   debug = {
-    verbosity = 3, -- 1: warn, 2: info, 3: trace
+    verbosity = 3, -- 1: warn, 2: info, 3: trace, 4: verbose debug
   },
 }

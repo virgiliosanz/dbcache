@@ -5,7 +5,7 @@
 
 #include <dbcache/config.h>
 #include <dbcache/lua.h>
-#include <dbcache/query.h>
+#include <lauxlib.h>
 
 static char *CB_NAMES[] = {"on_unknown",
                            "on_select",

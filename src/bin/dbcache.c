@@ -10,8 +10,8 @@
 
 int main(int argc, char *argv[])
 {
-    redis_instance_t *ri  = 0;
-    config_t         *cfg = 0;
+    redis_instance_t *inst = 0;
+    config_t         *cfg  = 0;
 
     char *config_file = "etc/pgsql.lua";
     /* check( */
@@ -24,18 +24,18 @@ int main(int argc, char *argv[])
     cfg = conf_load(config_file);
     error_if(cfg == NULL, error, "reading config from '%s'", config_file);
 
-    ri = redis_pool_create(&cfg->redis);
-    error_if(ri == NULL, error, "creating redis pool");
+    inst = redis_pool_create(&cfg->redis);
+    error_if(inst == NULL, error, "creating redis pool");
 
-    proxy_serve(cfg, ri);
+    proxy_serve(cfg, inst);
 
     conf_free(cfg);
-    redis_pool_destroy(ri);
+    redis_pool_destroy(inst);
 
     return EXIT_SUCCESS;
 
 error:
     conf_free(cfg);
-    redis_pool_destroy(ri);
+    redis_pool_destroy(inst);
     return EXIT_FAILURE;
 }

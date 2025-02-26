@@ -1,7 +1,5 @@
 #pragma once
 
-#include <lauxlib.h>
-#include <lua.h>
 #include <lualib.h>
 
 lua_State *lua_load_script(const char *file);

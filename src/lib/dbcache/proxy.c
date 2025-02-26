@@ -135,7 +135,7 @@ static void accept_cb(struct evconnlistener *listener,
         server_bev, (struct sockaddr *)&server_addr, sizeof(server_addr));
 
     // All done
-    info("New connection %d created!", dbp->conn_id);
+    trace("New connection %d created!", dbp->conn_id);
 
 error:
     return;
@@ -203,7 +203,7 @@ static void server_event_cb(struct bufferevent *bev, short events, void *ctx)
         error("Error in buffer event");
     }
     if (events & (BEV_EVENT_EOF | BEV_EVENT_ERROR)) {
-        info("Closing connection to server");
+        trace("Closing connection to server");
         // Free the bufferevent structures
         //  https://stackoverflow.com/questions/31688709/knowing-all-callbacks-have-run-with-libevent-and-bufferevent-free
         bufferevent_setcb(bev, NULL, NULL, NULL, NULL);

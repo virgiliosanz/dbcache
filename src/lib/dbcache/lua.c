@@ -1,8 +1,10 @@
-#include "cache.h"
+#include <lauxlib.h>
+
 #include <core/dbg.h>
 #include <core/macros.h>
+
+#include <dbcache/cache.h>
 #include <dbcache/lua.h>
-#include <dbcache/query.h>
 
 lua_State *lua_load_script(const char *file)
 {
