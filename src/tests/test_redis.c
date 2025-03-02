@@ -23,384 +23,413 @@ static redisContext *c;
 
 char *test_newconnection(void)
 {
-    static const struct timeval timeout = {1, 500000}; // 1.5 seconds
+        static const struct timeval timeout = {1, 500000}; // 1.5 seconds
 
-    c = redisConnectWithTimeout("127.0.0.1", 6379, timeout);
-    mu_assert(c != NULL, "Cannot connect to redis");
-    mu_assert(!c->err, "Error connecting to redis: %s", c->errstr);
+        c = redisConnectWithTimeout("127.0.0.1", 6379, timeout);
+        mu_assert(c != NULL, "Cannot connect to redis");
+        mu_assert(!c->err, "Error connecting to redis: %s", c->errstr);
 
-    /* AUTH [username] password */
-    /* redisReply *reply; */
-    /* reply = redisCommand(c, "auth %s %s", "username", "password"); */
-    /* mu_assert(reply != NULL, "%s", c->errstr); */
-    /* freeReplyObject(reply); */
+        /* AUTH [username] password */
+        /* redisReply *reply; */
+        /* reply = redisCommand(c, "auth %s %s", "username", "password"); */
+        /* mu_assert(reply != NULL, "%s", c->errstr); */
+        /* freeReplyObject(reply); */
 
-    /* AUTH password */
-    /* redisReply *reply; */
-    /* reply = redisCommand(c, "auth %s", "password"); */
-    /* mu_assert(reply != NULL, "%s", c->errstr); */
-    /* freeReplyObject(reply); */
+        /* AUTH password */
+        /* redisReply *reply; */
+        /* reply = redisCommand(c, "auth %s", "password"); */
+        /* mu_assert(reply != NULL, "%s", c->errstr); */
+        /* freeReplyObject(reply); */
 
-    redisReply *reply;
-    reply = redisCommand(c, "flushall");
-    mu_assert(reply != NULL, "%s", c->errstr);
-    freeReplyObject(reply);
+        redisReply *reply;
+        reply = redisCommand(c, "flushall");
+        mu_assert(reply != NULL, "%s", c->errstr);
+        freeReplyObject(reply);
 
-    return 0;
+        return 0;
 }
 
 char *test_pingredis(void)
 {
-    redisReply *reply;
-    reply = redisCommand(c, "PING");
-    mu_assert(reply != NULL, "%s", c->errstr);
-    trace("PING: '%s'", reply->str);
-    mu_assert(
-        strcmp("PONG", reply->str) == 0, "error doing ping = '%s'", reply->str);
-    freeReplyObject(reply);
-    return 0;
+        redisReply *reply;
+        reply = redisCommand(c, "PING");
+        mu_assert(reply != NULL, "%s", c->errstr);
+        trace("PING: '%s'", reply->str);
+        mu_assert(strcmp("PONG", reply->str) == 0,
+                  "error doing ping = '%s'",
+                  reply->str);
+        freeReplyObject(reply);
+        return 0;
 }
 
 char *test_info(void)
 {
-    redisReply *reply;
-    reply = redisCommand(c, "CLIENT INFO");
-    mu_assert(reply != NULL, "%s", c->errstr);
-    trace("info = '%s'", reply->str);
-    freeReplyObject(reply);
+        redisReply *reply;
+        reply = redisCommand(c, "CLIENT INFO");
+        mu_assert(reply != NULL, "%s", c->errstr);
+        trace("info = '%s'", reply->str);
+        freeReplyObject(reply);
 
-    reply = redisCommand(c, "CLIENT GETNAME");
-    mu_assert(reply != NULL, "%s", c->errstr);
-    trace("getname = '%s'", reply->str);
-    freeReplyObject(reply);
+        reply = redisCommand(c, "CLIENT GETNAME");
+        mu_assert(reply != NULL, "%s", c->errstr);
+        trace("getname = '%s'", reply->str);
+        freeReplyObject(reply);
 
-    return 0;
+        return 0;
 }
 
 char *test_setget(void)
 {
-    redisReply *reply;
+        redisReply *reply;
 
-    reply = redisCommand(c, "SET %s %s", "foo", "bar");
-    mu_assert(reply != NULL, "%s", c->errstr);
-    freeReplyObject(reply);
+        reply = redisCommand(c, "SET %s %s", "foo", "bar");
+        mu_assert(reply != NULL, "%s", c->errstr);
+        freeReplyObject(reply);
 
-    reply = redisCommand(c, "EXISTS %s", "foo");
-    mu_assert(reply != NULL, "%s", c->errstr);
-    trace("Key exists: %lld", reply->integer);
-    mu_assert(reply->integer == 1, "value = %lld", reply->integer);
-    freeReplyObject(reply);
+        reply = redisCommand(c, "EXISTS %s", "foo");
+        mu_assert(reply != NULL, "%s", c->errstr);
+        trace("Key exists: %lld", reply->integer);
+        mu_assert(reply->integer == 1, "value = %lld", reply->integer);
+        freeReplyObject(reply);
 
-    reply = redisCommand(c, "GET %s", "foo");
-    mu_assert(reply != NULL, "%s", c->errstr);
-    trace("GET = '%s'", reply->str);
-    mu_assert(
-        strcmp("bar", reply->str) == 0, "error getting foo = '%s'", reply->str);
-    freeReplyObject(reply);
+        reply = redisCommand(c, "GET %s", "foo");
+        mu_assert(reply != NULL, "%s", c->errstr);
+        trace("GET = '%s'", reply->str);
+        mu_assert(strcmp("bar", reply->str) == 0,
+                  "error getting foo = '%s'",
+                  reply->str);
+        freeReplyObject(reply);
 
-    reply = redisCommand(c, "GET %s", "--non-existing-key--");
-    trace("len %zu: %s ", reply->len, reply->str);
-    mu_assert(reply != NULL, "%s", c->errstr);
-    mu_assert(reply != NULL, "Should not be null. Even on a non existing key");
-    mu_assert(reply->str == NULL, "Should be null");
-    mu_assert(reply->len == 0, "Should be 0");
-    freeReplyObject(reply);
+        reply = redisCommand(c, "GET %s", "--non-existing-key--");
+        trace("len %zu: %s ", reply->len, reply->str);
+        mu_assert(reply != NULL, "%s", c->errstr);
+        mu_assert(reply != NULL,
+                  "Should not be null. Even on a non existing key");
+        mu_assert(reply->str == NULL, "Should be null");
+        mu_assert(reply->len == 0, "Should be 0");
+        freeReplyObject(reply);
 
-    reply = redisCommand(c, "EXISTS %s", "--non-existing-key--");
-    mu_assert(reply != NULL, "%s", c->errstr);
-    trace("Key exists: %lld", reply->integer);
-    mu_assert(reply->integer == 0, "value = %lld", reply->integer);
-    freeReplyObject(reply);
+        reply = redisCommand(c, "EXISTS %s", "--non-existing-key--");
+        mu_assert(reply != NULL, "%s", c->errstr);
+        trace("Key exists: %lld", reply->integer);
+        mu_assert(reply->integer == 0, "value = %lld", reply->integer);
+        freeReplyObject(reply);
 
-    return 0;
+        return 0;
 }
 
 char *test_hash(void)
 {
-    redisReply              *reply;
-    PgQueryFingerprintResult fingerprint_res;
-    PgQueryNormalizeResult   normalize_res;
-    test_queries_t          *q = test_queries;
-    while (q->query != 0) {
-        fingerprint_res = pg_query_fingerprint(q->query);
-        mu_assert(!fingerprint_res.error,
-                  "error: %s at %d",
-                  fingerprint_res.error->message,
-                  fingerprint_res.error->cursorpos);
-        info("fingerprint_query: '%s'", fingerprint_res.fingerprint_str);
+        redisReply              *reply;
+        PgQueryFingerprintResult fingerprint_res;
+        PgQueryNormalizeResult   normalize_res;
+        test_queries_t          *q = test_queries;
+        while (q->query != 0) {
+                fingerprint_res = pg_query_fingerprint(q->query);
+                mu_assert(!fingerprint_res.error,
+                          "error: %s at %d",
+                          fingerprint_res.error->message,
+                          fingerprint_res.error->cursorpos);
+                info("fingerprint_query: '%s'",
+                     fingerprint_res.fingerprint_str);
 
-        if (q->tables[0] != 0) {
-            normalize_res = pg_query_normalize(q->query);
-            mu_assert(!normalize_res.error,
-                      "error: %s at %d",
-                      normalize_res.error->message,
-                      normalize_res.error->cursorpos);
-            info("normalized_query: '%s'", normalize_res.normalized_query);
+                if (q->tables[0] != 0) {
+                        normalize_res = pg_query_normalize(q->query);
+                        mu_assert(!normalize_res.error,
+                                  "error: %s at %d",
+                                  normalize_res.error->message,
+                                  normalize_res.error->cursorpos);
+                        info("normalized_query: '%s'",
+                             normalize_res.normalized_query);
 
-            reply = redisCommand(
-                c,
-                "HSET dbcache:query:%s:info table %s "
-                "normalized_id %s query %b normalized %b",
-                fingerprint_res.fingerprint_str, // this should be my key
-                                                 // not the normlized one...
-                q->tables[0],
-                fingerprint_res.fingerprint_str,
-                q->query,
-                strlen(q->query),
-                normalize_res.normalized_query,
-                strlen(normalize_res.normalized_query));
+                        reply = redisCommand(
+                            c,
+                            "HSET dbcache:query:%s:info table %s "
+                            "normalized_id %s query %b normalized %b",
+                            fingerprint_res
+                                .fingerprint_str, // this should be my key
+                            // not the normlized one...
+                            q->tables[0],
+                            fingerprint_res.fingerprint_str,
+                            q->query,
+                            strlen(q->query),
+                            normalize_res.normalized_query,
+                            strlen(normalize_res.normalized_query));
 
-            mu_assert(reply != NULL, "%s", c->errstr);
-            freeReplyObject(reply);
+                        mu_assert(reply != NULL, "%s", c->errstr);
+                        freeReplyObject(reply);
 
-            pg_query_free_normalize_result(normalize_res);
+                        pg_query_free_normalize_result(normalize_res);
+                }
+                pg_query_free_fingerprint_result(fingerprint_res);
+                q++;
         }
-        pg_query_free_fingerprint_result(fingerprint_res);
-        q++;
-    }
 
-    q = test_queries;
-    while (q->query != 0) {
-        fingerprint_res = pg_query_fingerprint(q->query);
-        mu_assert(!fingerprint_res.error,
-                  "error: %s at %d",
-                  fingerprint_res.error->message,
-                  fingerprint_res.error->cursorpos);
-        info("fingerprint_query: '%s'", fingerprint_res.fingerprint_str);
+        q = test_queries;
+        while (q->query != 0) {
+                fingerprint_res = pg_query_fingerprint(q->query);
+                mu_assert(!fingerprint_res.error,
+                          "error: %s at %d",
+                          fingerprint_res.error->message,
+                          fingerprint_res.error->cursorpos);
+                info("fingerprint_query: '%s'",
+                     fingerprint_res.fingerprint_str);
 
-        reply = redisCommand(c,
-                             "HGETALL dbcache:query:%s:info",
-                             fingerprint_res.fingerprint_str);
-        mu_assert(reply != NULL, "%s", c->errstr);
-        mu_assert(reply->type == REDIS_REPLY_ARRAY,
-                  "should be type array -> %d",
-                  reply->type);
+                reply = redisCommand(c,
+                                     "HGETALL dbcache:query:%s:info",
+                                     fingerprint_res.fingerprint_str);
+                mu_assert(reply != NULL, "%s", c->errstr);
+                mu_assert(reply->type == REDIS_REPLY_ARRAY,
+                          "should be type array -> %d",
+                          reply->type);
 
-        for (size_t i = 0; i < reply->elements; i = i + 2) {
-            trace("HGETALL: %s = %s",
-                  reply->element[i]->str,
-                  reply->element[i + 1]->str);
-            if (strcmp(reply->element[i]->str, "query") == 0) {
-                mu_assert(strcmp(reply->element[i + 1]->str, q->query) == 0,
-                          "queries differ");
-            }
-            if (strcmp(reply->element[i]->str, "table") == 0) {
-                mu_assert(strcmp(reply->element[i + 1]->str, q->tables[0]) == 0,
-                          "table differ");
-            }
+                for (size_t i = 0; i < reply->elements; i = i + 2) {
+                        trace("HGETALL: %s = %s",
+                              reply->element[i]->str,
+                              reply->element[i + 1]->str);
+                        if (strcmp(reply->element[i]->str, "query") == 0) {
+                                mu_assert(strcmp(reply->element[i + 1]->str,
+                                                 q->query) == 0,
+                                          "queries differ");
+                        }
+                        if (strcmp(reply->element[i]->str, "table") == 0) {
+                                mu_assert(strcmp(reply->element[i + 1]->str,
+                                                 q->tables[0]) == 0,
+                                          "table differ");
+                        }
+                }
+                freeReplyObject(reply);
+
+                pg_query_free_fingerprint_result(fingerprint_res);
+                q++;
         }
-        freeReplyObject(reply);
 
-        pg_query_free_fingerprint_result(fingerprint_res);
-        q++;
-    }
-
-    return 0;
+        return 0;
 }
 char *test_timeseries(void)
 {
-    static const size_t one_month = 6220800000; // 30 * 24 * 60 * 60 * 100
+        static const size_t one_month = 6220800000; // 30 * 24 * 60 * 60 * 100
 
-    redisReply              *reply;
-    test_queries_t          *test_query = test_queries;
-    PgQueryFingerprintResult result;
-    char                    *query_id;
+        redisReply              *reply;
+        test_queries_t          *test_query = test_queries;
+        PgQueryFingerprintResult result;
+        char                    *query_id;
 
-    static const char *create_fmt =
-        "TS.CREATE dbcache:query:%s:%s RETENTION %d "
-        "DUPLICATE_POLICY SUM LABELS query_id %s action %s";
+        static const char *create_fmt =
+            "TS.CREATE dbcache:query:%s:%s RETENTION %d "
+            "DUPLICATE_POLICY SUM LABELS query_id %s action %s";
 
-    static const char *incr_fmt = "TS.INCRBY dbcache:query:%s:%s 1";
+        static const char *incr_fmt = "TS.INCRBY dbcache:query:%s:%s 1";
 
-    char *actions[] = {"hit", "miss", "misstime", 0};
+        char *actions[] = {"hit", "miss", "misstime", 0};
 
-    while (test_query->query != 0) {
+        while (test_query->query != 0) {
+                result = pg_query_fingerprint(test_query->query);
+                mu_assert(!result.error,
+                          "error: %s at %d",
+                          result.error->message,
+                          result.error->cursorpos);
 
-        result = pg_query_fingerprint(test_query->query);
-        mu_assert(!result.error,
-                  "error: %s at %d",
-                  result.error->message,
-                  result.error->cursorpos);
+                info("fingerprint_query: '%s'", result.fingerprint_str);
+                query_id = result.fingerprint_str;
 
-        info("fingerprint_query: '%s'", result.fingerprint_str);
-        query_id = result.fingerprint_str;
+                char *action;
+                for (int i = 0; actions[i] != 0; i++) {
+                        action = actions[i];
+                        /* reply = redisCommand(c, cmd); */
+                        reply = redisCommand(c,
+                                             create_fmt,
+                                             query_id,
+                                             action,
+                                             one_month,
+                                             query_id,
+                                             action);
+                        mu_assert(reply != NULL,
+                                  "Error creating miss timeseries for query_id "
+                                  "= %s action "
+                                  "= %s: %s",
+                                  query_id,
+                                  action,
+                                  c->errstr);
+                        freeReplyObject(reply);
 
-        char *action;
-        for (int i = 0; actions[i] != 0; i++) {
-            action = actions[i];
-            /* reply = redisCommand(c, cmd); */
-            reply = redisCommand(
-                c, create_fmt, query_id, action, one_month, query_id, action);
-            mu_assert(reply != NULL,
-                      "Error creating miss timeseries for query_id = %s action "
-                      "= %s: %s",
-                      query_id,
-                      action,
-                      c->errstr);
-            freeReplyObject(reply);
-
-            reply = redisCommand(c, incr_fmt, query_id, action);
-            mu_assert(reply != NULL,
-                      "Error creating miss timeseries for query_id = %s action "
-                      "= %s: %s",
-                      query_id,
-                      action,
-                      c->errstr);
-            freeReplyObject(reply);
+                        reply = redisCommand(c, incr_fmt, query_id, action);
+                        mu_assert(reply != NULL,
+                                  "Error creating miss timeseries for query_id "
+                                  "= %s action "
+                                  "= %s: %s",
+                                  query_id,
+                                  action,
+                                  c->errstr);
+                        freeReplyObject(reply);
+                }
+                pg_query_free_fingerprint_result(result);
+                test_query++;
         }
-        pg_query_free_fingerprint_result(result);
-        test_query++;
-    }
 
-    return 0;
+        return 0;
 }
 
 void *consume_stream(void *vargp)
 {
-    redisContext *r;
-    redisReply   *reply;
-    redisReply   *reply2;
+        redisContext *r;
+        redisReply   *reply;
+        redisReply   *reply2;
 
-    int proc_id = getpid();
-    /* pthread_t thread_id = pthread_self(); */
+        int proc_id = getpid();
+        /* pthread_t thread_id = pthread_self(); */
 
-    const char *stream_name   = vargp;
-    sds         last_id       = sdsnew("0");
-    sds         redis_command = sdsempty();
+        const char *stream_name   = vargp;
+        sds         last_id       = sdsnew("0");
+        sds         redis_command = sdsempty();
 
-    /* int block_time = 5000; */
+        /* int block_time = 5000; */
 
-    static const struct timeval timeout = {1, 500000}; // 1.5 seconds
-    r = redisConnectWithTimeout("127.0.0.1", 6379, timeout);
-    mu_assert(r != NULL, "Cannot connect to redis");
-    mu_assert(!r->err, "Error connecting to redis: %s", r->errstr);
+        static const struct timeval timeout = {1, 500000}; // 1.5 seconds
+        r = redisConnectWithTimeout("127.0.0.1", 6379, timeout);
+        mu_assert(r != NULL, "Cannot connect to redis");
+        mu_assert(!r->err, "Error connecting to redis: %s", r->errstr);
 
-    trace("consume thread (%d) stream name = %s", proc_id, stream_name);
-    while (1) {
-        sdsclear(redis_command);
-        redis_command =
-            sdscatprintf(redis_command, "XRANGE %s %s +", stream_name, last_id);
-        trace("Command: %s", redis_command);
-        reply = redisCommand(r, redis_command);
-        /* mu_assert(reply != NULL, */
-        /*           "Error reading message from %s: %s", */
-        /*           stream_name, */
-        /*           r->errstr); */
-        /**/
-        /* mu_assert(reply->type == REDIS_REPLY_ARRAY, */
-        /*           "should be type array -> %d", */
-        /*           reply->type); */
+        trace("consume thread (%d) stream name = %s", proc_id, stream_name);
+        while (1) {
+                sdsclear(redis_command);
+                redis_command = sdscatprintf(
+                    redis_command, "XRANGE %s %s +", stream_name, last_id);
+                trace("Command: %s", redis_command);
+                reply = redisCommand(r, redis_command);
+                /* mu_assert(reply != NULL, */
+                /*           "Error reading message from %s: %s", */
+                /*           stream_name, */
+                /*           r->errstr); */
+                /**/
+                /* mu_assert(reply->type == REDIS_REPLY_ARRAY, */
+                /*           "should be type array -> %d", */
+                /*           reply->type); */
 
-        if (reply->type != REDIS_REPLY_ARRAY || reply->elements == 0) {
-            trace("End reading stream messages in %s", stream_name);
-            goto end_reading;
+                if (reply->type != REDIS_REPLY_ARRAY || reply->elements == 0) {
+                        trace("End reading stream messages in %s", stream_name);
+                        goto end_reading;
+                }
+
+                trace("Elements: %zu", reply->elements);
+
+                for (size_t i = 0; i < reply->elements; i++) {
+                        last_id =
+                            sdscpy(last_id, reply->element[i]->element[0]->str);
+
+                        trace("Reading Entry ID: %s", last_id);
+                        for (size_t j = 1;
+                             j < reply->element[i]->element[1]->elements;
+                             j += 2) {
+                                trace("\t%s: %s",
+                                      reply->element[i]
+                                          ->element[1]
+                                          ->element[j - 1]
+                                          ->str,
+                                      reply->element[i]
+                                          ->element[1]
+                                          ->element[j]
+                                          ->str);
+                        }
+                        trace("Deleting Entry ID: %s", last_id);
+
+                        reply2 =
+                            redisCommand(r, "XDEL %s %s", stream_name, last_id);
+                        mu_assert(reply2 != NULL,
+                                  "Error deletening message %s from %s: %s",
+                                  last_id,
+                                  stream_name,
+                                  r->errstr);
+                        freeReplyObject(reply2);
+                }
+                freeReplyObject(reply);
         }
-
-        trace("Elements: %zu", reply->elements);
-
-        for (size_t i = 0; i < reply->elements; i++) {
-            last_id = sdscpy(last_id, reply->element[i]->element[0]->str);
-
-            trace("Reading Entry ID: %s", last_id);
-            for (size_t j = 1; j < reply->element[i]->element[1]->elements;
-                 j += 2) {
-                trace("\t%s: %s",
-                      reply->element[i]->element[1]->element[j - 1]->str,
-                      reply->element[i]->element[1]->element[j]->str);
-            }
-            trace("Deleting Entry ID: %s", last_id);
-
-            reply2 = redisCommand(r, "XDEL %s %s", stream_name, last_id);
-            mu_assert(reply2 != NULL,
-                      "Error deletening message %s from %s: %s",
-                      last_id,
-                      stream_name,
-                      r->errstr);
-            freeReplyObject(reply2);
-        }
-        freeReplyObject(reply);
-    }
 
 end_reading:
-    sdsfree(last_id);
-    freeReplyObject(reply);
-    redisFree(r);
-    return 0;
+        sdsfree(last_id);
+        freeReplyObject(reply);
+        redisFree(r);
+        return 0;
 }
 
 void *generate_messages(void *vargp)
 {
-    redisContext *r;
-    redisReply   *reply;
+        redisContext *r;
+        redisReply   *reply;
 
-    int proc_id = getpid();
-    /* pthread_t thread_id = pthread_self(); */
+        int proc_id = getpid();
+        /* pthread_t thread_id = pthread_self(); */
 
-    const char *stream_name = vargp;
+        const char *stream_name = vargp;
 
-    trace("consume thread (%d) stream name = %s", proc_id, stream_name);
+        trace("consume thread (%d) stream name = %s", proc_id, stream_name);
 
-    static const struct timeval timeout = {1, 500000}; // 1.5 seconds
-    r = redisConnectWithTimeout("127.0.0.1", 6379, timeout);
-    mu_assert(r != NULL, "Cannot connect to redis");
-    mu_assert(!r->err, "Error connecting to redis: %s", r->errstr);
+        static const struct timeval timeout = {1, 500000}; // 1.5 seconds
+        r = redisConnectWithTimeout("127.0.0.1", 6379, timeout);
+        mu_assert(r != NULL, "Cannot connect to redis");
+        mu_assert(!r->err, "Error connecting to redis: %s", r->errstr);
 
-    /* Sending messages  */
-    trace("sending messages to stream");
-    for (int i = 0; i < 30; i++) {
-        reply = redisCommand(
-            r, "XADD %s * name %s id %d", stream_name, "messsage txt", i);
-        mu_assert(reply != NULL,
-                  "Error sending message to %s: %s",
-                  stream_name,
-                  r->errstr);
-        freeReplyObject(reply);
-    }
+        /* Sending messages  */
+        trace("sending messages to stream");
+        for (int i = 0; i < 30; i++) {
+                reply = redisCommand(r,
+                                     "XADD %s * name %s id %d",
+                                     stream_name,
+                                     "messsage txt",
+                                     i);
+                mu_assert(reply != NULL,
+                          "Error sending message to %s: %s",
+                          stream_name,
+                          r->errstr);
+                freeReplyObject(reply);
+        }
 
-    redisFree(r);
+        redisFree(r);
 
-    return 0;
+        return 0;
 }
 
 char *test_streams(void)
 {
-    const char *stream_name = "cleancache";
+        const char *stream_name = "cleancache";
 
-    /* pthread_t consumer_thread_id, generator_thread_id; */
-    /* pthread_create( */
-    /*     &generator_thread_id, NULL, generate_messages, (void *)stream_name);
-     */
-    /* pthread_create( */
-    /*     &consumer_thread_id, NULL, consume_stream, (void *)stream_name); */
-    /* pthread_join(generator_thread_id, NULL); */
-    /* pthread_join(consumer_thread_id, NULL); */
+        /* pthread_t consumer_thread_id, generator_thread_id; */
+        /* pthread_create( */
+        /*     &generator_thread_id, NULL, generate_messages, (void
+         * *)stream_name);
+         */
+        /* pthread_create( */
+        /*     &consumer_thread_id, NULL, consume_stream, (void *)stream_name);
+         */
+        /* pthread_join(generator_thread_id, NULL); */
+        /* pthread_join(consumer_thread_id, NULL); */
 
-    generate_messages((void *)stream_name);
-    consume_stream((void *)stream_name);
+        generate_messages((void *)stream_name);
+        consume_stream((void *)stream_name);
 
-    return 0;
+        return 0;
 }
 
 char *test_closeconnection(void)
 {
-    redisFree(c);
-    return 0;
+        redisFree(c);
+        return 0;
 }
 
 char *all_tests(void)
 {
-    mu_suite_start();
+        mu_suite_start();
 
-    mu_run_test(test_newconnection);
-    mu_run_test(test_pingredis);
-    mu_run_test(test_info);
-    mu_run_test(test_setget);
-    mu_run_test(test_hash);
-    mu_run_test(test_timeseries);
-    mu_run_test(test_streams);
-    mu_run_test(test_closeconnection);
+        mu_run_test(test_newconnection);
+        mu_run_test(test_pingredis);
+        mu_run_test(test_info);
+        mu_run_test(test_setget);
+        mu_run_test(test_hash);
+        mu_run_test(test_timeseries);
+        mu_run_test(test_streams);
+        mu_run_test(test_closeconnection);
 
-    return NULL;
+        return NULL;
 }
 
 RUN_TESTS(all_tests)

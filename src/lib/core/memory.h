@@ -26,13 +26,13 @@ void *realloc_zero(void *ptr, size_t old_Size, size_t new_size);
  * https://tia.mat.br/posts/2015/05/01/initializing_a_heap_allocated_structure_in_c.html
  */
 #define ALLOC_INIT(type, ...)                                                  \
-    (type *)memdup((type[]){__VA_ARGS__}, sizeof(type))
+        (type *)memdup((type[]){__VA_ARGS__}, sizeof(type))
 
 /**
  * Safe free resources
  */
 #define ALLOC_FREE(var)                                                        \
-    if (var) {                                                                 \
-        free(var);                                                             \
-        var = 0;                                                               \
-    }
+        if (var) {                                                             \
+                free(var);                                                     \
+                var = 0;                                                       \
+        }

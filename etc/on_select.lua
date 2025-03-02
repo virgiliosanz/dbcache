@@ -1,22 +1,14 @@
+Cache = require("etc/dbcache")
+
 on_select = function(query_info, data)
-  print("[LUA] on_select")
-  print("\tType: ", query_info.type)
-  print("\tKey: ", query_info.key)
-  print("\tFingerprint: ", query_info.fingerprint)
-  print("\tTables: ", table.concat(query_info.tables, ", "))
-  print("\tQuery: ", query_info.query)
-  print("\tNormalized: ", query_info.normalized)
-
-  print("\tdata: ", data)
-
-  print("\tcache_it: ", cache_it, " tables: ", table.concat(query_info.tables, ", "))
+  -- Cache.log("Type: %d", query_info.type)
+  Cache.log(string.format("Key: %s", query_info.key))
+  Cache.log(string.format("Fingerprint: %s", query_info.fingerprint))
+  Cache.log(string.format("Tables: %s", table.concat(query_info.tables, ", ")))
+  Cache.log(string.format("Query: %s", query_info.query))
+  Cache.log(string.format("Normalized: %s", query_info.normalized))
+  Cache.log(string.format("data: %s", data))
 
   local default_ttl = 86400 -- in secs
-  dbcache_store_query(data, default_ttl)
-
-  -- exported functions to lua from c:
-  -- dbcache_store_query(data, default_ttl)
-  -- dbcache_clean_for_table(data, table_name)
-  -- dbcache_clean_for_type(data, fingerprint)
-  -- dbcache_clean_query(data, key)
+  Cache.store_query(data, default_ttl)
 end

@@ -35,6 +35,7 @@ distclean:
 valgrind:
 	valgrind --leak-check=yes build/src/bin/dbcache > proto.log 2>log.log
 
+
 ifeq ($(findstring clean,$(MAKECMDGOALS)),)
 
     $(MAKECMDGOALS): ./build/Makefile

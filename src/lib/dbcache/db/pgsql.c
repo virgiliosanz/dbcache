@@ -8,24 +8,25 @@
 
 #include <dbcache/db/common.h>
 #include <dbcache/db/pgsql.h>
+#include <dbcache/lua.h>
 
 #include <ahocorasick/ahocorasick.h>
 
 typedef struct pgsql_data {
-    bool sql_found;
-    bool was_cached;
+        bool sql_found;
+        bool was_cached;
 
-    sds sql;
-    sds stream;
+        sds sql;
+        sds stream;
 
-    query_info_t *qi;
+        query_info_t *qi;
 
-    struct ahocorasick aho;
+        struct ahocorasick aho;
 } pg_data_t;
 
 #define pg_data_reset(data)                                                    \
-    (data)->sql_found = false;                                                 \
-    sdsclear((data)->stream);
+        (data)->sql_found = false;                                             \
+        sdsclear((data)->stream);
 
 static void pg_aho_callback(void *arg, struct aho_match_t *m);
 static void pg_aho_init(db_protocol_t *dbp);
@@ -33,43 +34,43 @@ static void pg_aho_init(db_protocol_t *dbp);
 // https://www.postgresql.org/docs/current/catalogs-overview.html
 static char *PG_TABLES =
     "location "
-    "pg_aggregate "       // aggregate functions
-    "pg_am "              // relation access methods
-    "pg_amop "            // access method operators
-    "pg_amproc "          // access method support functions
-    "pg_attrdef "         // column default values
-    "pg_attribute "       // table columns (“attributes”)
-    "pg_authid "          // authorization identifiers (roles)
-    "pg_auth_members "    // authorization identifier membership relationships
-    "pg_cast "            // casts (data type conversions)
-    "pg_class "           // tables, indexes, sequences, views (“relations”)
-    "pg_collation "       // collations (locale information)
-    "pg_constraint "      // check constraints, unique constraints, primary key
-                          // constraints, foreign key constraints
-    "pg_conversion "      // encoding conversion information
-    "pg_database "        // databases within this database cluster
-    "pg_db_role_setting " // per-role and per-database settings
-    "pg_default_acl "     // default privileges for object types
-    "pg_depend "          // dependencies between database objects
-    "pg_description "     // descriptions or comments on database objects
-    "pg_enum "            // enum label and value definitions
-    "pg_event_trigger "   // event triggers
-    "pg_extension "       // installed extensions
-    "pg_foreign_data_wrapper "  // foreign-data wrapper definitions
-    "pg_foreign_server "        // foreign server definitions
-    "pg_foreign_table "         // additional foreign table information
-    "pg_index "                 // additional index information
-    "pg_inherits "              // table inheritance hierarchy
-    "pg_init_privs "            // object initial privileges
-    "pg_language "              // languages for writing functions
-    "pg_largeobject "           // data pages for large objects
-    "pg_largeobject_metadata "  // metadata for large objects
-    "pg_namespace "             // schemas
-    "pg_opclass "               // access method operator classes
-    "pg_operator "              // operators
-    "pg_opfamily "              // access method operator families
-    "pg_parameter_acl "         // parameters for which privileges have
-                                // been granted
+    "pg_aggregate "    // aggregate functions
+    "pg_am "           // relation access methods
+    "pg_amop "         // access method operators
+    "pg_amproc "       // access method support functions
+    "pg_attrdef "      // column default values
+    "pg_attribute "    // table columns (“attributes”)
+    "pg_authid "       // authorization identifiers (roles)
+    "pg_auth_members " // authorization identifier membership relationships
+    "pg_cast "         // casts (data type conversions)
+    "pg_class "        // tables, indexes, sequences, views (“relations”)
+    "pg_collation "    // collations (locale information)
+    "pg_constraint "   // check constraints, unique constraints, primary key
+    // constraints, foreign key constraints
+    "pg_conversion "           // encoding conversion information
+    "pg_database "             // databases within this database cluster
+    "pg_db_role_setting "      // per-role and per-database settings
+    "pg_default_acl "          // default privileges for object types
+    "pg_depend "               // dependencies between database objects
+    "pg_description "          // descriptions or comments on database objects
+    "pg_enum "                 // enum label and value definitions
+    "pg_event_trigger "        // event triggers
+    "pg_extension "            // installed extensions
+    "pg_foreign_data_wrapper " // foreign-data wrapper definitions
+    "pg_foreign_server "       // foreign server definitions
+    "pg_foreign_table "        // additional foreign table information
+    "pg_index "                // additional index information
+    "pg_inherits "             // table inheritance hierarchy
+    "pg_init_privs "           // object initial privileges
+    "pg_language "             // languages for writing functions
+    "pg_largeobject "          // data pages for large objects
+    "pg_largeobject_metadata " // metadata for large objects
+    "pg_namespace "            // schemas
+    "pg_opclass "              // access method operator classes
+    "pg_operator "             // operators
+    "pg_opfamily "             // access method operator families
+    "pg_parameter_acl "        // parameters for which privileges have
+    // been granted
     "pg_partitioned_table "     // information about partition key of tables
     "pg_policy "                // row-security policies
     "pg_proc "                  // functions and procedures
@@ -104,162 +105,166 @@ static char *PG_TABLES =
 #define SEP_D "=========================== %s =========================="
 #define SEP_S "--------------------------- %s --------------------------"
 #define SEP_END                                                                \
-    "=================================================================="
+        "=================================================================="
 
 bool pgsql_alloc(db_protocol_t *dbp)
 {
-    pg_data_t *data = 0;
+        pg_data_t *data = 0;
 
-    error_if(dbp == NULL, error, "protocol struct is empty");
-    error_if(dbp->cache == NULL, error, "no cache object created");
+        error_if(dbp == NULL, error, "protocol struct is empty");
+        error_if(dbp->cache == NULL, error, "no cache object created");
 
-    data = ALLOC_INIT(pg_data_t,
-                      {.sql_found  = false,
-                       .sql        = sdsempty(),
-                       .was_cached = false,
-                       .stream     = sdsempty()});
-    error_if(data == NULL, error, "not enough memory");
+        data = ALLOC_INIT(pg_data_t,
+                          {.sql_found  = false,
+                           .sql        = sdsempty(),
+                           .was_cached = false,
+                           .stream     = sdsempty()});
+        error_if(data == NULL, error, "not enough memory");
 
-    data->qi = query_info_alloc();
-    error_if(data->qi == NULL, error, "not enough memory");
+        data->qi = query_info_alloc();
+        error_if(data->qi == NULL, error, "not enough memory");
 
-    dbp->db_data      = data;
-    dbp->free_db_data = pgsql_free;
-    dbp->client_req   = pgsql_client_req;
-    dbp->server_req   = pgsql_server_req;
+        dbp->db.db_data      = data;
+        dbp->db.free_db_data = pgsql_free;
+        dbp->db.client_req   = pgsql_client_req;
+        dbp->db.server_req   = pgsql_server_req;
 
-    debug("Calling pg_aho_init....");
-    pg_aho_init(dbp);
+        debug("Calling pg_aho_init....");
+        pg_aho_init(dbp);
 
-    cache_add_internal_tables(dbp->cache, PG_TABLES);
+        cache_add_internal_tables(dbp->cache, PG_TABLES);
 
-    return true;
+        return true;
 
 error:
-    if (data) free(data);
-    return false;
+        if (data) free(data);
+        return false;
 }
 
 void pgsql_free(db_protocol_t *dbp)
 {
-    error_if(dbp == NULL, error, "dbp is empty");
-    error_if(dbp->db_data == NULL, error, "db data is empty");
+        error_if(dbp == NULL, error, "dbp is empty");
+        error_if(dbp->db.db_data == NULL, error, "db data is empty");
 
-    pg_data_t *data = dbp->db_data;
+        pg_data_t *data = dbp->db.db_data;
 
-    sdsfree(data->sql);
-    sdsfree(data->stream);
-    aho_destroy(&data->aho);
+        sdsfree(data->sql);
+        sdsfree(data->stream);
+        aho_destroy(&data->aho);
 
-    ALLOC_FREE(data);
+        ALLOC_FREE(data);
 
 error:
-    return;
+        return;
 }
 
 #define BEV_BUFFER_SIZE (4096)
 bool pgsql_client_req(db_protocol_t *dbp, const char *buff, size_t n)
 {
-    pg_data_t *data = dbp->db_data;
+        pg_data_t *data = dbp->db.db_data;
 
-    trace(SEP_D, "FROM CLIENT");
-    debug_hexdump((uint8_t *)buff, n, 16);
-    debug(SEP_S, " ANALYSIS  ");
+        trace(SEP_D, "FROM CLIENT");
+        debug_hexdump((uint8_t *)buff, n, 16);
+        debug(SEP_S, " ANALYSIS  ");
 
-    /*
-    The first thing I need to do is check if I need to cache
-    or perform any other action based on the previous request/session.
-    So, it would make sense to execute the callbacks here.
+        /*
+        The first thing I need to do is check if I need to cache
+        or perform any other action based on the previous request/session.
+        So, it would make sense to execute the callbacks here.
 
-    Next, if an sql is comming I need to create a new session/request
-    Finally, I need to check if the data is in the cache
-    for the new query and either send it to the client
-    or let it pass through.
-    */
+        Next, if an sql is comming I need to create a new session/request
+        Finally, I need to check if the data is in the cache
+        for the new query and either send it to the client
+        or let it pass through.
+        */
 
-    // Look for sql in the network stream
-    pg_data_reset(data);
-    data->stream = sdscatlen(data->stream, buff, n);
-    aho_findtext(&data->aho, buff, n);
+        // Look for sql in the network stream
+        pg_data_reset(data);
+        data->stream = sdscatlen(data->stream, buff, n);
+        aho_findtext(&data->aho, buff, n);
 
-    if (data->sql_found) {
-        // Previous session wasn't cached call lua
-        if (!data->was_cached) {
-            cache_exec_lua_callback(dbp->cache);
+        if (data->sql_found) {
+                // Previous session wasn't cached call lua
+                if (!data->was_cached) {
+                        lua_exec_callback(
+                            dbp->cache, dbp->session.qi, dbp->session.streams);
+                }
+
+                // Create new session
+                query_parse(data->qi, data->sql);
+                db_protocol_new_session(dbp, data->qi);
+
+                // Reply from cache if not aske server for data...
+                data->was_cached =
+                    cache_aside(dbp->cache, data->qi, dbp->net.client_bev);
+                if (!data->was_cached) {
+                        trace("not cached: sending to server");
+                        bufferevent_write(dbp->net.server_bev, buff, n);
+                }
+        } else {
+                trace("not sql in request: sending to server");
+                bufferevent_write(dbp->net.server_bev, buff, n);
         }
 
-        query_parse(data->qi, data->sql);
-
-        // Create new session and see if it was cached.
-        cache_new_session(dbp->cache, data->qi);
-
-        data->was_cached = cache_aside(dbp->cache, dbp->client_bev);
-        if (!data->was_cached) {
-            trace("not cached: sending to server");
-            bufferevent_write(dbp->server_bev, buff, n);
-        }
-    } else {
-        trace("not sql in request: sending to server");
-        bufferevent_write(dbp->server_bev, buff, n);
-    }
-
-    trace(SEP_D, "END CLIENT");
-    return true;
+        trace(SEP_D, "END CLIENT");
+        return true;
 }
 
 bool pgsql_server_req(db_protocol_t *dbp, const char *buff, size_t n)
 {
-    bufferevent_write(dbp->client_bev, buff, n);
-    debug(SEP_D, "FROM SERVER");
-    debug_hexdump((uint8_t *)buff, n, 16);
-    debug(SEP_END);
+        bufferevent_write(dbp->net.client_bev, buff, n);
+        debug(SEP_D, "FROM SERVER");
+        debug_hexdump((uint8_t *)buff, n, 16);
+        debug(SEP_END);
 
-    cache_add_server_request(dbp->cache, buff, n);
-    return true;
+        db_protocol_add_server_request(dbp, buff, n);
+        return true;
 }
 
 static void pg_aho_callback(void *arg, struct aho_match_t *m)
 {
-    error_if(arg == NULL, error, "no data comming....");
+        error_if(arg == NULL, error, "no data comming....");
 
-    pg_data_t *data = (pg_data_t *)arg;
-    if (data->sql_found) return;
+        pg_data_t *data = (pg_data_t *)arg;
+        if (data->sql_found) return;
 
-    data->sql_found = true;
-    data->sql       = sdscpylen(
-        data->sql, &data->stream[m->pos], sdslen(data->stream) - m->pos - 1);
+        data->sql_found = true;
+        data->sql       = sdscpylen(data->sql,
+                              &data->stream[m->pos],
+                              sdslen(data->stream) - m->pos - 1);
 
-    debug("[aho_callback] (match id: %d position: %llu length: %d)\n",
-          m->id,
-          m->pos,
-          m->len);
-    trace("[aho_callback] SQL: '%s'\n", data->sql);
+        debug("[aho_callback] (match id: %d position: %llu length: %d)\n",
+              m->id,
+              m->pos,
+              m->len);
+        trace("[aho_callback] SQL: '%s'\n", data->sql);
 
 error:
-    return;
+        return;
 }
 
 static void pg_aho_init(db_protocol_t *dbp)
 {
-    pg_data_t *data = 0;
-    error_if(dbp == NULL, error, "protocol data is empty");
-    error_if(dbp->db_data == NULL, error, "db brand data is empty");
-    error_if(dbp->sql_stmts == NULL, error, "sql stmts list is empty");
+        pg_data_t *data = 0;
+        error_if(dbp == NULL, error, "protocol data is empty");
+        error_if(dbp->db.db_data == NULL, error, "db brand data is empty");
+        error_if(dbp->db.sql_stmts == NULL, error, "sql stmts list is empty");
 
-    debug("Creating ahocorasick trie...");
+        debug("Creating ahocorasick trie...");
 
-    data = dbp->db_data;
+        data = dbp->db.db_data;
 
-    aho_init(&data->aho);
-    for (size_t i = 0; dbp->sql_stmts[i] != NULL; i++) {
-        aho_add_match_text(
-            &data->aho, dbp->sql_stmts[i], strlen(dbp->sql_stmts[i]));
-    }
-    aho_create_trie(&data->aho);
-    aho_register_match_callback(&data->aho, pg_aho_callback, data);
+        aho_init(&data->aho);
+        for (size_t i = 0; dbp->db.sql_stmts[i] != NULL; i++) {
+                aho_add_match_text(&data->aho,
+                                   dbp->db.sql_stmts[i],
+                                   strlen(dbp->db.sql_stmts[i]));
+        }
+        aho_create_trie(&data->aho);
+        aho_register_match_callback(&data->aho, pg_aho_callback, data);
 
-    return;
+        return;
 
 error:
-    return;
+        return;
 }

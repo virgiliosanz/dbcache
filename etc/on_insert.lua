@@ -1,15 +1,17 @@
+Cache = require("etc/dbcache")
+
 on_insert = function(query_info, data)
-  print("[LUA] on_insert")
-  print("\tType: ", query_info.type)
-  print("\tKey: ", query_info.key)
-  print("\tFingerprint: ", query_info.fingerprint)
-  print("\tTables: ", table.concat(query_info.tables, ", "))
-  print("\tQuery: ", query_info.query)
-  print("\tNormalized: ", query_info.normalized)
+  -- Cache.log("Type: %d", query_info.type)
+  Cache.log(string.format("Key: %s", query_info.key))
+  Cache.log(string.format("Fingerprint: %s", query_info.fingerprint))
+  Cache.log(string.format("Tables: %s", table.concat(query_info.tables, ", ")))
+  Cache.log(string.format("Query: %s", query_info.query))
+  Cache.log(string.format("Normalized: %s", query_info.normalized))
+  Cache.log(string.format("data: %s", data))
 
-  print("\tdata: ", data)
-
-  -- exported functions to lua from c:
-  -- clean_cache_for_table(table_name)
-  -- clean_cache_for_queries(fingerprint)
+  for _, v in pairs(query_info.tables) do
+    Cache.log(string.format("deleting table: %s", v))
+    Cache.clean_queries_using_table(data, v)
+    Cache.log(string.format("table: %s deleted!", v))
+  end
 end

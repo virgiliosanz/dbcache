@@ -3,7 +3,7 @@
 #include <stdlib.h>
 
 struct command {
-    const char** argv;
+        const char **argv;
 };
 /**
  * Example:
@@ -15,4 +15,4 @@ struct command {
  *      struct command cmd[] = {{ls}, {awk}, {sort}, {uniq}};
  *      int ret = fork_pipes(4, cmd);
  */
-int fork_pipes(size_t n, struct command* cmd);
+int fork_pipes(size_t n, struct command *cmd);

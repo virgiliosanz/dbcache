@@ -27,48 +27,74 @@ db_protocol_t *db_protocol_new(size_t              conn_id,
                                struct bufferevent *server_bev)
 
 {
-    db_protocol_t *dbp = 0;
+        db_protocol_t *dbp = 0;
 
-    warn_if(proxy == NULL, "proxy object is empty");
-    warn_if(proxy->cfg == NULL, "config object is empty");
+        warn_if(proxy == NULL, "proxy object is empty");
+        warn_if(proxy->cfg == NULL, "config object is empty");
 
-    dbp = ALLOC_INIT(db_protocol_t,
-                     {
-                         .conn_id    = conn_id,
-                         .proxy      = proxy,
-                         .db_data    = 0,
-                         .sql_stmts  = DB_STMTS,
-                         .client_bev = client_bev,
-                         .server_bev = server_bev,
-                     });
-    error_if(dbp == NULL, error, "not enough memory");
+        dbp = ALLOC_INIT(db_protocol_t,
+                         {.net = {.conn_id    = conn_id,
+                                  .proxy      = proxy,
+                                  .client_bev = client_bev,
+                                  .server_bev = server_bev},
+                          .db  = {.db_data = 0, .sql_stmts = DB_STMTS}});
+        error_if(dbp == NULL, error, "not memory");
 
-    dbp->cache = cache_new(proxy->cfg, proxy->inst);
-    error_if(dbp->cache == NULL, error, "not enough memory");
+        dbp->session.qi = query_info_alloc();
+        error_if(dbp->session.qi == NULL, error, "not memory");
 
-    db_alloc_brand_session(dbp, proxy->cfg);
+        dbp->session.streams = sds_array_alloc(10);
+        error_if(dbp->session.streams == NULL, error, "not memory");
 
-    return dbp;
+        dbp->cache = cache_new(proxy->cfg, proxy->inst);
+        error_if(dbp->cache == NULL, error, "not memory");
+
+        db_alloc_brand_session(dbp, proxy->cfg);
+
+        return dbp;
 
 error:
-    db_protocol_free(dbp);
-    return NULL;
+        db_protocol_free(dbp);
+        return NULL;
 }
 
 void db_protocol_free(db_protocol_t *dbp)
 {
-    error_if(dbp == NULL, error, "conn %d: protocol data empty", dbp->conn_id);
+        error_if(dbp == NULL,
+                 error,
+                 "conn %d: protocol data empty",
+                 dbp->net.conn_id);
 
-    if (dbp->free_db_data) dbp->free_db_data(dbp);
+        if (dbp->db.free_db_data) dbp->db.free_db_data(dbp);
 
-    cache_free(dbp->cache);
+        cache_free(dbp->cache);
+        sds_array_free(dbp->session.streams);
 
-    ALLOC_FREE(dbp);
+        ALLOC_FREE(dbp);
 
-    return;
+        return;
 
 error:
-    return;
+        return;
+}
+
+void db_protocol_new_session(db_protocol_t *dbp, const query_info_t *qi)
+{
+        sds_array_reset(dbp->session.streams);
+        dbp->session.qi = qi;
+}
+
+void db_protocol_add_server_request(db_protocol_t *dbp,
+                                    const char    *stream,
+                                    const size_t   n)
+{
+        // Just store data for Selects and procedures
+        if (dbp->session.qi->type != QT_SELECT ||
+            dbp->session.qi->type == QT_PROCEDURE) {
+                return;
+        }
+
+        dbp->session.streams = sds_array_add_s(dbp->session.streams, stream, n);
 }
 
 /************************************
@@ -77,39 +103,39 @@ error:
 
 static void db_alloc_brand_session(db_protocol_t *dbp, const config_t *cfg)
 {
-    error_if(dbp == NULL,
-             error,
-             "conn %d: protocol empty -> no db session",
-             dbp->conn_id);
-    error_if(cfg == NULL,
-             error,
-             "conn %d: config empty -> no db session",
-             dbp->conn_id);
+        error_if(dbp == NULL,
+                 error,
+                 "conn %d: protocol empty -> no db session",
+                 dbp->net.conn_id);
+        error_if(cfg == NULL,
+                 error,
+                 "conn %d: config empty -> no db session",
+                 dbp->net.conn_id);
 
-    /*
-        const char *brand = cfg->proxy.db_name;
-        if (strcasecmp("oracle", brand) == 0) {
-            oracle_alloc(dbp);
+        /*
+            const char *brand = cfg->proxy.db_name;
+            if (strcasecmp("oracle", brand) == 0) {
+                oracle_alloc(dbp);
 
-        } else if (strcasecmp("db2", brand) == 0) {
-            db2_alloc(dbp);
+            } else if (strcasecmp("db2", brand) == 0) {
+                db2_alloc(dbp);
 
-        } else if (strcasecmp("mssql", brand) == 0) {
-            mssql_alloc(dbp);
+            } else if (strcasecmp("mssql", brand) == 0) {
+                mssql_alloc(dbp);
 
-        } else if (strcasecmp("mysql", brand) == 0) {
-            mysql_alloc(dbp);
+            } else if (strcasecmp("mysql", brand) == 0) {
+                mysql_alloc(dbp);
 
-        } else if (strcasecmp("pgsql", brand) == 0) {
-            pgsql_alloc(dbp);
+            } else if (strcasecmp("pgsql", brand) == 0) {
+                pgsql_alloc(dbp);
 
-        } else {
-            debug_alloc(dbp);
-        }
-    */
-    pgsql_alloc(dbp);
-    return;
+            } else {
+                debug_alloc(dbp);
+            }
+        */
+        pgsql_alloc(dbp);
+        return;
 
 error:
-    return;
+        return;
 }

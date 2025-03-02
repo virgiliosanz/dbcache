@@ -1,8 +1,8 @@
 #pragma once
 
 typedef struct test_queries {
-    char *query;
-    char *tables[5];
+        char *query;
+        char *tables[5];
 } test_queries_t;
 
 test_queries_t test_queries[] = {
