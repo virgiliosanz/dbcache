@@ -36,3 +36,4 @@ int   redis_append_command(redis_socket_t   *redisocket,
                            ...);
 
 const char *redis_errstr(const redis_socket_t *redisocket);
+void        redis_flush(redis_socket_t *sock);

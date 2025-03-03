@@ -287,7 +287,7 @@ void *consume_stream(void *vargp)
 
         static const struct timeval timeout = {1, 500000}; // 1.5 seconds
         r = redisConnectWithTimeout("127.0.0.1", 6379, timeout);
-        mu_assert(r != NULL, "Cannot connect to redis");
+        mu_assert(r != NULL, "Cannot connect to redis: %s", c->errstr);
         mu_assert(!r->err, "Error connecting to redis: %s", r->errstr);
 
         trace("consume thread (%d) stream name = %s", proc_id, stream_name);
@@ -366,7 +366,7 @@ void *generate_messages(void *vargp)
 
         static const struct timeval timeout = {1, 500000}; // 1.5 seconds
         r = redisConnectWithTimeout("127.0.0.1", 6379, timeout);
-        mu_assert(r != NULL, "Cannot connect to redis");
+        mu_assert(r != NULL, "Cannot connect to redis: %s", c->errstr);
         mu_assert(!r->err, "Error connecting to redis: %s", r->errstr);
 
         /* Sending messages  */
@@ -410,6 +410,129 @@ char *test_streams(void)
         return 0;
 }
 
+char *test_exists(void)
+{
+        redisReply *r = 0;
+
+        r = redisCommand(c, "HSET key val1 hola val2 mundo");
+        mu_assert(r != NULL, "error on saving hash: %s", c->errstr);
+        freeReplyObject(r);
+
+        r = redisCommand(c, "EXISTS key");
+        mu_assert(r != NULL && r->type != REDIS_REPLY_ERROR,
+                  "error checking key exists: %s",
+                  c->errstr);
+        mu_assert(r->integer == 1, "key does not exist!!!!");
+        debug("EXISTS key -> type: %d int: %lld str: %s",
+              r->type,
+              r->integer,
+              r->str);
+        freeReplyObject(r);
+
+        r = redisCommand(c, "EXISTS non_existing_key");
+        mu_assert(r != NULL && r->type != REDIS_REPLY_ERROR,
+                  "error checking key exists: %s",
+                  c->errstr);
+        mu_assert(r->integer == 0, "non_existing_key exist!!!!");
+        debug("EXISTS non_existing_key -> type: %d int: %lld str: %s",
+              r->type,
+              r->integer,
+              r->str);
+        freeReplyObject(r);
+
+        r = redisCommand(c, "HGETALL key");
+        mu_assert(r != NULL && r->type != REDIS_REPLY_ERROR,
+                  "error checking key exists: %s",
+                  c->errstr);
+        debug("HGETALL key - elements: %zu type: %d -> reply_array: %d | "
+              "reply_nil: %d",
+              r->elements,
+              r->type,
+              REDIS_REPLY_ARRAY,
+              REDIS_REPLY_NIL);
+        freeReplyObject(r);
+
+        r = redisCommand(c, "HGETALL non_existing_key");
+        mu_assert(r != NULL && r->type != REDIS_REPLY_ERROR,
+                  "error checking non_existing_key exists: %s",
+                  c->errstr);
+        debug("HGETALL non_existing_key - elements: %zu type: %d -> "
+              "reply_array: %d | reply_nil: %d",
+              r->elements,
+              r->type,
+              REDIS_REPLY_ARRAY,
+              REDIS_REPLY_NIL);
+        freeReplyObject(r);
+
+        r = redisCommand(c, "HGET key val1");
+        mu_assert(r != NULL && r->type != REDIS_REPLY_ERROR,
+                  "error checking key exists: %s",
+                  c->errstr);
+        debug("HGET key val1 - elements: %zu type: %d -> reply_array: %d | "
+              "reply_nil: %d",
+              r->elements,
+              r->type,
+              REDIS_REPLY_ARRAY,
+              REDIS_REPLY_NIL);
+        freeReplyObject(r);
+
+        r = redisCommand(c, "HGET non_existing_key val1");
+        mu_assert(r != NULL && r->type != REDIS_REPLY_ERROR,
+                  "error checking non_existing_key existsi: %s",
+                  c->errstr);
+        debug("HGET non_existing_key val1 - elements: %zu type: %d -> "
+              "reply_array: %d | reply_nil: %d",
+              r->elements,
+              r->type,
+              REDIS_REPLY_ARRAY,
+              REDIS_REPLY_NIL);
+        freeReplyObject(r);
+
+        r = redisCommand(c, "HGET key non_existing_val");
+        mu_assert(r != NULL && r->type != REDIS_REPLY_ERROR,
+                  "error checking key existsi: %s",
+                  c->errstr);
+        debug("HGET key non_existing_val - elements: %zu type: %d -> "
+              "reply_array: %d | reply_nil: %d",
+              r->elements,
+              r->type,
+              REDIS_REPLY_ARRAY,
+              REDIS_REPLY_NIL);
+        freeReplyObject(r);
+
+        return 0;
+}
+
+char *test_set(void)
+{
+        redisReply *r = 0;
+
+        r = redisCommand(c, "SADD myset uno dos tres cuatro cinco seis siete");
+        mu_assert(r != NULL && r->type != REDIS_REPLY_ERROR,
+                  "error checking sadd myset: %s",
+                  c->errstr);
+        debug("HGET key non_existing_val - type: %d", r->type);
+        freeReplyObject(r);
+
+        r = redisCommand(c, "SMEMBERS myset");
+        mu_assert(r != NULL && r->type != REDIS_REPLY_ERROR,
+                  "error semembers myset: %s",
+                  c->errstr);
+        debug("HGET key non_existing_val - elements: %zu type: %d -> "
+              "reply_array: %d | reply_nil: %d",
+              r->elements,
+              r->type,
+              REDIS_REPLY_ARRAY,
+              REDIS_REPLY_NIL);
+
+        for (size_t i = 0; i < r->elements; i++) {
+                debug("%zu -> %s", i, r->element[i]->str);
+        }
+        freeReplyObject(r);
+
+        return 0;
+}
+
 char *test_closeconnection(void)
 {
         redisFree(c);
@@ -427,6 +550,8 @@ char *all_tests(void)
         mu_run_test(test_hash);
         mu_run_test(test_timeseries);
         mu_run_test(test_streams);
+        mu_run_test(test_exists);
+        mu_run_test(test_set);
         mu_run_test(test_closeconnection);
 
         return NULL;

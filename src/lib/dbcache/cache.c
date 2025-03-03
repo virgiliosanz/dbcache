@@ -11,7 +11,7 @@
 #include <dbcache/query.h>
 
 #define INITIAL_STREAMS_N (10)
-#define MAX_KEY (256)
+#define MAX_KEY (512)
 #define REDIS_MAX_COMMANDS_IN_TRANSACTION (1000)
 
 // --------------- KEYS MACROS ----------------------------------------
@@ -60,7 +60,7 @@
         freeReplyObject(r);
 
 #define CHECK_REDIS_APPEND_REPLY(sock, r)                                      \
-        warn_if(r == REDIS_ERR, "redis error: %s", redis_errstr(sock));
+        warn_if(r == REDIS_ERR, "append: %s", redis_errstr(sock));
 
 // -----------------------------------------------------------------
 // Helper functions definition
@@ -131,24 +131,15 @@ bool cache_query_stored(const cache_t *cache, const query_info_t *qi)
         char key[MAX_KEY + 1];
         KEY_QUERY(key, cache->prefix, qi->fingerprint, qi->key);
         r = redis_command(sock, cache->inst, "EXISTS %s", key);
-        warn_if(
-            r == NULL, "redis hgetall for '%s': %s", key, redis_errstr(sock));
+        warn_if(r == NULL, "exists for '%s': %s", key, redis_errstr(sock));
 
-        trace("type: %d integer: %d value: %lld (%s)",
-              r->type,
-              REDIS_REPLY_INTEGER,
-              r->integer,
-              r->str);
-        if (r->type == REDIS_REPLY_INTEGER) {
-                if (r->integer > 0) {
-                        cached = true;
-                }
-        } else {
-                warn("redis reply is not an integer.. :-?")
+        if (r->integer > 0) {
+                cached = true;
         }
 
         freeReplyObject(r);
         redis_release_socket(cache->inst, sock);
+
         return cached;
 
 error:
@@ -208,17 +199,14 @@ bool cache_aside(cache_t            *cache,
                  "redis hgetall for '%s': %s",
                  key,
                  redis_errstr(sock));
-        /*
-              if (r->type != REDIS_REPLY_ARRAY) {
-                      trace("query key '%s' not cached -> no data in redis",
-           key); goto notcached;
-              }
-        */
+
+        if (0 == r->elements) goto notcached;
+
         // The query is cached
         cache_data_t data;
         cache_fill_data_from_redis(&data, r);
 
-        if (data.n == 0) {
+        if (0 == data.n) {
                 trace("query key '%s' 0 cached elements -> not cached", key);
                 goto notcached;
         }
@@ -229,13 +217,14 @@ bool cache_aside(cache_t            *cache,
                                   r->element[data.ids[i]]->str,
                                   r->element[data.ids[i]]->len);
         }
+
         freeReplyObject(r);
         redis_release_socket(cache->inst, sock);
 
         return true;
 
 notcached:
-        if (r) freeReplyObject(r);
+        freeReplyObject(r);
         if (sock) redis_release_socket(cache->inst, sock);
 
         return false;
@@ -246,31 +235,29 @@ void cache_store_query(cache_t            *cache,
                        const sds_array_t  *streams,
                        const size_t        ttl)
 {
-        redisReply       *r      = 0;
-        redis_socket_t   *sock   = 0;
-        redis_instance_t *inst   = 0;
-        sds               tables = 0;
+        redisReply     *r      = 0;
+        redis_socket_t *sock   = 0;
+        sds             tables = 0;
 
         error_if(cache == NULL, error, "cache object is empty");
-        error_if(cache->inst == NULL, error, "redis pool instance is null");
         error_if(qi == NULL, error, "query info is empty");
-        error_if(streams == NULL, error, "data streams are empty");
 
         if (!cache_is_cacheable(cache, qi)) {
                 info("session is not cacheable: %s", qi->query);
                 return;
         }
 
-        inst = cache->inst;
-        sock = redis_get_socket(inst);
+        error_if(cache->inst == NULL, error, "redis pool instance is null");
+        error_if(streams == NULL, error, "data streams are empty");
+
+        sock = redis_get_socket(cache->inst);
         error_if(sock == NULL, error, "error getting socket");
 
         tables = sds_array_join(qi->tables, ", ", sds_array_len(qi->tables));
         error_if(tables == NULL, error, "Error joining the list of tables");
 
-        size_t i   = 0;
-        sds    s   = 0;
-        int    ret = 0;
+        size_t i = 0;
+        sds    s = 0;
 
         char key_fingerprint[MAX_KEY + 1] = {0};
         char key_query[MAX_KEY + 1]       = {0};
@@ -279,292 +266,345 @@ void cache_store_query(cache_t            *cache,
         KEY_FINGERPRINT(key_fingerprint, cache->prefix, qi->fingerprint);
         KEY_QUERY(key_query, cache->prefix, qi->fingerprint, qi->key);
 
-        trace("KEYS: normalized: %s query: %s normalized_list: %s tables: %s",
+        trace("KEYS: fingerprint: %s query: %s fingerprint_list: %s tables: %s",
               key_fingerprint,
               key_query,
               key,
               tables);
 
         // ------ Transaction for fingerprint key hash tag
-        BEGIN_TRANSACTION(sock, inst, r);
-
         // Adding fingerprint hash (it may already exist)
-        ret = redis_append_command(sock,
-                                   inst,
-                                   "HSET %s tables %s sql %s",
-                                   key_fingerprint,
-                                   tables,
-                                   qi->normalized);
-        CHECK_REDIS_APPEND_REPLY(sock, ret);
+        r = redis_command(sock,
+                          cache->inst,
+                          "HSET %s tables %s sql %s",
+                          key_fingerprint,
+                          tables,
+                          qi->normalized);
+        warn_if(r == NULL || r->type == REDIS_REPLY_ERROR,
+                "hset for '%s': %s",
+                key_fingerprint,
+                redis_errstr(sock));
+        freeReplyObject(r);
 
         // Add query to list of query type
         KEY_QUERIES_IN_FINGERPRINT(key, cache->prefix, qi->fingerprint);
-        ret = redis_append_command(sock, inst, "SADD %s %s", key, key_query);
-        CHECK_REDIS_APPEND_REPLY(sock, ret);
+        r = redis_command(sock, cache->inst, "SADD %s %s", key, key_query);
+        warn_if(r == NULL || r->type == REDIS_REPLY_ERROR,
+                "sadd '%s' '%s': %s",
+                key,
+                key_query,
+                redis_errstr(sock));
+        freeReplyObject(r);
 
         // Add query to cache
-        ret = redis_append_command(sock,
-                                   inst,
-                                   "HSET %s fingerprint %s sql %s",
-                                   key_query,
-                                   qi->fingerprint,
-                                   qi->query);
-        CHECK_REDIS_APPEND_REPLY(sock, ret);
+        r = redis_command(sock,
+                          cache->inst,
+                          "HSET %s fingerprint %s sql %s",
+                          key_query,
+                          qi->fingerprint,
+                          qi->query);
+        warn_if(r == NULL || r->type == REDIS_REPLY_ERROR,
+                "hset '%s' '%s': %s",
+                key_query,
+                qi->fingerprint,
+                redis_errstr(sock));
+        freeReplyObject(r);
 
         // Add cache data to key, only save data from server
         for (i = 0; i < sds_array_len(streams); i++) {
-                s   = sds_array_get(streams, i);
-                ret = redis_append_command(sock,
-                                           inst,
-                                           "HSET %s cache_data_%d %b",
-                                           key_query,
-                                           i,
-                                           s,
-                                           sdslen(s));
-                CHECK_REDIS_APPEND_REPLY(sock, ret);
+                s = sds_array_get(streams, i);
+                r = redis_command(sock,
+                                  cache->inst,
+                                  "HSET %s cache_data_%d %b",
+                                  key_query,
+                                  i,
+                                  s,
+                                  sdslen(s));
+                warn_if(r == NULL || r->type == REDIS_REPLY_ERROR,
+                        "hset '%s' cache_data: %s",
+                        key_query,
+                        redis_errstr(sock));
+                freeReplyObject(r);
         }
 
         if (ttl > 0) {
-                ret = redis_append_command(
-                    sock, inst, "EXPIRE %s %d", key_query, ttl);
-                CHECK_REDIS_APPEND_REPLY(sock, ret);
+                r = redis_command(
+                    sock, cache->inst, "EXPIRE %s %d", key_query, ttl);
+                warn_if(r == NULL || r->type == REDIS_REPLY_ERROR,
+                        "expire '%s' %zu: %s",
+                        key_query,
+                        ttl,
+                        redis_errstr(sock));
+                freeReplyObject(r);
         }
-
-        EXEC_TRANSACTION(sock, inst, r);
 
         // ------ Transaction for info key hash tag
         //
         // adding query_type and query to tables lists
         // have to be made in twho transactions to avoid cross slots error.
-        BEGIN_TRANSACTION(sock, inst, r);
         for (i = 0; i < sds_array_len(qi->tables); i++) {
                 s = sds_array_get(qi->tables, i);
                 KEY_FINGERPRINTS_IN_TABLE(key, cache->prefix, s);
-                ret = redis_append_command(
-                    sock, inst, "SADD %s %s", key, qi->fingerprint);
-                CHECK_REDIS_APPEND_REPLY(sock, ret);
+                r = redis_command(
+                    sock, cache->inst, "SADD %s %s", key, qi->fingerprint);
+                warn_if(r == NULL || r->type == REDIS_REPLY_ERROR,
+                        "sadd '%s' '%s': %s",
+                        key,
+                        qi->fingerprint,
+                        redis_errstr(sock));
+                freeReplyObject(r);
 
                 KEY_TABLES_LIST(key, cache->prefix);
-                ret = redis_append_command(sock, inst, "SADD %s %s", key, s);
-                CHECK_REDIS_APPEND_REPLY(sock, ret);
+                r = redis_command(sock, cache->inst, "SADD %s %s", key, s);
+                warn_if(r == NULL || r->type == REDIS_REPLY_ERROR,
+                        "sadd '%s' '%s': %s",
+                        key,
+                        s,
+                        redis_errstr(sock));
+                freeReplyObject(r);
         }
-        EXEC_TRANSACTION(sock, inst, r);
 
         trace("all keys are saved.... this is called from LUA");
 
         sdsfree(tables);
-        redis_release_socket(inst, sock);
+        redis_release_socket(cache->inst, sock);
         return;
 
 error:
         sdsfree(tables);
         freeReplyObject(r);
-        redis_release_socket(inst, sock);
+        redis_release_socket(cache->inst, sock);
 
         return;
 }
 
-void cache_clean_for_table(cache_t            *cache,
-                           const query_info_t *qi,
-                           const char         *table_name)
+void cache_clean_for_table(cache_t *cache, const char *table_name)
 {
-        UNUSED(qi);
-
-        redis_instance_t *inst = 0;
-        redis_socket_t   *sock = 0;
-        redisReply       *rt   = 0;
+        redis_socket_t *sock = 0;
+        redisReply     *r    = 0;
 
         error_if(cache == NULL, error, "cache data is empty");
         error_if(cache->inst == NULL, error, "resdis pool is empty");
         error_if(table_name == NULL, error, "table name is null");
         error_if(table_name[0] == '\0', error, "table name is empty");
 
-        inst = cache->inst;
-        sock = redis_get_socket(inst);
-        error_if(sock == NULL, error, "cache data is empty");
+        sock = redis_get_socket(cache->inst);
+        error_if(sock == NULL, error, "getting redis socket from pool");
 
         char key[MAX_KEY + 1] = {0};
 
         // Get fingerprints in table
         KEY_FINGERPRINTS_IN_TABLE(key, cache->prefix, table_name);
-        trace("Table key to delete: %s", table_name);
 
-        rt = redis_command(sock, inst, "SMEMBERS %s", key);
-        warn_if(rt == NULL || rt->type == REDIS_REPLY_ERROR,
-                "getting queries in fingerprint: %s: %s",
+        trace("Table key to delete: %s - %s", table_name, key);
+
+        r = redis_command(sock, cache->inst, "SMEMBERS %s", key);
+        warn_if(r == NULL || r->type == REDIS_REPLY_ERROR,
+                "smembers %s: %s",
                 key,
                 redis_errstr(sock));
-        if (rt->elements == 0) {
+        if (r->elements == 0) {
+                trace("No elements in %s", key);
                 goto error;
         }
 
-        trace("elements for %s:  %zu ", key, rt->elements);
-        for (size_t i = 0; i < rt->elements; i++) {
-                trace("\tFingerprint to delete: %s", rt->element[i]->str);
-                cache_clean_for_fingerprint(cache, rt->element[i]->str);
+        trace("elements for %s:  %zu | type: %d reply_map: %d reply_set %d",
+              key,
+              r->elements,
+              r->type,
+              REDIS_REPLY_MAP,
+              REDIS_REPLY_SET);
+
+        for (size_t i = 0; i < r->elements; i++) {
+                trace("\tFingerprint to delete: %s", r->element[i]->str);
+                cache_clean_for_fingerprint(cache, r->element[i]->str);
         }
-        freeReplyObject(rt);
+        freeReplyObject(r);
 
         // delete fingerprint in table
         KEY_FINGERPRINTS_IN_TABLE(key, cache->prefix, table_name);
-        rt = redis_command(sock, inst, "%s", key);
-        warn_if(rt == NULL || rt->type == REDIS_REPLY_ERROR,
-                "deleting delete fingerprints in table '%s': %s",
+        r = redis_command(sock, cache->inst, "DEL %s", key);
+        warn_if(r == NULL || r->type == REDIS_REPLY_ERROR,
+                "del '%s': %s",
                 key,
                 redis_errstr(sock));
-        freeReplyObject(rt);
+        freeReplyObject(r);
 
         trace("deleting table %s from list of tables %s", table_name, key);
+
         KEY_TABLES_LIST(key, cache->prefix);
-        rt = redis_command(sock, inst, "SREM %s %s", key, table_name);
-        warn_if(rt == NULL || rt->type == REDIS_REPLY_ERROR,
-                "deleting table '%s' from list of tables: %s",
+        r = redis_command(sock, cache->inst, "SREM %s %s", key, table_name);
+        warn_if(r == NULL || r->type == REDIS_REPLY_ERROR,
+                "srem '%s' '%s': %s",
+                key,
                 table_name,
                 redis_errstr(sock));
 
+        freeReplyObject(r);
+        redis_release_socket(cache->inst, sock);
+        return;
+
 error:
-        if (rt) freeReplyObject(rt);
-        if (sock) redis_release_socket(inst, sock);
+        freeReplyObject(r);
+        redis_release_socket(cache->inst, sock);
         return;
 }
 
 void cache_clean_for_fingerprint(cache_t *cache, const char *fingerprint)
 {
-        redis_instance_t *inst             = 0;
-        redis_socket_t   *sock             = 0;
-        redisReply       *rf               = 0;
-        redisReply       *rq               = 0;
-        int               ret              = 0;
-        size_t            i                = 0;
-        char              key[MAX_KEY + 1] = {0};
-        sds              *tables           = 0;
+        redis_socket_t *sock             = 0;
+        redisReply     *r01              = 0;
+        redisReply     *r02              = 0;
+        size_t          i                = 0;
+        char            key[MAX_KEY + 1] = {0};
+        sds            *tables           = 0;
+        int             n                = 0;
 
         error_if(cache == NULL, error, "cache data is empty");
         error_if(cache->inst == NULL, error, "resdis pool is empty");
         error_if(fingerprint == NULL, error, "table name is null");
         error_if(fingerprint[0] == '\0', error, "table name is empty");
 
-        inst = cache->inst;
-        sock = redis_get_socket(inst);
+        sock = redis_get_socket(cache->inst);
         error_if(sock == NULL, error, "cache data is empty");
 
         trace("\tFingerprint to delete: %s", fingerprint);
 
         // get queries en fingerprint
         KEY_QUERIES_IN_FINGERPRINT(key, cache->prefix, fingerprint);
-        rf = redis_command(sock, inst, "SMEMBERS %s", key);
-        warn_if(rf == NULL || rf->type == REDIS_REPLY_ERROR,
+        r01 = redis_command(sock, cache->inst, "SMEMBERS %s", key);
+        warn_if(r01 == NULL || r01->type == REDIS_REPLY_ERROR,
                 "getting queries in fingerprint '%s': %s",
                 key,
                 redis_errstr(sock));
-        if (rf->type != REDIS_REPLY_ARRAY && rf->elements == 0) {
+        if (r01->type != REDIS_REPLY_ARRAY && r01->elements == 0) {
                 warn("no queries saved for fingerprint %s (%s)",
                      fingerprint,
                      key);
-                freeReplyObject(rf);
+                freeReplyObject(r01);
                 return;
         }
 
-        // delete queries
-        BEGIN_TRANSACTION(sock, inst, rq)
-        for (i = 0; i < rf->elements; i++) {
-                trace("\t\tQuery to delete: %s", rf->element[i]->str);
-                ret = redis_append_command(
-                    sock, inst, "DEL %s", rf->element[i]->str);
-                CHECK_REDIS_APPEND_REPLY(sock, ret);
-                // exec transaction each N elements
-                if (i > 0 && (i % REDIS_MAX_COMMANDS_IN_TRANSACTION) == 0) {
-                        trace("Exec transaction for %zu commands", i);
-                        EXEC_TRANSACTION(sock, inst, rq);
-                        BEGIN_TRANSACTION(sock, inst, rq);
-                }
-                trace("\t\tDELETED!");
+        for (i = 0; i < r01->elements; i++) {
+                trace("ELEMENTS!! %zu: %s", i, r01->element[i]->str);
         }
-        EXEC_TRANSACTION(sock, inst, rq)
-        freeReplyObject(rf);
+
+        // delete queries
+        for (i = 0; i < r01->elements; i++) {
+                trace("\t\tQuery to delete: %s", r01->element[i]->str);
+                r02 = redis_command(
+                    sock, cache->inst, "DEL %s", r01->element[i]->str);
+                warn_if(r02 == NULL || r02->type == REDIS_REPLY_ERROR,
+                        "del '%s': %s",
+                        r01->element[i]->str,
+                        redis_errstr(sock));
+                freeReplyObject(r02);
+        }
+        freeReplyObject(r01);
 
         // delete fingerprint queries list
         KEY_QUERIES_IN_FINGERPRINT(key, cache->prefix, fingerprint);
-        rf = redis_command(sock, inst, "DEL %s", key);
-        warn_if(rf == NULL || rf->type == REDIS_REPLY_ERROR,
-                "deleting fingerprint query list '%s' : %s",
+        r01 = redis_command(sock, cache->inst, "DEL %s", key);
+        warn_if(r01 == NULL || r01->type == REDIS_REPLY_ERROR,
+                "del '%s' : %s",
                 key,
                 redis_errstr(sock));
-        freeReplyObject(rf);
+        freeReplyObject(r01);
 
         // delete fingerprints in table lists
         KEY_FINGERPRINT(key, cache->prefix, fingerprint);
-        rf = redis_command(sock, inst, "HGET %s tables", key);
-        warn_if(rf == NULL || rf->type == REDIS_REPLY_ERROR,
-                "getting tables in fingerprint '%s': %s",
+        r01 = redis_command(sock, cache->inst, "HGET %s tables", key);
+        warn_if(r01 == NULL || r01->type == REDIS_REPLY_ERROR,
+                "hget '%s' tables: %s",
                 key,
                 redis_errstr(sock));
-        int n  = 0;
-        tables = sdssplitlen(rf->str, rf->len, ", ", 2, &n);
-        if (n < 1) goto error;
-        freeReplyObject(rf);
+        freeReplyObject(r01);
 
-        for (i = 0; i < (size_t)n; i++) {
-                KEY_FINGERPRINTS_IN_TABLE(key, cache->prefix, tables[i]);
-                rf = redis_command(sock, inst, "SREM %s %s", key, fingerprint);
-                warn_if(rf == NULL || rf->type == REDIS_REPLY_ERROR,
-                        "deleting fingerprint '%s' in '%s: %s",
-                        fingerprint,
-                        key,
-                        redis_errstr(sock));
-                freeReplyObject(rf);
+        trace("deleting tables in: %s (%d == nil %d string %d) ",
+              r01->str,
+              r01->type,
+              REDIS_REPLY_NIL,
+              REDIS_REPLY_STRING);
+
+        if (r01->type != REDIS_REPLY_NIL && r01->type == REDIS_REPLY_STRING &&
+            r01->str != NULL && r01->len > 0) {
+                tables = sdssplitlen(r01->str, r01->len, ", ", 2, &n);
+
+                trace("going to delete %d fingerprints in tables list", n);
+                for (i = 0; i < (size_t)n; i++) {
+                        KEY_FINGERPRINTS_IN_TABLE(
+                            key, cache->prefix, tables[i]);
+                        trace("\tSREM %s %s", key, fingerprint);
+                        r01 = redis_command(
+                            sock, cache->inst, "SREM %s %s", key, fingerprint);
+                        warn_if(r01 == NULL || r01->type == REDIS_REPLY_ERROR,
+                                "srem '%s' '%s': %s",
+                                key,
+                                fingerprint,
+                                redis_errstr(sock));
+                        freeReplyObject(r01);
+                }
+                sdsfreesplitres(tables, n);
         }
 
         // delete fingerprint
         KEY_FINGERPRINT(key, cache->prefix, fingerprint);
-        rf = redis_command(sock, inst, "DEL %s", key);
-        warn_if(rf == NULL || rf->type == REDIS_REPLY_ERROR,
-                "deleting fingerprint '%s' : %s",
+        r01 = redis_command(sock, cache->inst, "DEL %s", key);
+        warn_if(r01 == NULL || r01->type == REDIS_REPLY_ERROR,
+                "del '%s' : %s",
                 key,
                 redis_errstr(sock));
-        freeReplyObject(rf);
+        freeReplyObject(r01);
+
+        redis_release_socket(cache->inst, sock);
+        return;
 
 error:
         if (tables) sdsfreesplitres(tables, n);
-        if (sock) redis_release_socket(inst, sock);
+        if (sock) redis_release_socket(cache->inst, sock);
         return;
 }
 
 void cache_clean_query(cache_t *cache, const query_info_t *qi)
 {
-        redis_socket_t   *sock = 0;
-        redisReply       *r    = 0;
-        int               ret  = 0;
-        redis_instance_t *inst = 0;
+        redis_socket_t *sock = 0;
+        redisReply     *r    = 0;
 
         error_if(cache == NULL, error, "cache data is empty");
         error_if(cache->inst == NULL, error, "resdis pool is empty");
         error_if(qi == NULL, error, "query info is empty");
 
-        inst = cache->inst;
-        sock = redis_get_socket(inst);
+        sock = redis_get_socket(cache->inst);
         error_if(sock == NULL, error, "cache data is empty");
 
         // ------ Transaction for normalized key hash tag
-        BEGIN_TRANSACTION(sock, inst, r);
 
         char key[MAX_KEY + 1]      = {0};
         char key_list[MAX_KEY + 1] = {0};
 
         KEY_QUERY(key, cache->prefix, qi->fingerprint, qi->key);
-        ret = redis_append_command(sock, inst, "DEL %s", key);
-        CHECK_REDIS_APPEND_REPLY(sock, ret);
+        r = redis_command(sock, cache->inst, "DEL %s", key);
+        warn_if(r == NULL || r->type == REDIS_REPLY_ERROR,
+                "del '%s' : %s",
+                key,
+                redis_errstr(sock));
+        freeReplyObject(r);
 
         // fingerprint list
         KEY_QUERIES_IN_FINGERPRINT(key_list, cache->prefix, qi->fingerprint);
-        ret = redis_append_command(sock, inst, "SREM %s %s", key_list, key);
-        CHECK_REDIS_APPEND_REPLY(sock, ret);
-
-        EXEC_TRANSACTION(sock, inst, r);
+        r = redis_command(sock, cache->inst, "SREM %s %s", key_list, key);
+        warn_if(r == NULL || r->type == REDIS_REPLY_ERROR,
+                "srem '%s' '%s': %s",
+                key_list,
+                key,
+                redis_errstr(sock));
+        freeReplyObject(r);
+        redis_release_socket(cache->inst, sock);
+        return;
 
 error:
-        if (sock) redis_release_socket(inst, sock);
-        if (r) freeReplyObject(r);
+        redis_release_socket(cache->inst, sock);
+        freeReplyObject(r);
         return;
 }
 

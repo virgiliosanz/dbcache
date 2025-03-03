@@ -4,12 +4,12 @@ BasedOnStyle: LLVM
 # BreakBeforeBraces: Stroustrup
 # DerivePointerAlignment: false
 # PointerAlignment: Left
-# #IndentWidth: 4
+# IndentWidth: 4
 # AllowShortIfStatementsOnASingleLine: WithoutElse
 
 # ---
 Language: Cpp
-IndentWidth: 4
+IndentWidth: 8
 UseTab: Never
 BreakBeforeBraces: Linux
 IndentCaseLabels: false

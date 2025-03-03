@@ -124,7 +124,7 @@ static int l_clean_for_table(lua_State *L)
         error_if(!luaL_checkstring(L, 2), error, "table name is not comming");
         const char *table = luaL_checkstring(L, 2);
 
-        cache_clean_for_table(lcd->cache, lcd->qi, table);
+        cache_clean_for_table(lcd->cache, table);
 
         return 0;
 

@@ -263,6 +263,12 @@ int redis_release_socket(redis_instance_t *inst, redis_socket_t *redisocket)
 
         redisocket->inuse = 0;
 
+        // flush
+        redisReply *r = redisCommand(redisocket->conn, "PING");
+        freeReplyObject(r);
+
+        // flushes the content in redis buffer
+
         if ((rcode = pthread_mutex_unlock(&redisocket->mutex)) != 0) {
                 error("can not release lock with handle %d: returns (%d)",
                       redisocket->id,
@@ -518,3 +524,5 @@ error:
         va_end(ap2);
         return reply;
 }
+
+void redis_flush(redis_socket_t *sock) { redisGetReply(sock->conn, NULL); }

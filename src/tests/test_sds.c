@@ -1,4 +1,5 @@
 #undef NDEBUG
+#include <string.h>
 
 #include <core/minunit.h>
 #include <core/sds.h>
@@ -60,11 +61,36 @@ char *test_sds_array(void)
         return 0;
 }
 
+char *test_split(void)
+{
+
+        char *tests[] = {"",
+                         "no_coma",
+                         "una coma, y otra",
+                         "y, i, acaba, en, coma, 0,",
+                         NULL};
+        int   n       = 0;
+        int   i, j;
+        sds  *splits;
+
+        for (j = 0; tests[j]; j++) {
+                debug("test with: '%s'", tests[j]);
+                splits = sdssplitlen(tests[j], strlen(tests[j]), ", ", 2, &n);
+                for (i = 0; i < n; i++) {
+                        debug("\t%s", splits[i]);
+                }
+                sdsfreesplitres(splits, n);
+        }
+
+        return 0;
+}
+
 char *all_tests(void)
 {
         mu_suite_start();
 
         mu_run_test(test_sds_array);
+        mu_run_test(test_split);
 
         return NULL;
 }

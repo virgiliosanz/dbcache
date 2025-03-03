@@ -48,9 +48,7 @@ void cache_store_query(cache_t            *cache,
                        const query_info_t *qi,
                        const sds_array_t  *streams,
                        const size_t        ttl);
-void cache_clean_for_table(cache_t            *cache,
-                           const query_info_t *qi,
-                           const char         *table_name);
+void cache_clean_for_table(cache_t *cache, const char *table_name);
 void cache_clean_for_fingerprint(cache_t *cache, const char *fingerprint);
 void cache_clean_query(cache_t *cache, const query_info_t *qi);
 
