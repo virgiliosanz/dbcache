@@ -8,4 +8,6 @@ on_create = function(query_info, data)
   Cache.log(string.format("Query: %s", query_info.query))
   Cache.log(string.format("Normalized: %s", query_info.normalized))
   Cache.log(string.format("data: %s", data))
+
+  Cache.store_query(data, Cache.default_ttl)
 end

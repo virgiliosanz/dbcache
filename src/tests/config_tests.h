@@ -49,5 +49,17 @@ test_queries_t test_queries[] = {
     {.query  = "ALTER TABLE Customers ADD phone varchar(10);",
      .tables = {"customers", 0}},
     {.query = "DroP TABLE Companies", .tables = {"companies"}},
+    {.query = "DROP TABLE users", .tables = {"users"}},
+    {.query = "DROP TABLE likes", .tables = {"likes"}},
+    {.query  = "CREATE TABLE users (\n"
+               "id SERIAL NOT NULL,\n"
+               "name VARCHAR(256) NOT NULL,\n"
+               "email VARCHAR(256) NOT NULL,\n"
+               "nickname VARCHAR(256) NOT NULL,\n"
+               "PRIMARY KEY (id))",
+     .tables = {"users"}},
+    {.query = "INSERT INTO users (name, email, nickname) VALUES ('Eric Lopez', "
+              "'ellismia@example.net', 'user_49') RETURNING users.id",
+     .tables = {"users"}},
     {.query = "call proc2()", .tables = {0}},
     {.query = 0, .tables = {0}}};

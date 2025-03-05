@@ -43,7 +43,7 @@ add_custom_target(link_compile_commands_json ALL
   COMMENT "link commands for lsp")
 
 # put binaries and tests in bin dir
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_SOURCE_DIR}/bin/)
+# set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_SOURCE_DIR}/bin/)
 
 find_package(Threads)
 include(ExternalProject)

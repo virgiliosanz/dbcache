@@ -6,23 +6,42 @@
 #include <dbcache/query.h>
 #include <dbcache/redis.h>
 
-// TODO: Mover cache_data to data in particular db implementation
-//  Define the max number of streams that we can process
-//  Using this limit, means that the maximun server response can be
-//  about 4 Mb = 4096 * 1024
+/**
+ * Define the max number of streams that we can process
+ * Using this limit, means that the maximun server response can be
+ * about 4 Mb = 4096 * 1024
+ */
 #define MAX_STREAMS (1024)
 
+/**
+ * Structure to "index" the data comming from redis cache.
+ * So the data is ordered by the order it has from server responses.
+ */
 typedef struct cache_data {
         size_t n; // number of streams to be sent to the client from cache
         size_t ids[MAX_STREAMS]; // streams from server orderer
 } cache_data_t;
 
+/**
+ * It is the basic cache data:
+ * - prefix, lua and lua_callbacks comes from config
+ *
+ * - Internal tables are tables that the database uses internally and we aren't
+ * goint to cache. They are passed by database implemnentation when call
+ * cache_add_internal_tables. This list, as an string, is then used in
+ * cache_has_internal_tables...
+ */
 typedef struct cache {
         redis_instance_t *inst;   // redis pool instance
         const sds         prefix; // redis prefix for this "proxy"
 
-        // Internal database tables to be ignored
-        sds internal_tables;
+        sds key_query;
+        sds key_fingerprint;
+        sds key_queries_in_fingerprint;
+        sds key_tables_in_fingerprint;
+        sds key_fingerprints_in_table;
+        sds key_fingerprints_in_type;
+        sds key_tables_list;
 
         // Lua Setup
         lua_State             *lua;
@@ -33,11 +52,9 @@ cache_t *cache_new(const config_t *cfg, redis_instance_t *inst);
 void     cache_free(cache_t *cache);
 
 // Expects a list of tables in a string....
-void cache_add_internal_tables(cache_t *cache, const char *internal_tables);
+bool cache_query_stored(cache_t *cache, const query_info_t *qi);
+bool cache_is_cacheable(cache_t *cache, const query_info_t *qi);
 
-bool cache_query_stored(const cache_t *cache, const query_info_t *qi);
-bool cache_has_internal_tables(const cache_t *cache, const query_info_t *qi);
-bool cache_is_cacheable(const cache_t *cache, const query_info_t *qi);
 bool cache_aside(cache_t            *cache,
                  const query_info_t *qi,
                  struct bufferevent *client_bev);
@@ -47,7 +64,10 @@ bool cache_aside(cache_t            *cache,
 void cache_store_query(cache_t            *cache,
                        const query_info_t *qi,
                        const sds_array_t  *streams,
+                       const double        duration_millis,
                        const size_t        ttl);
+void cache_store_fingerprint(cache_t *cache, const query_info_t *qi);
+
 void cache_clean_for_table(cache_t *cache, const char *table_name);
 void cache_clean_for_fingerprint(cache_t *cache, const char *fingerprint);
 void cache_clean_query(cache_t *cache, const query_info_t *qi);

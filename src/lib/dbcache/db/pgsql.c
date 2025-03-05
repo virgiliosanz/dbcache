@@ -12,25 +12,6 @@
 
 #include <ahocorasick/ahocorasick.h>
 
-typedef struct pgsql_data {
-        bool sql_found;
-        bool was_cached;
-
-        sds sql;
-        sds stream;
-
-        query_info_t *qi;
-
-        struct ahocorasick aho;
-} pg_data_t;
-
-#define pg_data_reset(data)                                                    \
-        (data)->sql_found = false;                                             \
-        sdsclear((data)->stream);
-
-static void pg_aho_callback(void *arg, struct aho_match_t *m);
-static void pg_aho_init(db_protocol_t *dbp);
-
 // https://www.postgresql.org/docs/current/catalogs-overview.html
 static char *PG_TABLES =
     "location "
@@ -107,6 +88,29 @@ static char *PG_TABLES =
 #define SEP_END                                                                \
         "=================================================================="
 
+// defined at libevent to 4096
+#define BEV_BUFFER_SIZE (4096)
+
+typedef struct pgsql_data {
+        bool sql_found;
+        bool was_cached;
+
+        sds sql;
+        sds stream;
+
+        struct ahocorasick aho;
+} pg_data_t;
+
+#define pg_data_reset(data)                                                    \
+        (data)->sql_found = false;                                             \
+        sdsclear((data)->stream);
+
+static void pg_aho_callback(void *arg, struct aho_match_t *m);
+static void pg_aho_init(db_protocol_t *dbp);
+/** check if table list is not empty and does not contan reserved tables by
+ * postgres */
+static bool valid_tables(const query_info_t *qi);
+
 bool pgsql_alloc(db_protocol_t *dbp)
 {
         pg_data_t *data = 0;
@@ -121,9 +125,6 @@ bool pgsql_alloc(db_protocol_t *dbp)
                            .stream     = sdsempty()});
         error_if(data == NULL, error, "not enough memory");
 
-        data->qi = query_info_alloc();
-        error_if(data->qi == NULL, error, "not enough memory");
-
         dbp->db.db_data      = data;
         dbp->db.free_db_data = pgsql_free;
         dbp->db.client_req   = pgsql_client_req;
@@ -131,8 +132,6 @@ bool pgsql_alloc(db_protocol_t *dbp)
 
         debug("Calling pg_aho_init....");
         pg_aho_init(dbp);
-
-        cache_add_internal_tables(dbp->cache, PG_TABLES);
 
         return true;
 
@@ -158,8 +157,7 @@ error:
         return;
 }
 
-#define BEV_BUFFER_SIZE (4096)
-bool pgsql_client_req(db_protocol_t *dbp, const char *buff, size_t n)
+void pgsql_client_req(db_protocol_t *dbp, const char *buff, size_t n)
 {
         pg_data_t *data = dbp->db.db_data;
 
@@ -167,50 +165,49 @@ bool pgsql_client_req(db_protocol_t *dbp, const char *buff, size_t n)
         debug_hexdump((uint8_t *)buff, n, 16);
         debug(SEP_S, " ANALYSIS  ");
 
-        /*
-        The first thing I need to do is check if I need to cache
-        or perform any other action based on the previous request/session.
-        So, it would make sense to execute the callbacks here.
-
-        Next, if an sql is comming I need to create a new session/request
-        Finally, I need to check if the data is in the cache
-        for the new query and either send it to the client
-        or let it pass through.
-        */
-
         // Look for sql in the network stream
         pg_data_reset(data);
         data->stream = sdscatlen(data->stream, buff, n);
         aho_findtext(&data->aho, buff, n);
 
         if (data->sql_found) {
-                // Previous session wasn't cached call lua
-                if (!data->was_cached) {
-                        lua_exec_callback(
-                            dbp->cache, dbp->session.qi, dbp->session.streams);
+                db_protocol_end_session(dbp);
+
+                // if previous request has internal tables do not store info
+                if (valid_tables(dbp->session.qi)) {
+                        // Previous session wasn't cached -> call lua
+                        if (!data->was_cached) {
+                                cache_store_fingerprint(dbp->cache,
+                                                        dbp->session.qi);
+                                lua_exec_callback(dbp);
+                        }
                 }
 
                 // Create new session
-                query_parse(data->qi, data->sql);
-                db_protocol_new_session(dbp, data->qi);
+                db_protocol_new_session(dbp);
+                query_parse(dbp->session.qi, data->sql);
 
-                // Reply from cache if not aske server for data...
-                data->was_cached =
-                    cache_aside(dbp->cache, data->qi, dbp->net.client_bev);
-                if (!data->was_cached) {
-                        trace("not cached: sending to server");
-                        bufferevent_write(dbp->net.server_bev, buff, n);
+                // If the new query has internal tables do not check the cache
+                if (valid_tables(dbp->session.qi)) {
+                        // check if we can reply from cache
+                        data->was_cached = cache_aside(
+                            dbp->cache, dbp->session.qi, dbp->net.client_bev);
+                        if (data->was_cached) {
+                                goto cached;
+                        }
                 }
-        } else {
-                trace("not sql in request: sending to server");
-                bufferevent_write(dbp->net.server_bev, buff, n);
         }
 
+        trace("not cached request");
+        bufferevent_write(dbp->net.server_bev, buff, n);
+        return;
+
+cached:
         trace(SEP_D, "END CLIENT");
-        return true;
+        return;
 }
 
-bool pgsql_server_req(db_protocol_t *dbp, const char *buff, size_t n)
+void pgsql_server_req(db_protocol_t *dbp, const char *buff, size_t n)
 {
         bufferevent_write(dbp->net.client_bev, buff, n);
         debug(SEP_D, "FROM SERVER");
@@ -218,7 +215,7 @@ bool pgsql_server_req(db_protocol_t *dbp, const char *buff, size_t n)
         debug(SEP_END);
 
         db_protocol_add_server_request(dbp, buff, n);
-        return true;
+        return;
 }
 
 static void pg_aho_callback(void *arg, struct aho_match_t *m)
@@ -229,7 +226,8 @@ static void pg_aho_callback(void *arg, struct aho_match_t *m)
         if (data->sql_found) return;
 
         data->sql_found = true;
-        data->sql       = sdscpylen(data->sql,
+
+        data->sql = sdscpylen(data->sql,
                               &data->stream[m->pos],
                               sdslen(data->stream) - m->pos - 1);
 
@@ -242,6 +240,12 @@ static void pg_aho_callback(void *arg, struct aho_match_t *m)
 error:
         return;
 }
+
+/*
+ * ============================================================
+ * helper functions
+ * ============================================================
+ */
 
 static void pg_aho_init(db_protocol_t *dbp)
 {
@@ -267,4 +271,16 @@ static void pg_aho_init(db_protocol_t *dbp)
 
 error:
         return;
+}
+
+static bool valid_tables(const query_info_t *qi)
+{
+        if (sds_array_len(qi->tables) == 0) return false;
+
+        for (size_t i = 0; i < sds_array_len(qi->tables); i++) {
+                if (strstr(PG_TABLES, sds_array_get(qi->tables, i)) != NULL) {
+                        return false;
+                }
+        }
+        return true;
 }

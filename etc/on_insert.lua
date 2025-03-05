@@ -14,4 +14,6 @@ on_insert = function(query_info, data)
     Cache.clean_queries_using_table(data, v)
     Cache.log(string.format("table: %s deleted!", v))
   end
+
+  Cache.store_query(data, Cache.default_ttl)
 end

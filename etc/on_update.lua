@@ -9,7 +9,11 @@ on_update = function(query_info, data)
   Cache.log(string.format("Normalized: %s", query_info.normalized))
   Cache.log(string.format("data: %s", data))
 
-  for k, v in pairs(query_info.tables) do
-    print("[LUA] on_update: ", v)
+  for _, v in pairs(query_info.tables) do
+    Cache.log(string.format("deleting table: %s", v))
+    Cache.clean_queries_using_table(data, v)
+    Cache.log(string.format("table: %s deleted!", v))
   end
+
+  Cache.store_query(data, Cache.default_ttl)
 end

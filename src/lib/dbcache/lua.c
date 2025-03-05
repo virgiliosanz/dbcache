@@ -6,6 +6,7 @@
 #include <core/macros.h>
 
 #include <dbcache/cache.h>
+#include <dbcache/db/common.h>
 #include <dbcache/lua.h>
 #include <dbcache/query.h>
 
@@ -29,86 +30,90 @@ error:
 }
 
 typedef struct lua_cache_data {
-        cache_t           *cache;
-        const sds_array_t *streams;
-        query_info_t      *qi;
+        cache_t      *cache;
+        sds_array_t  *streams;
+        query_info_t *qi;
+        double        duration;
 } lua_cache_data_t;
 //
 // We make copies of everything and store them on lua_cache_data_t to avoid race
 // conditions. LUA scripts run in its own threat...
 //
-void lua_exec_callback(cache_t            *cache,
-                       const query_info_t *qi,
-                       const sds_array_t  *streams)
+#define duration_millis(session)                                               \
+        (double)(session.end.tv_sec - session.start.tv_sec) * 1000 +           \
+            (double)(session.end.tv_usec - session.start.tv_usec) / 1000
+void lua_exec_callback(db_protocol_t *dbp)
 {
-        sds_array_t  *streams_copy = 0;
         query_info_t *qi_copy      = 0;
+        sds_array_t  *streams_copy = 0;
 
-        error_if(cache == NULL, error, "cache data is empty");
+        error_if(dbp == NULL, error, "protocol data is empty");
+        error_if(dbp->cache == NULL, error, "cache info is empty");
 
-        // TODO Export has_internal_tables in cache...
-        if (cache_has_internal_tables(cache, qi)) {
-                trace("do not run lua on internal database tables: %s",
-                      qi->query);
-                return;
-        }
-
-        const conf_callback_t *cb = cache->lua_cbs[qi->type];
+        // Check the callback to call
+        const conf_callback_t *cb = dbp->cache->lua_cbs[dbp->session.qi->type];
         trace("Calling lua for: %s - (%s - %s)",
               cb->func_name,
-              qi->fingerprint,
-              qi->key);
+              dbp->session.qi->fingerprint,
+              dbp->session.qi->key);
 
-        trace("SQL from lua:\n%s", qi->query);
+        trace("SQL from lua:\n%s", dbp->session.qi->query);
 
-        lua_getglobal(cache->lua, cb->func_name);
-        error_if(lua_isfunction(cache->lua, -1) == 0,
+        lua_getglobal(dbp->cache->lua, cb->func_name);
+        error_if(lua_isfunction(dbp->cache->lua, -1) == 0,
                  error,
                  "'%s' is not a valid lua function",
                  cb->func_name);
-        push_query_info(cache->lua, qi);
+        push_query_info(dbp->cache->lua, dbp->session.qi);
 
-        streams_copy = sds_array_copy(streams);
-        error_if(streams_copy == NULL, error, "not enough memory");
-
-        qi_copy = query_info_copy(qi);
+        // Copy data...
+        qi_copy = query_info_copy(dbp->session.qi);
         error_if(qi_copy == NULL, error, "not enough memory");
 
-        lua_cache_data_t lcd = {
-            .cache = cache, .streams = streams_copy, .qi = qi_copy};
-        lua_pushlightuserdata(cache->lua, &lcd);
+        streams_copy = sds_array_copy(dbp->session.streams);
+        error_if(streams_copy == NULL, error, "not enough memory");
 
-        int s = lua_pcall(cache->lua, 2, 0, 0);
+        double           duration = duration_millis(dbp->session);
+        lua_cache_data_t cdata    = {.cache    = dbp->cache,
+                                     .streams  = streams_copy,
+                                     .qi       = qi_copy,
+                                     .duration = duration};
+
+        lua_pushlightuserdata(dbp->cache->lua, &cdata);
+
+        // call lua!
+        int s = lua_pcall(dbp->cache->lua, 2, 0, 0);
         debug("After lua call....");
         error_if(s != LUA_OK,
                  error,
                  "Error calling Lua function %s: %s\n",
                  cb->func_name,
-                 lua_tostring(cache->lua, -1));
+                 lua_tostring(dbp->cache->lua, -1));
 
-        sds_array_free(streams_copy);
         query_info_free(qi_copy);
+        sds_array_free(streams_copy);
 
         return;
 
 error:
-        if (streams_copy) sds_array_free(streams_copy);
-        if (qi_copy) query_info_free(qi_copy);
-        lua_pop(cache->lua, 1);
+        query_info_free(qi_copy);
+        sds_array_free(streams_copy);
+        lua_pop(dbp->cache->lua, 1);
         return;
 }
 
 // ===========================================================================
-// Exported fiunctions
+// Exported functions
 // ===========================================================================
 static int l_store_query(lua_State *L)
 {
-        lua_cache_data_t *lcd = lua_touserdata(L, 1);
-        error_if(lcd == NULL, error, "Cache data empty from lua");
+        lua_cache_data_t *cdata = lua_touserdata(L, 1);
+        error_if(cdata == NULL, error, "data empty from lua");
 
         size_t ttl = luaL_checkinteger(L, 2);
 
-        cache_store_query(lcd->cache, lcd->qi, lcd->streams, ttl);
+        cache_store_query(
+            cdata->cache, cdata->qi, cdata->streams, cdata->duration, ttl);
 
         return 0;
 
@@ -118,13 +123,13 @@ error:
 
 static int l_clean_for_table(lua_State *L)
 {
-        lua_cache_data_t *lcd = lua_touserdata(L, 1);
-        error_if(lcd == NULL, error, "Cache data empty from lua");
+        lua_cache_data_t *cdata = lua_touserdata(L, 1);
+        error_if(cdata == NULL, error, "data empty from lua");
 
         error_if(!luaL_checkstring(L, 2), error, "table name is not comming");
         const char *table = luaL_checkstring(L, 2);
 
-        cache_clean_for_table(lcd->cache, table);
+        cache_clean_for_table(cdata->cache, table);
 
         return 0;
 
@@ -134,10 +139,10 @@ error:
 
 static int l_clean_for_type(lua_State *L)
 {
-        lua_cache_data_t *lcd = lua_touserdata(L, 1);
-        error_if(lcd == NULL, error, "Cache data empty from lua");
+        lua_cache_data_t *cdata = lua_touserdata(L, 1);
+        error_if(cdata == NULL, error, "data empty from lua");
 
-        cache_clean_for_fingerprint(lcd->cache, lcd->qi->fingerprint);
+        cache_clean_for_fingerprint(cdata->cache, cdata->qi->fingerprint);
 
         return 0;
 
@@ -147,10 +152,10 @@ error:
 
 static int l_clean_query(lua_State *L)
 {
-        lua_cache_data_t *lcd = lua_touserdata(L, 1);
-        error_if(lcd == NULL, error, "Cache data empty from lua");
+        lua_cache_data_t *cdata = lua_touserdata(L, 1);
+        error_if(cdata == NULL, error, "data empty from lua");
 
-        cache_clean_query(lcd->cache, lcd->qi);
+        cache_clean_query(cdata->cache, cdata->qi);
 
         return 0;
 

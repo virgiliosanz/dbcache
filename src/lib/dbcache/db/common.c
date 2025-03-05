@@ -8,6 +8,8 @@
 /* #include <dbcache/db/mysql.h> */
 /* #include <dbcache/db/oracle.h> */
 #include <dbcache/db/pgsql.h>
+#include <stdint.h>
+#include <sys/time.h>
 
 static const char *DB_STMTS[] = {"select ",
                                  "insert ",
@@ -65,10 +67,12 @@ void db_protocol_free(db_protocol_t *dbp)
                  "conn %d: protocol data empty",
                  dbp->net.conn_id);
 
+        sds_array_free(dbp->session.streams);
+        query_info_free(dbp->session.qi);
+
         if (dbp->db.free_db_data) dbp->db.free_db_data(dbp);
 
         cache_free(dbp->cache);
-        sds_array_free(dbp->session.streams);
 
         ALLOC_FREE(dbp);
 
@@ -76,12 +80,6 @@ void db_protocol_free(db_protocol_t *dbp)
 
 error:
         return;
-}
-
-void db_protocol_new_session(db_protocol_t *dbp, const query_info_t *qi)
-{
-        sds_array_reset(dbp->session.streams);
-        dbp->session.qi = qi;
 }
 
 void db_protocol_add_server_request(db_protocol_t *dbp,
@@ -95,6 +93,17 @@ void db_protocol_add_server_request(db_protocol_t *dbp,
         }
 
         dbp->session.streams = sds_array_add_s(dbp->session.streams, stream, n);
+}
+
+void db_protocol_new_session(db_protocol_t *dbp)
+{
+        sds_array_reset(dbp->session.streams);
+        gettimeofday(&dbp->session.start, NULL);
+}
+
+void db_protocol_end_session(db_protocol_t *dbp)
+{
+        gettimeofday(&dbp->session.end, NULL);
 }
 
 /************************************

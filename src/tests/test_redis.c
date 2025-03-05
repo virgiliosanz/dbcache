@@ -533,6 +533,88 @@ char *test_set(void)
         return 0;
 }
 
+char *test_double(void)
+{
+        redisReply *r;
+
+        r = redisCommand(c,
+                         "HSET doublekey valor %f otro %f entero %d",
+                         8.541424565,
+                         123.45657,
+                         67);
+        mu_assert(r != NULL && r->type != REDIS_REPLY_ERROR,
+                  "HSET doublekey: %s",
+                  c->errstr);
+        freeReplyObject(r);
+
+        r = redisCommand(c, "HGETALL doublekey");
+        mu_assert(r != NULL && r->type != REDIS_REPLY_ERROR,
+                  "HSET doublekey: %s",
+                  c->errstr);
+
+        for (size_t i = 0; i < r->elements; i += 2) {
+                debug("element [%zu, %zu] types [%d, %d]: %s (%8.2f)",
+                      i,
+                      i + 1,
+                      r->element[i]->type,
+                      r->element[i + 1]->type,
+                      r->element[i]->str,
+                      atof(r->element[i + 1]->str));
+                switch (r->element[i + 1]->type) {
+                case REDIS_REPLY_BIGNUM:
+                        debug("BIGNUM (%d) %s %lld (%s)",
+                              r->element[i + 1]->type,
+                              r->element[i]->str,
+                              r->element[i + 1]->integer,
+                              r->element[i + 1]->str);
+                        break;
+                case REDIS_REPLY_BOOL:
+                        debug("BOOL (%d) %s %lld (%s)",
+                              r->element[i + 1]->type,
+                              r->element[i]->str,
+                              r->element[i + 1]->integer,
+                              r->element[i + 1]->str);
+                        break;
+                case REDIS_REPLY_DOUBLE:
+                        debug("DOUBLE (%d) %s %8.2f %f (%s)",
+                              r->element[i + 1]->type,
+                              r->element[i]->str,
+                              r->element[i + 1]->dval,
+                              r->element[i + 1]->dval,
+                              r->element[i + 1]->str);
+                        break;
+                case REDIS_REPLY_INTEGER:
+                        debug("INTEGER (%d) %s %lld (%s)",
+                              r->element[i + 1]->type,
+                              r->element[i]->str,
+                              r->element[i + 1]->integer,
+                              r->element[i + 1]->str);
+                        break;
+                case REDIS_REPLY_STRING:
+                        debug("STRING (%d) %s %s",
+                              r->element[i + 1]->type,
+                              r->element[i]->str,
+                              r->element[i + 1]->str);
+                        break;
+                case REDIS_REPLY_NIL:
+                        debug("NIL (%d) %s %s",
+                              r->element[i + 1]->type,
+                              r->element[i]->str,
+                              r->element[i + 1]->str);
+                        break;
+                default:
+                        debug("DEFAULT (%d) %s %s",
+                              r->element[i + 1]->type,
+                              r->element[i]->str,
+                              r->element[i + 1]->str);
+                        break;
+                }
+        }
+        freeReplyObject(r);
+
+        return 0;
+}
+
 char *test_closeconnection(void)
 {
         redisFree(c);
@@ -552,6 +634,7 @@ char *all_tests(void)
         mu_run_test(test_streams);
         mu_run_test(test_exists);
         mu_run_test(test_set);
+        mu_run_test(test_double);
         mu_run_test(test_closeconnection);
 
         return NULL;

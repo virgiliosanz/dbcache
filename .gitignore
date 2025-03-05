@@ -1,6 +1,6 @@
 # My things
 build
-bin
+./bin
 *.json
 .cache
 kk*

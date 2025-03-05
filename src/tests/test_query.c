@@ -10,38 +10,10 @@
 
 void print_query_info(const query_info_t *qi)
 {
-        trace("query: %s", qi->query);
-        trace("normalized: %s", qi->normalized);
+        trace("QUERY: \n%s", qi->query);
+        trace("NORMALIZED: \n%s", qi->normalized);
 
-        char *type;
-        switch (qi->type) {
-        case QT_SELECT:
-                type = "select";
-                break;
-        case QT_INSERT:
-                type = "insert";
-                break;
-        case QT_UPDATE:
-                type = "update";
-                break;
-        case QT_DELETE:
-                type = "delete";
-                break;
-        case QT_CREATE:
-                type = "create";
-                break;
-        case QT_ALTER:
-                type = "alter";
-                break;
-        case QT_PROCEDURE:
-                type = "procedure";
-                break;
-        case QT_UNKNOWN:
-        default:
-                type = "?";
-                break;
-        }
-        trace("Type: (%d) %s", qi->type, type);
+        trace("Type: (%d) %s", qi->type, QUERY_TYPE_TO_STRING[qi->type]);
         trace("key: %s", qi->key);
         trace("fingerprint: %s", qi->fingerprint);
         trace("%zu tables:", sds_array_len(qi->tables));
@@ -80,6 +52,7 @@ char *test_query(void)
 
                 found = 0;
                 test_query++;
+                trace("====================================================");
         }
 
         query_info_free(qi);

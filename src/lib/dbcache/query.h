@@ -19,6 +19,8 @@ typedef enum query_type {
         QT_PROCEDURE,
 } query_type_t;
 
+extern const char *QUERY_TYPE_TO_STRING[];
+
 typedef struct query_info {
         query_type_t type;
         sds          query;
@@ -30,5 +32,5 @@ typedef struct query_info {
 
 query_info_t *query_info_alloc(void);
 query_info_t *query_info_copy(const query_info_t *qi);
-bool          query_parse(query_info_t *qi, char *query);
+void          query_parse(query_info_t *qi, char *query);
 void          query_info_free(query_info_t *qi);

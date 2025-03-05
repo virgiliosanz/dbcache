@@ -9,6 +9,5 @@ on_select = function(query_info, data)
   Cache.log(string.format("Normalized: %s", query_info.normalized))
   Cache.log(string.format("data: %s", data))
 
-  local default_ttl = 86400 -- in secs
-  Cache.store_query(data, default_ttl)
+  Cache.store_query(data, Cache.default_ttl)
 end
