@@ -39,10 +39,10 @@ typedef enum dbg_level {
         dbg_level_trace,
         dbg_level_debug,
         dbg_level_all
-} dbg_level_t;
+} dbg_level_s;
 
 extern const char *DBG_LEVEL_TO_S[];
-extern dbg_level_t DBG_LEVEL;
+extern dbg_level_s DBG_LEVEL;
 
 /**
  * Sets debug level.. You might chaning everywhere in your code. For example,

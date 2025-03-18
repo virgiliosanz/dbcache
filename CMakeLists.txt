@@ -50,8 +50,8 @@ include(ExternalProject)
 include(cmake/BuildHiredis.cmake)
 include(cmake/BuildPgQuery.cmake)
 include(cmake/BuildJsmn.cmake)
-# include(cmake/BuildLua.cmake)
-include(cmake/BuildLuajit.cmake)
+include(cmake/BuildLua.cmake)
+# include(cmake/BuildLuajit.cmake)
 include(cmake/BuildLibevent.cmake)
 
 set(THIRDPARTY_LIBRARIES ${PGQUERY_STATIC_LIBRARIES} ${HIREDIS_STATIC_LIBRARIES}

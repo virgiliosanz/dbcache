@@ -21,20 +21,20 @@ static const char *DB_STMTS[] = {"select ",
                                  "call ",
                                  NULL};
 
-static void db_alloc_brand_session(db_protocol_t *dbp, const config_t *cfg);
+static void db_alloc_brand_session(db_protocol_s *dbp, const config_s *cfg);
 
-db_protocol_t *db_protocol_new(size_t              conn_id,
-                               proxy_t            *proxy,
+db_protocol_s *db_protocol_new(size_t              conn_id,
+                               proxy_s            *proxy,
                                struct bufferevent *client_bev,
                                struct bufferevent *server_bev)
 
 {
-        db_protocol_t *dbp = 0;
+        db_protocol_s *dbp = 0;
 
         warn_if(proxy == NULL, "proxy object is empty");
         warn_if(proxy->cfg == NULL, "config object is empty");
 
-        dbp = ALLOC_INIT(db_protocol_t,
+        dbp = ALLOC_INIT(db_protocol_s,
                          {.net = {.conn_id    = conn_id,
                                   .proxy      = proxy,
                                   .client_bev = client_bev,
@@ -60,7 +60,7 @@ error:
         return NULL;
 }
 
-void db_protocol_free(db_protocol_t *dbp)
+void db_protocol_free(db_protocol_s *dbp)
 {
         error_if(dbp == NULL,
                  error,
@@ -82,7 +82,7 @@ error:
         return;
 }
 
-void db_protocol_add_server_request(db_protocol_t *dbp,
+void db_protocol_add_server_request(db_protocol_s *dbp,
                                     const char    *stream,
                                     const size_t   n)
 {
@@ -95,13 +95,13 @@ void db_protocol_add_server_request(db_protocol_t *dbp,
         dbp->session.streams = sds_array_add_s(dbp->session.streams, stream, n);
 }
 
-void db_protocol_new_session(db_protocol_t *dbp)
+void db_protocol_new_session(db_protocol_s *dbp)
 {
         sds_array_reset(dbp->session.streams);
         gettimeofday(&dbp->session.start, NULL);
 }
 
-void db_protocol_end_session(db_protocol_t *dbp)
+void db_protocol_end_session(db_protocol_s *dbp)
 {
         gettimeofday(&dbp->session.end, NULL);
 }
@@ -110,7 +110,7 @@ void db_protocol_end_session(db_protocol_t *dbp)
  * Helper functions
  ************************************/
 
-static void db_alloc_brand_session(db_protocol_t *dbp, const config_t *cfg)
+static void db_alloc_brand_session(db_protocol_s *dbp, const config_s *cfg)
 {
         error_if(dbp == NULL,
                  error,

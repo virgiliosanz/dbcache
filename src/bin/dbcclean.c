@@ -10,8 +10,8 @@
 
 int main(int argc, char *argv[])
 {
-        redis_instance_t *inst = 0;
-        config_t         *cfg  = 0;
+        redis_instance_s *inst = 0;
+        config_s         *cfg  = 0;
 
         char *config_file = "etc/pgsql.lua";
         /* check( */

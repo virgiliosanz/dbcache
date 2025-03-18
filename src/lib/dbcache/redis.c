@@ -17,36 +17,36 @@ typedef struct redis_socket {
         struct redis_socket *next;
         enum { sockunconnected, sockconnected } state;
         void *conn;
-} redis_socket_t;
+} redis_socket_s;
 
 typedef struct redis_instance {
         time_t              connect_after;
-        redis_socket_t     *redis_pool;
-        redis_socket_t     *last_used;
-        const conf_redis_t *config;
-} redis_instance_t;
+        redis_socket_s     *redis_pool;
+        redis_socket_s     *last_used;
+        const conf_redis_s *config;
+} redis_instance_s;
 
 #define MAX_REDIS_SOCKS (1024)
 
-static int  init_socketpool(redis_instance_t *inst);
-static void free_pool(redis_instance_t *inst);
+static int  init_socketpool(redis_instance_s *inst);
+static void free_pool(redis_instance_s *inst);
 
-static int  connect_single_socket(redis_socket_t   *redisocket,
-                                  redis_instance_t *inst);
-static int  close_socket(redis_instance_t *inst, redis_socket_t *redisocket);
+static int  connect_single_socket(redis_socket_s   *redisocket,
+                                  redis_instance_s *inst);
+static int  close_socket(redis_instance_s *inst, redis_socket_s *redisocket);
 static void authenticate(redisContext *c, const sds usr, const sds pwd);
 
-static void *vcommand(redis_socket_t   *redisocket,
-                      redis_instance_t *instance,
+static void *vcommand(redis_socket_s   *redisocket,
+                      redis_instance_s *instance,
                       const char       *format,
                       va_list           ap);
 
-redis_instance_t *redis_pool_create(const conf_redis_t *config)
+redis_instance_s *redis_pool_create(const conf_redis_s *config)
 {
-        redis_instance_t *inst;
+        redis_instance_s *inst;
 
-        inst = malloc(sizeof(redis_instance_t));
-        memset(inst, 0, sizeof(redis_instance_t));
+        inst = malloc(sizeof(redis_instance_s));
+        memset(inst, 0, sizeof(redis_instance_s));
 
         /* Assign config */
         inst->config = config;
@@ -93,7 +93,7 @@ error:
         return NULL;
 }
 
-int redis_pool_destroy(redis_instance_t *inst)
+int redis_pool_destroy(redis_instance_s *inst)
 {
         if (inst == NULL) return -1;
 
@@ -106,9 +106,9 @@ int redis_pool_destroy(redis_instance_t *inst)
         return 0;
 }
 
-redis_socket_t *redis_get_socket(redis_instance_t *inst)
+redis_socket_s *redis_get_socket(redis_instance_s *inst)
 {
-        redis_socket_t *cur, *start;
+        redis_socket_s *cur, *start;
         int             tried_to_connect = 0;
         int             unconnected      = 0;
         int             rcode, locked;
@@ -134,7 +134,7 @@ redis_socket_t *redis_get_socket(redis_instance_t *inst)
                 } /* else we now have the lock */
                 else {
                         locked = 1;
-                        trace("obtained lock with handle %d", cur->id);
+                        debug("obtained lock with handle %d", cur->id);
                 }
 
                 if (cur->inuse == 1) {
@@ -247,7 +247,7 @@ redis_socket_t *redis_get_socket(redis_instance_t *inst)
         return NULL;
 }
 
-int redis_release_socket(redis_instance_t *inst, redis_socket_t *redisocket)
+int redis_release_socket(redis_instance_s *inst, redis_socket_s *redisocket)
 {
         int rcode;
 
@@ -274,14 +274,14 @@ int redis_release_socket(redis_instance_t *inst, redis_socket_t *redisocket)
                       redisocket->id,
                       rcode);
         } else {
-                trace("released lock with handle %d", redisocket->id);
+                debug("released lock with handle %d", redisocket->id);
         }
 
         return 0;
 }
 
-void *redis_command(redis_socket_t   *redisocket,
-                    redis_instance_t *inst,
+void *redis_command(redis_socket_s   *redisocket,
+                    redis_instance_s *inst,
                     const char       *format,
                     ...)
 {
@@ -293,8 +293,8 @@ void *redis_command(redis_socket_t   *redisocket,
         return reply;
 }
 
-int redis_append_command(redis_socket_t   *redisocket,
-                         redis_instance_t *inst,
+int redis_append_command(redis_socket_s   *redisocket,
+                         redis_instance_s *inst,
                          const char       *format,
                          ...)
 {
@@ -308,7 +308,7 @@ int redis_append_command(redis_socket_t   *redisocket,
         return ret;
 }
 
-const char *redis_errstr(const redis_socket_t *redisocket)
+const char *redis_errstr(const redis_socket_s *redisocket)
 {
         redisContext *c = (redisContext *)redisocket->conn;
         return c->errstr;
@@ -317,17 +317,17 @@ const char *redis_errstr(const redis_socket_t *redisocket)
 /***********************************************************
  * Helper functions
  ***********************************************************/
-static int init_socketpool(redis_instance_t *inst)
+static int init_socketpool(redis_instance_s *inst)
 {
         int             i, rcode;
         int             success = 0;
-        redis_socket_t *redisocket;
+        redis_socket_s *redisocket;
 
         inst->connect_after = 0;
         inst->redis_pool    = NULL;
 
         for (i = 0; i < inst->config->num_redis_socks; i++) {
-                redisocket        = malloc(sizeof(redis_socket_t));
+                redisocket        = malloc(sizeof(redis_socket_s));
                 redisocket->conn  = NULL;
                 redisocket->id    = i;
                 redisocket->state = sockunconnected;
@@ -365,10 +365,10 @@ error:
         return -1;
 }
 
-static void free_pool(redis_instance_t *inst)
+static void free_pool(redis_instance_s *inst)
 {
-        redis_socket_t *cur;
-        redis_socket_t *next;
+        redis_socket_s *cur;
+        redis_socket_s *next;
 
         for (cur = inst->redis_pool; cur; cur = next) {
                 next = cur->next;
@@ -387,8 +387,8 @@ static void free_pool(redis_instance_t *inst)
  * successful in connecting, set state to sockconnected.
  * - hh
  */
-static int connect_single_socket(redis_socket_t   *redisocket,
-                                 redis_instance_t *inst)
+static int connect_single_socket(redis_socket_s   *redisocket,
+                                 redis_instance_s *inst)
 {
         redisContext  *c;
         struct timeval timeout[2];
@@ -436,7 +436,7 @@ static int connect_single_socket(redis_socket_t   *redisocket,
         return -1;
 }
 
-static int close_socket(redis_instance_t *inst, redis_socket_t *redisocket)
+static int close_socket(redis_instance_s *inst, redis_socket_s *redisocket)
 {
         int rcode;
 
@@ -482,8 +482,8 @@ static void authenticate(redisContext *c, const sds usr, const sds pwd)
         }
 }
 
-static void *vcommand(redis_socket_t   *redisocket,
-                      redis_instance_t *inst,
+static void *vcommand(redis_socket_s   *redisocket,
+                      redis_instance_s *inst,
                       const char       *format,
                       va_list           ap)
 {
@@ -525,4 +525,4 @@ error:
         return reply;
 }
 
-void redis_flush(redis_socket_t *sock) { redisGetReply(sock->conn, NULL); }
+void redis_flush(redis_socket_s *sock) { redisGetReply(sock->conn, NULL); }

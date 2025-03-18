@@ -16,15 +16,15 @@
 typedef struct thread_data_t {
         size_t            n;
         pthread_t         thread;
-        redis_instance_t *inst;
+        redis_instance_s *inst;
 
-} thread_data_t;
+} thread_data_s;
 
 void *test_redis(void *data)
 {
-        thread_data_t *td = (thread_data_t *)data;
+        thread_data_s *td = (thread_data_s *)data;
 
-        redis_socket_t *sock = redis_get_socket(td->inst);
+        redis_socket_s *sock = redis_get_socket(td->inst);
         if (sock == NULL) {
                 printf("Could not obtain redis socket\n");
                 redis_pool_destroy(td->inst);
@@ -49,7 +49,7 @@ void *test_redis(void *data)
 
 int main(void)
 {
-        conf_redis_t conf = {.host                        = sdsnew("127.0.0.1"),
+        conf_redis_s conf = {.host                        = sdsnew("127.0.0.1"),
                              .port                        = 6379,
                              .username                    = NULL,
                              .password                    = NULL,
@@ -58,13 +58,13 @@ int main(void)
                              .num_redis_socks             = 20,
                              .connect_failure_retry_delay = 1};
 
-        redis_instance_t *inst = redis_pool_create(&conf);
+        redis_instance_s *inst = redis_pool_create(&conf);
         if (inst == NULL) {
                 printf("Could not create redis pool\n");
                 return EXIT_FAILURE;
         }
 
-        thread_data_t threads[NUM_THREADS];
+        thread_data_s threads[NUM_THREADS];
 
         for (int n = 0; n < NUM_THREADS; ++n) {
                 threads[n].n    = n;

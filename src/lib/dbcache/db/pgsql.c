@@ -99,26 +99,26 @@ typedef struct pgsql_data {
         sds stream;
 
         struct ahocorasick aho;
-} pg_data_t;
+} pg_data_s;
 
 #define pg_data_reset(data)                                                    \
         (data)->sql_found = false;                                             \
         sdsclear((data)->stream);
 
 static void pg_aho_callback(void *arg, struct aho_match_t *m);
-static void pg_aho_init(db_protocol_t *dbp);
+static void pg_aho_init(db_protocol_s *dbp);
 /** check if table list is not empty and does not contan reserved tables by
  * postgres */
-static bool valid_tables(const query_info_t *qi);
+static bool valid_tables(const query_info_s *qi);
 
-bool pgsql_alloc(db_protocol_t *dbp)
+bool pgsql_alloc(db_protocol_s *dbp)
 {
-        pg_data_t *data = 0;
+        pg_data_s *data = 0;
 
         error_if(dbp == NULL, error, "protocol struct is empty");
         error_if(dbp->cache == NULL, error, "no cache object created");
 
-        data = ALLOC_INIT(pg_data_t,
+        data = ALLOC_INIT(pg_data_s,
                           {.sql_found  = false,
                            .sql        = sdsempty(),
                            .was_cached = false,
@@ -140,12 +140,12 @@ error:
         return false;
 }
 
-void pgsql_free(db_protocol_t *dbp)
+void pgsql_free(db_protocol_s *dbp)
 {
         error_if(dbp == NULL, error, "dbp is empty");
         error_if(dbp->db.db_data == NULL, error, "db data is empty");
 
-        pg_data_t *data = dbp->db.db_data;
+        pg_data_s *data = dbp->db.db_data;
 
         sdsfree(data->sql);
         sdsfree(data->stream);
@@ -157,9 +157,9 @@ error:
         return;
 }
 
-void pgsql_client_req(db_protocol_t *dbp, const char *buff, size_t n)
+void pgsql_client_req(db_protocol_s *dbp, const char *buff, size_t n)
 {
-        pg_data_t *data = dbp->db.db_data;
+        pg_data_s *data = dbp->db.db_data;
 
         trace(SEP_D, "FROM CLIENT");
         debug_hexdump((uint8_t *)buff, n, 16);
@@ -177,8 +177,13 @@ void pgsql_client_req(db_protocol_t *dbp, const char *buff, size_t n)
                 if (valid_tables(dbp->session.qi)) {
                         // Previous session wasn't cached -> call lua
                         if (!data->was_cached) {
-                                cache_store_fingerprint(dbp->cache,
-                                                        dbp->session.qi);
+                                if (!cache_fingerprint_stored(
+                                        dbp->cache, dbp->session.qi)) {
+                                        cache_store_fingerprint(
+                                            dbp->cache, dbp->session.qi);
+                                        // TODO: Create timestamps for
+                                        // fingerprint
+                                }
                                 lua_exec_callback(dbp);
                         }
                 }
@@ -186,6 +191,7 @@ void pgsql_client_req(db_protocol_t *dbp, const char *buff, size_t n)
                 // Create new session
                 db_protocol_new_session(dbp);
                 query_parse(dbp->session.qi, data->sql);
+                trace("New session: sql: %s", data->sql);
 
                 // If the new query has internal tables do not check the cache
                 if (valid_tables(dbp->session.qi)) {
@@ -193,12 +199,13 @@ void pgsql_client_req(db_protocol_t *dbp, const char *buff, size_t n)
                         data->was_cached = cache_aside(
                             dbp->cache, dbp->session.qi, dbp->net.client_bev);
                         if (data->was_cached) {
+                                trace("HIT!!!");
                                 goto cached;
                         }
                 }
         }
 
-        trace("not cached request");
+        trace("MISS!!");
         bufferevent_write(dbp->net.server_bev, buff, n);
         return;
 
@@ -207,7 +214,7 @@ cached:
         return;
 }
 
-void pgsql_server_req(db_protocol_t *dbp, const char *buff, size_t n)
+void pgsql_server_req(db_protocol_s *dbp, const char *buff, size_t n)
 {
         bufferevent_write(dbp->net.client_bev, buff, n);
         debug(SEP_D, "FROM SERVER");
@@ -222,7 +229,7 @@ static void pg_aho_callback(void *arg, struct aho_match_t *m)
 {
         error_if(arg == NULL, error, "no data comming....");
 
-        pg_data_t *data = (pg_data_t *)arg;
+        pg_data_s *data = (pg_data_s *)arg;
         if (data->sql_found) return;
 
         data->sql_found = true;
@@ -235,7 +242,7 @@ static void pg_aho_callback(void *arg, struct aho_match_t *m)
               m->id,
               m->pos,
               m->len);
-        trace("[aho_callback] SQL: '%s'\n", data->sql);
+        debug("[aho_callback] SQL: '%s'\n", data->sql);
 
 error:
         return;
@@ -247,9 +254,9 @@ error:
  * ============================================================
  */
 
-static void pg_aho_init(db_protocol_t *dbp)
+static void pg_aho_init(db_protocol_s *dbp)
 {
-        pg_data_t *data = 0;
+        pg_data_s *data = 0;
         error_if(dbp == NULL, error, "protocol data is empty");
         error_if(dbp->db.db_data == NULL, error, "db brand data is empty");
         error_if(dbp->db.sql_stmts == NULL, error, "sql stmts list is empty");
@@ -273,7 +280,7 @@ error:
         return;
 }
 
-static bool valid_tables(const query_info_t *qi)
+static bool valid_tables(const query_info_s *qi)
 {
         if (sds_array_len(qi->tables) == 0) return false;
 

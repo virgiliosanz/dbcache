@@ -5,6 +5,7 @@
 #include <dbcache/config.h>
 #include <dbcache/query.h>
 #include <dbcache/redis.h>
+#include <dbcache/redis_keys.h>
 
 /**
  * Define the max number of streams that we can process
@@ -20,7 +21,7 @@
 typedef struct cache_data {
         size_t n; // number of streams to be sent to the client from cache
         size_t ids[MAX_STREAMS]; // streams from server orderer
-} cache_data_t;
+} cache_data_s;
 
 /**
  * It is the basic cache data:
@@ -32,9 +33,10 @@ typedef struct cache_data {
  * cache_has_internal_tables...
  */
 typedef struct cache {
-        redis_instance_t *inst;   // redis pool instance
+        redis_instance_s *inst;   // redis pool instance
         const sds         prefix; // redis prefix for this "proxy"
 
+        // define the keys here so we can reuse and delete all at once
         sds key_query;
         sds key_fingerprint;
         sds key_queries_in_fingerprint;
@@ -45,32 +47,31 @@ typedef struct cache {
 
         // Lua Setup
         lua_State             *lua;
-        const conf_callback_t *lua_cbs[QUERY_TYPES_N];
-} cache_t;
+        const conf_callback_s *lua_cbs[QUERY_TYPES_N];
+} cache_s;
 
-cache_t *cache_new(const config_t *cfg, redis_instance_t *inst);
-void     cache_free(cache_t *cache);
+cache_s *cache_new(const config_s *cfg, redis_instance_s *inst);
+void     cache_free(cache_s *cache);
 
 // Expects a list of tables in a string....
-bool cache_query_stored(cache_t *cache, const query_info_t *qi);
-bool cache_is_cacheable(cache_t *cache, const query_info_t *qi);
+bool cache_query_stored(cache_s *cache, const query_info_s *qi);
+bool cache_fingerprint_stored(cache_s *cache, const query_info_s *qi);
 
-bool cache_aside(cache_t            *cache,
-                 const query_info_t *qi,
+bool cache_is_cacheable(cache_s *cache, const query_info_s *qi);
+
+bool cache_aside(cache_s            *cache,
+                 const query_info_s *qi,
                  struct bufferevent *client_bev);
 
 // ============================================================
 // Callbacks to be exported to lua on lua.[ch]
-void cache_store_query(cache_t            *cache,
-                       const query_info_t *qi,
-                       const sds_array_t  *streams,
+void cache_store_query(cache_s            *cache,
+                       const query_info_s *qi,
+                       const sds_array_s  *streams,
                        const double        duration_millis,
                        const size_t        ttl);
-void cache_store_fingerprint(cache_t *cache, const query_info_t *qi);
+void cache_store_fingerprint(cache_s *cache, const query_info_s *qi);
 
-void cache_clean_for_table(cache_t *cache, const char *table_name);
-void cache_clean_for_fingerprint(cache_t *cache, const char *fingerprint);
-void cache_clean_query(cache_t *cache, const query_info_t *qi);
-
-// ============================================================
-// Monitoring?
+void cache_clean_for_table(cache_s *cache, const char *table_name);
+void cache_clean_for_fingerprint(cache_s *cache, const char *fingerprint);
+void cache_clean_query(cache_s *cache, const query_info_s *qi);

@@ -18,28 +18,28 @@ static char *CB_NAMES[] = {"on_unknown",
                            "on_procedure"};
 
 // Helper functions
-static config_t *conf_read_lua(lua_State *L);
+static config_s *conf_read_lua(lua_State *L);
 
-static void read_redis_config(lua_State *L, conf_redis_t *redis);
-static void read_proxy_config(lua_State *L, conf_proxy_t *proxy);
-static void read_debug_config(lua_State *L, conf_debug_t *debug);
+static void read_redis_config(lua_State *L, conf_redis_s *redis);
+static void read_proxy_config(lua_State *L, conf_proxy_s *proxy);
+static void read_debug_config(lua_State *L, conf_debug_s *debug);
 
-static void read_callbacks_config(lua_State *L, conf_callback_t cb[]);
-static void free_callbacks(config_t *cfg);
+static void read_callbacks_config(lua_State *L, conf_callback_s cb[]);
+static void free_callbacks(config_s *cfg);
 
-static void load_lua_cb_script(lua_State *L, conf_callback_t *cb);
-static void load_lua_scripts(config_t *cfg);
+static void load_lua_cb_script(lua_State *L, conf_callback_s *cb);
+static void load_lua_scripts(config_s *cfg);
 
 static time_t modified_time_for_file(const char *filename);
 
-static void print_config(config_t *cfg);
+static void print_config(config_s *cfg);
 
-config_t *conf_load(const char *file)
+config_s *conf_load(const char *file)
 {
         lua_State *L = lua_load_script(file);
         error_if(L == NULL, error, "getting lua state");
 
-        config_t *cfg = conf_read_lua(L);
+        config_s *cfg = conf_read_lua(L);
         error_if(cfg == NULL, error, "error reading config from lua");
 
         // register exported c functions
@@ -52,7 +52,7 @@ error:
         return NULL;
 }
 
-void conf_reload_callbacks(config_t *cfg)
+void conf_reload_callbacks(config_s *cfg)
 {
         time_t mtime = 0;
 
@@ -71,7 +71,7 @@ void conf_reload_callbacks(config_t *cfg)
         }
 }
 
-void conf_free(config_t *cfg)
+void conf_free(config_s *cfg)
 {
         sdsfree(cfg->redis.host);
         sdsfree(cfg->redis.username);
@@ -94,13 +94,13 @@ void conf_free(config_t *cfg)
  * HELPER FUNCTIONS
  ******************************************/
 /**
- * Reads lua config and fills the config_t structure into the global var
+ * Reads lua config and fills the config_s structure into the global var
  */
-static config_t *conf_read_lua(lua_State *L)
+static config_s *conf_read_lua(lua_State *L)
 {
         error_if(L == NULL, error, "lua object is null");
 
-        config_t *cfg = ALLOC_INIT(config_t, {.lua = L});
+        config_s *cfg = ALLOC_INIT(config_s, {.lua = L});
         error_if(cfg == NULL, error, "not enough memory");
 
         lua_getglobal(L, "Config");
@@ -108,7 +108,7 @@ static config_t *conf_read_lua(lua_State *L)
         lua_pushnil(L);
         lua_pop(L, 1);
 
-        // trace("lua - reading redis config");
+        debug("lua - reading redis config");
         lua_getfield(L, -1, "redis");
         if (lua_istable(L, -1)) {
                 read_redis_config(L, &cfg->redis);
@@ -117,7 +117,7 @@ static config_t *conf_read_lua(lua_State *L)
         }
         lua_pop(L, 1);
 
-        // trace("lua - reading proxy config");
+        debug("lua - reading proxy config");
         lua_getfield(L, -1, "proxy");
         if (lua_istable(L, -1)) {
                 read_proxy_config(L, &cfg->proxy);
@@ -126,7 +126,7 @@ static config_t *conf_read_lua(lua_State *L)
         }
         lua_pop(L, 1);
 
-        // trace("lua - reading debug config");
+        debug("lua - reading debug config");
         lua_getfield(L, -1, "debug");
         if (lua_istable(L, -1)) {
                 read_debug_config(L, &cfg->debug);
@@ -135,7 +135,7 @@ static config_t *conf_read_lua(lua_State *L)
         }
         lua_pop(L, 1);
 
-        // trace("lua - reading callbacks config");
+        debug("lua - reading callbacks config");
         lua_getfield(L, -1, "callbacks");
         if (lua_istable(L, -1)) {
                 read_callbacks_config(L, cfg->callbacks);
@@ -146,7 +146,7 @@ static config_t *conf_read_lua(lua_State *L)
 
         lua_pop(L, 1);
 
-        // trace("lua - reading callback scripts");
+        debug("lua - reading callback scripts");
         load_lua_scripts(cfg);
 
         info("lua - read configuration complete");
@@ -172,7 +172,7 @@ error:
         field = luaL_checkinteger(L, -1);                                      \
         lua_pop(L, 1);
 
-static void read_redis_config(lua_State *L, conf_redis_t *redis)
+static void read_redis_config(lua_State *L, conf_redis_s *redis)
 {
         GET_STRING(redis->host, "host");
         GET_INT(redis->port, "port");
@@ -187,7 +187,7 @@ static void read_redis_config(lua_State *L, conf_redis_t *redis)
 }
 
 // Función para leer la configuración de "proxy"
-static void read_proxy_config(lua_State *L, conf_proxy_t *proxy)
+static void read_proxy_config(lua_State *L, conf_proxy_s *proxy)
 {
         GET_STRING(proxy->listen_addr, "listen_addr");
         GET_INT(proxy->listen_port, "listen_port");
@@ -197,7 +197,7 @@ static void read_proxy_config(lua_State *L, conf_proxy_t *proxy)
         GET_STRING(proxy->db_version, "db_version");
 }
 
-static void read_debug_config(lua_State *L, conf_debug_t *debug)
+static void read_debug_config(lua_State *L, conf_debug_s *debug)
 {
         // GET_STRING(debug->logs_path, "logs_path");
         GET_INT(debug->verbosity, "verbosity");
@@ -216,7 +216,7 @@ time_t modified_time_for_file(const char *filename)
 }
 
 // Función para leer las referencias de "callbacks"
-static void read_callbacks_config(lua_State *L, conf_callback_t cb[])
+static void read_callbacks_config(lua_State *L, conf_callback_s cb[])
 {
         for (size_t i = 0; i < QUERY_TYPES_N; i++) {
                 lua_getfield(L, -1, CB_NAMES[i]);
@@ -229,7 +229,7 @@ static void read_callbacks_config(lua_State *L, conf_callback_t cb[])
         }
 }
 
-static void load_lua_cb_script(lua_State *L, conf_callback_t *cb)
+static void load_lua_cb_script(lua_State *L, conf_callback_s *cb)
 {
         // No callback file to be read....
         if (!cb->lua_file) return;
@@ -259,14 +259,14 @@ error:
 /**
  * Load or reload the callbacks scripts
  */
-static void load_lua_scripts(config_t *cfg)
+static void load_lua_scripts(config_s *cfg)
 {
         for (size_t i = 0; i < QUERY_TYPES_N; i++) {
                 load_lua_cb_script(cfg->lua, &cfg->callbacks[i]);
         }
 }
 
-static void free_callbacks(config_t *cfg)
+static void free_callbacks(config_s *cfg)
 {
         for (size_t i = 0; i < QUERY_TYPES_N; i++) {
                 sdsfree(cfg->callbacks[i].lua_file);
@@ -274,7 +274,7 @@ static void free_callbacks(config_t *cfg)
         }
 }
 
-static void print_config(config_t *cfg)
+static void print_config(config_s *cfg)
 {
         info("Redis:");
         info("  Host: %s", cfg->redis.host);

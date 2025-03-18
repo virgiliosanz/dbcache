@@ -11,9 +11,9 @@
 typedef struct complex {
         int pos;
         sds s;
-} complex_t;
+} complex_s;
 
-void complex_free(complex_t *c)
+void complex_free(complex_s *c)
 {
         if (!c) {
                 return;
@@ -29,14 +29,14 @@ char *test_array(void)
         size_t N = 100, M = 250, i = 0;
         sds    s;
 
-        complex_t *c = 0;
-        array_define(complex_t *) ca;
-        array_init(complex_t *, ca, 100);
+        complex_s *c = 0;
+        array_define(complex_s *) ca;
+        array_init(complex_s *, ca, 100);
 
         trace("Creating array");
         for (i = 0; i < N; i++) {
                 s = sdscatprintf(sdsempty(), "Hola %zu", i);
-                c = ALLOC_INIT(complex_t, {.pos = i, .s = s});
+                c = ALLOC_INIT(complex_s, {.pos = i, .s = s});
 
                 /* trace("array push - %zu n=%zu m=%zu '%s'", i, ca.n, ca.m, s);
                  */
@@ -58,7 +58,7 @@ char *test_array(void)
         trace("Creating array");
         for (i = 0; i < M; i++) {
                 s = sdscatprintf(sdsempty(), "Adios %zu", i);
-                c = ALLOC_INIT(complex_t, {.pos = i, .s = s});
+                c = ALLOC_INIT(complex_s, {.pos = i, .s = s});
                 array_push(ca, c);
         }
 

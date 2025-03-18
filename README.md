@@ -1,6 +1,6 @@
 # NOTES
 
-http://www.embedded.com/design/programming-languages-and-tools/4215552/Seventeen-steps-to-safer-C-code
+https://www.embedded.com/seventeen-steps-to-safer-c-code
 http://c.learncodethehardway.org/book/
 
 # INSTALL

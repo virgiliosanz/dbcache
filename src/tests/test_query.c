@@ -8,7 +8,7 @@
 
 #include "config_tests.h"
 
-void print_query_info(const query_info_t *qi)
+void print_query_info(const query_info_s *qi)
 {
         trace("QUERY: \n%s", qi->query);
         trace("NORMALIZED: \n%s", qi->normalized);
@@ -24,9 +24,9 @@ void print_query_info(const query_info_t *qi)
 
 char *test_query(void)
 {
-        query_info_t   *qi;
+        query_info_s   *qi;
         size_t          found      = 0;
-        test_queries_t *test_query = test_queries;
+        test_queries_s *test_query = test_queries;
 
         qi = query_info_alloc();
 

@@ -4,7 +4,7 @@
 #include <core/minunit.h>
 #include <core/sds.h>
 
-/* static void sds_array_debug(const sds_array_t *sa) */
+/* static void sds_array_debug(const sds_array_s *sa) */
 /* { */
 /*     for (size_t i = 0; i < sds_array_len(sa); i++) { */
 /*         debug("%zu: '%s'", i, sds_array_get(sa, i)); */
@@ -14,7 +14,7 @@
 
 char *test_sds_array(void)
 {
-        sds_array_t *sa;
+        sds_array_s *sa;
         sds          s;
         size_t       n = 200;
 

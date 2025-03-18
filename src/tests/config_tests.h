@@ -3,9 +3,9 @@
 typedef struct test_queries {
         char *query;
         char *tables[5];
-} test_queries_t;
+} test_queries_s;
 
-test_queries_t test_queries[] = {
+test_queries_s test_queries[] = {
     {.query = "select * from users", .tables = {"users", 0}},
     {.query  = "SELECT \n"
                " c.name AS customer_name,\n"

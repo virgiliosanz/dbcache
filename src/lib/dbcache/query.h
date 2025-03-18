@@ -17,20 +17,20 @@ typedef enum query_type {
         QT_ALTER,
         QT_DROP,
         QT_PROCEDURE,
-} query_type_t;
+} query_type_e;
 
 extern const char *QUERY_TYPE_TO_STRING[];
 
 typedef struct query_info {
-        query_type_t type;
+        query_type_e type;
         sds          query;
         sds          normalized;
         char         key[HASH_KEY_SIZE + 1];
         char         fingerprint[HASH_KEY_SIZE + 1];
-        sds_array_t *tables;
-} query_info_t;
+        sds_array_s *tables;
+} query_info_s;
 
-query_info_t *query_info_alloc(void);
-query_info_t *query_info_copy(const query_info_t *qi);
-void          query_parse(query_info_t *qi, char *query);
-void          query_info_free(query_info_t *qi);
+query_info_s *query_info_alloc(void);
+query_info_s *query_info_copy(const query_info_s *qi);
+void          query_parse(query_info_s *qi, char *query);
+void          query_info_free(query_info_s *qi);

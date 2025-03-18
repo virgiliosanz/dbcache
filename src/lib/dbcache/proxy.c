@@ -1,4 +1,3 @@
-#include "redis.h"
 #include <arpa/inet.h>
 #include <core/macros.h>
 #include <event2/bufferevent.h>
@@ -16,6 +15,7 @@
 #include <dbcache/config.h>
 #include <dbcache/db/common.h>
 #include <dbcache/proxy.h>
+#include <dbcache/redis.h>
 
 static void accept_cb(struct evconnlistener *listener,
                       evutil_socket_t        fd,
@@ -31,7 +31,7 @@ static void server_event_cb(struct bufferevent *bev, short events, void *ctx);
 static void signal_cb(evutil_socket_t sig, short events, void *user_data);
 static void get_ip_and_port(struct sockaddr *sa, char *ip_str, int *port);
 
-void proxy_serve(const config_t *cfg, redis_instance_t *inst)
+void proxy_serve(const config_s *cfg, redis_instance_s *inst)
 {
         struct sockaddr_in     sin;
         struct event          *signal_event;
@@ -41,7 +41,7 @@ void proxy_serve(const config_t *cfg, redis_instance_t *inst)
         error_if(cfg == NULL, error, "Configuration is empty!!!");
         error_if(inst == NULL, error, "No redis connection!!!");
 
-        proxy_t proxy = {
+        proxy_s proxy = {
             .last_conn = -1, .live_conns = 0, .cfg = cfg, .inst = inst};
 
         base = event_base_new();
@@ -91,7 +91,7 @@ static void accept_cb(struct evconnlistener *listener,
 {
         UNUSED(len);
 
-        proxy_t *proxy = (proxy_t *)ptr;
+        proxy_s *proxy = (proxy_s *)ptr;
         error_if(proxy == NULL, error, "error getting proxy info");
 
         // Buffer events for client and server socket
@@ -110,7 +110,7 @@ static void accept_cb(struct evconnlistener *listener,
         // Creating new session with protocol for db
         proxy->live_conns++;
         proxy->last_conn++;
-        db_protocol_t *dbp =
+        db_protocol_s *dbp =
             db_protocol_new(proxy->last_conn, proxy, client_bev, server_bev);
         error_if(dbp == NULL, error, "creating protocol structure");
 
@@ -139,7 +139,7 @@ static void accept_cb(struct evconnlistener *listener,
             server_bev, (struct sockaddr *)&server_addr, sizeof(server_addr));
 
         // All done
-        trace("New connection %d created!", dbp->net.conn_id);
+        debug("New connection %d created!", dbp->net.conn_id);
 
 error:
         return;
@@ -147,13 +147,13 @@ error:
 
 static void client_read_cb(struct bufferevent *bev, void *ctx)
 {
-        db_protocol_t *dbp = ctx;
+        db_protocol_s *dbp = ctx;
         char           buffer[PROXY_BUFFER_SIZE + 1];
         size_t         n;
         while ((n = bufferevent_read(bev, buffer, PROXY_BUFFER_SIZE)) > 0) {
-                /* trace("conn_id %d: reading %zu bytes from client", */
-                /*       dbp->net.conn_id, */
-                /*       n); */
+                debug("conn_id %d: reading %zu bytes from client",
+                      dbp->net.conn_id,
+                      n);
                 dbp->db.client_req(dbp, buffer, n);
         }
 }
@@ -168,11 +168,11 @@ static void client_event_cb(struct bufferevent *bev, short events, void *ctx)
         }
         if (events & (BEV_EVENT_EOF | BEV_EVENT_ERROR)) {
                 // free connection
-                db_protocol_t *dbp = 0;
+                db_protocol_s *dbp = 0;
                 error_if(ctx == NULL, error, "context is null");
 
-                dbp            = (db_protocol_t *)ctx;
-                proxy_t *proxy = dbp->net.proxy;
+                dbp            = (db_protocol_s *)ctx;
+                proxy_s *proxy = dbp->net.proxy;
 
                 if (dbp->net.proxy->live_conns > 0) {
                         info("Drop connection %d from %s on port %d. current "
@@ -199,13 +199,13 @@ error:
 
 static void server_read_cb(struct bufferevent *bev, void *ctx)
 {
-        db_protocol_t *dbp = ctx;
+        db_protocol_s *dbp = ctx;
         char           buffer[PROXY_BUFFER_SIZE + 1];
         size_t         n;
         while ((n = bufferevent_read(bev, buffer, PROXY_BUFFER_SIZE)) > 0) {
-                /* trace("conn_id %d: reading %zu bytes from client", */
-                /*       dbp->net.conn_id, */
-                /*       n); */
+                debug("conn_id %d: reading %zu bytes from client",
+                      dbp->net.conn_id,
+                      n);
                 dbp->db.server_req(dbp, buffer, n);
         }
 }
@@ -220,7 +220,7 @@ static void server_event_cb(struct bufferevent *bev, short events, void *ctx)
                 error("DB Server down!!");
         }
         if (events & (BEV_EVENT_EOF | BEV_EVENT_ERROR)) {
-                trace("Attemping to close connection to server");
+                debug("Attemping to close connection to server");
                 // Free the bufferevent structures
                 //  https://stackoverflow.com/questions/31688709/knowing-all-callbacks-have-run-with-libevent-and-bufferevent-free
                 bufferevent_setcb(bev, NULL, NULL, NULL, NULL);

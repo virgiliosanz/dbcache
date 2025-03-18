@@ -9,7 +9,7 @@
 #include <time.h>
 
 const char *DBG_LEVEL_TO_S[] = {"ERROR", "WARN", "INFO", "TRACE", "DEBUG"};
-dbg_level_t DBG_LEVEL        = dbg_level_info;
+dbg_level_s DBG_LEVEL        = dbg_level_info;
 
 const char *dbg_time(void)
 {

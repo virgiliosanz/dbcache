@@ -25,13 +25,13 @@ const char *QUERY_TYPE_TO_STRING[] = {"unknown",
 
 #define QI_NULL_ERR "query_info is null"
 
-static void hash_query(query_info_t *qi);
-static void fingerprint_query(query_info_t *qi);
-static void normalize_query(query_info_t *qi);
-static void query_info_reset(query_info_t *qi);
-static void fill_type_and_tables(query_info_t *qi);
+static void hash_query(query_info_s *qi);
+static void fingerprint_query(query_info_s *qi);
+static void normalize_query(query_info_s *qi);
+static void query_info_reset(query_info_s *qi);
+static void fill_type_and_tables(query_info_s *qi);
 
-void query_parse(query_info_t *qi, char *query)
+void query_parse(query_info_s *qi, char *query)
 {
         error_if(qi == NULL, error, QI_NULL_ERR);
         error_if(query == NULL, error, "query is empty");
@@ -48,10 +48,10 @@ error:
         return;
 }
 
-query_info_t *query_info_alloc(void)
+query_info_s *query_info_alloc(void)
 {
-        query_info_t *qi =
-            ALLOC_INIT(query_info_t,
+        query_info_s *qi =
+            ALLOC_INIT(query_info_s,
                        {
                            .type           = QT_UNKNOWN,
                            .query          = sdsempty(),
@@ -72,9 +72,9 @@ error:
         return NULL;
 }
 
-query_info_t *query_info_copy(const query_info_t *qi)
+query_info_s *query_info_copy(const query_info_s *qi)
 {
-        query_info_t *copy = query_info_alloc();
+        query_info_s *copy = query_info_alloc();
         error_if(copy == NULL, error, "no memory");
 
         copy->type       = qi->type;
@@ -91,7 +91,7 @@ error:
         return NULL;
 }
 
-void query_info_free(query_info_t *qi)
+void query_info_free(query_info_s *qi)
 {
         if (!qi) return;
 
@@ -105,7 +105,7 @@ void query_info_free(query_info_t *qi)
  * helper functions
  */
 
-static void query_info_reset(query_info_t *qi)
+static void query_info_reset(query_info_s *qi)
 {
         error_if(qi == NULL, error, QI_NULL_ERR);
 
@@ -120,7 +120,7 @@ error:
         return;
 }
 
-static void hash_query(query_info_t *qi)
+static void hash_query(query_info_s *qi)
 {
         error_if(qi == NULL, error, QI_NULL_ERR);
 
@@ -131,7 +131,7 @@ error:
         return;
 }
 
-static void fingerprint_query(query_info_t *qi)
+static void fingerprint_query(query_info_s *qi)
 {
         PgQueryFingerprintResult result = {0};
         error_if(qi == NULL, error, QI_NULL_ERR);
@@ -153,7 +153,7 @@ error:
         return;
 }
 
-static void normalize_query(query_info_t *qi)
+static void normalize_query(query_info_s *qi)
 {
         PgQueryNormalizeResult result = {0};
         error_if(qi == NULL, error, QI_NULL_ERR);
@@ -173,7 +173,7 @@ error:
         return;
 }
 
-static void fill_type_and_tables(query_info_t *qi)
+static void fill_type_and_tables(query_info_s *qi)
 {
         jsmntok_t          t[MAX_JSON_TOKENS];
         jsmn_parser        parser     = {0};
@@ -182,7 +182,7 @@ static void fill_type_and_tables(query_info_t *qi)
 
         error_if(qi == NULL, error, QI_NULL_ERR);
 
-        trace("Parsing: \n%s", qi->query);
+        debug("Parsing: \n%s", qi->query);
 
         result = pg_query_parse(qi->query);
         error_if(result.error,

@@ -14,26 +14,27 @@
 #pragma once
 
 #include <dbcache/config.h>
+#include <hiredis.h>
 
-typedef struct redis_socket   redis_socket_t;
-typedef struct redis_instance redis_instance_t;
+typedef struct redis_socket   redis_socket_s;
+typedef struct redis_instance redis_instance_s;
 
 /* Functions */
-redis_instance_t *redis_pool_create(const conf_redis_t *config);
-int               redis_pool_destroy(redis_instance_t *instance);
+redis_instance_s *redis_pool_create(const conf_redis_s *config);
+int               redis_pool_destroy(redis_instance_s *instance);
 
-redis_socket_t *redis_get_socket(redis_instance_t *instance);
-int             redis_release_socket(redis_instance_t *instance,
-                                     redis_socket_t   *redisocket);
+redis_socket_s *redis_get_socket(redis_instance_s *instance);
+int             redis_release_socket(redis_instance_s *instance,
+                                     redis_socket_s   *redisocket);
 
-void *redis_command(redis_socket_t   *redisocket,
-                    redis_instance_t *instance,
+void *redis_command(redis_socket_s   *redisocket,
+                    redis_instance_s *instance,
                     const char       *format,
                     ...);
-int   redis_append_command(redis_socket_t   *redisocket,
-                           redis_instance_t *instance,
+int   redis_append_command(redis_socket_s   *redisocket,
+                           redis_instance_s *instance,
                            const char       *format,
                            ...);
 
-const char *redis_errstr(const redis_socket_t *redisocket);
-void        redis_flush(redis_socket_t *sock);
+const char *redis_errstr(const redis_socket_s *redisocket);
+void        redis_flush(redis_socket_s *sock);

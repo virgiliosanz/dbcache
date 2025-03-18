@@ -11,62 +11,62 @@ services:
       - POSTGRES_USER=dbcache
       - POSTGRES_DB=dbcache
 
-  mysql:
-    container_name: mysql
-    # image: mariadb:latest
-    image: mysql:latest
-    restart: always
-    ports:
-      - 3306:3306
-    volumes:
-      - my-volume:/var/lib/mysql
-    environment:
-      MYSQL_ROOT_PASSWORD: Db.Cache.12345
-      MYSQL_DATABASE: dbcache
-
-  mssql:
-    container_name: sql-server
-    image: mcr.microsoft.com/mssql/server:2022-latest
-    # image: mcr.microsoft.com/mssql/server:2017-latest
-    # image: mcr.microsoft.com/mssql/server:2017-CU11-ubuntu
-    restart: always
-    privileged: true
-    environment:
-      ACCEPT_EULA: "Y"
-      SA_PASSWORD: "Db.Cache.12345"
-    ports:
-      - 1433:1433
-    volumes:
-      - mssql-volume:/var/opt/mssql
-
-  oracle-xe:
-    container_name: oracle-xe
-    # image: gvenzl/oracle-xe:latest
-    image: gvenzl/oracle-free:latest
-    restart: always
-    privileged: true
-    environment:
-      ORACLE_ALLOW_REMOTE: "true"
-      ORACLE_PASSWORD: "Db.Cache.12345"
-    ports:
-      - 1521:1521
-    volumes:
-      - oraclexe-volume:/opt/oracle/oradata
-
-  ibm-db2:
-    container_name: ibm-db2
-    image: ibmcom/db2:latest
-    restart: always
-    privileged: true
-    environment:
-      LICENSE: "accept"
-      DB2INST1_PASSWORD: "Db.Cache.12345"
-      DBNAME: testdb
-    ports:
-      - 50000:50000
-    volumes:
-      - ibmdb2-volume:/database
-
+  # mysql:
+  #   container_name: mysql
+  #   # image: mariadb:latest
+  #   image: mysql:latest
+  #   restart: always
+  #   ports:
+  #     - 3306:3306
+  #   volumes:
+  #     - my-volume:/var/lib/mysql
+  #   environment:
+  #     MYSQL_ROOT_PASSWORD: Db.Cache.12345
+  #     MYSQL_DATABASE: dbcache
+  #
+  # mssql:
+  #   container_name: sql-server
+  #   image: mcr.microsoft.com/mssql/server:2022-latest
+  #   # image: mcr.microsoft.com/mssql/server:2017-latest
+  #   # image: mcr.microsoft.com/mssql/server:2017-CU11-ubuntu
+  #   restart: always
+  #   privileged: true
+  #   environment:
+  #     ACCEPT_EULA: "Y"
+  #     SA_PASSWORD: "Db.Cache.12345"
+  #   ports:
+  #     - 1433:1433
+  #   volumes:
+  #     - mssql-volume:/var/opt/mssql
+  #
+  # oracle-xe:
+  #   container_name: oracle-xe
+  #   # image: gvenzl/oracle-xe:latest
+  #   image: gvenzl/oracle-free:latest
+  #   restart: always
+  #   privileged: true
+  #   environment:
+  #     ORACLE_ALLOW_REMOTE: "true"
+  #     ORACLE_PASSWORD: "Db.Cache.12345"
+  #   ports:
+  #     - 1521:1521
+  #   volumes:
+  #     - oraclexe-volume:/opt/oracle/oradata
+  #
+  # ibm-db2:
+  #   container_name: ibm-db2
+  #   image: ibmcom/db2:latest
+  #   restart: always
+  #   privileged: true
+  #   environment:
+  #     LICENSE: "accept"
+  #     DB2INST1_PASSWORD: "Db.Cache.12345"
+  #     DBNAME: testdb
+  #   ports:
+  #     - 50000:50000
+  #   volumes:
+  #     - ibmdb2-volume:/database
+  #
   redis:
     container_name: redis
     image: redis/redis-stack:latest

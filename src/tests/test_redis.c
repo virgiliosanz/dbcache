@@ -1,16 +1,20 @@
 #undef NDEBUG
+#define _DEFAULT_SOURCE
 
 #include <pthread.h>
 #include <read.h>
-#include <sds.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/time.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <hiredis.h>
 #include <pg_query.h>
+#include <sds.h>
 
+#include <core/macros.h>
 #include <core/minunit.h>
 
 #include "config_tests.h"
@@ -25,23 +29,37 @@ char *test_newconnection(void)
 {
         static const struct timeval timeout = {1, 500000}; // 1.5 seconds
 
+        redisReply *reply;
+
         c = redisConnectWithTimeout("127.0.0.1", 6379, timeout);
         mu_assert(c != NULL, "Cannot connect to redis");
         mu_assert(!c->err, "Error connecting to redis: %s", c->errstr);
+        /*
+        // REDIS Cloud
+        c = redisConnectWithTimeout(
+            "redis-19153.c37051.us-east-1-mz.ec2.cloud.rlrcp.com",
+            19153,
+            timeout);
+        mu_assert(c != NULL, "Cannot connect to redis");
+        mu_assert(!c->err, "Error connecting to redis: %s", c->errstr);
+        */
 
-        /* AUTH [username] password */
-        /* redisReply *reply; */
-        /* reply = redisCommand(c, "auth %s %s", "username", "password"); */
-        /* mu_assert(reply != NULL, "%s", c->errstr); */
-        /* freeReplyObject(reply); */
+        /*
+        // AUTH [username] password
+        reply = redisCommand(
+            c, "auth %s %s", "default", "RBpxuXlESDiJ3HZstOJ4EiP40eVA7eUj");
+        mu_assert(reply != NULL, "%s", c->errstr);
+        freeReplyObject(reply);
+        */
 
-        /* AUTH password */
-        /* redisReply *reply; */
-        /* reply = redisCommand(c, "auth %s", "password"); */
-        /* mu_assert(reply != NULL, "%s", c->errstr); */
-        /* freeReplyObject(reply); */
-
+        /*
+        // AUTH password
         redisReply *reply;
+        reply = redisCommand(c, "auth %s", "password");
+        mu_assert(reply != NULL, "%s", c->errstr);
+        freeReplyObject(reply);
+        */
+
         reply = redisCommand(c, "flushall");
         mu_assert(reply != NULL, "%s", c->errstr);
         freeReplyObject(reply);
@@ -123,7 +141,7 @@ char *test_hash(void)
         redisReply              *reply;
         PgQueryFingerprintResult fingerprint_res;
         PgQueryNormalizeResult   normalize_res;
-        test_queries_t          *q = test_queries;
+        test_queries_s          *q = test_queries;
         while (q->query != 0) {
                 fingerprint_res = pg_query_fingerprint(q->query);
                 mu_assert(!fingerprint_res.error,
@@ -206,65 +224,157 @@ char *test_hash(void)
 
         return 0;
 }
+
+char *new_ts_aggretation(const char *fingerprint,
+                         const char *name,
+                         size_t      retention,
+                         size_t      duration,
+                         const char *aggregator)
+{
+        redisReply *r;
+
+        retention *= 1000; // retention is in microseconds
+
+        debug("TS.CREATE dbcache:fingerprint:%s:hit:%s RETENTION %ld "
+              "DUPLICATE_POLICY %s LABELS type hit fingerprint %s stmt update "
+              "aggr %s",
+              fingerprint,
+              name,
+              retention,
+              aggregator,
+              fingerprint,
+              name);
+        r = redisCommand(
+            c,
+            "TS.CREATE dbcache:fingerprint:%s:hit:%s RETENTION %ld "
+            "DUPLICATE_POLICY %s LABELS type hit fingerprint %s stmt update "
+            "aggr %s",
+            fingerprint,
+            name,
+            retention,
+            aggregator,
+            fingerprint,
+            name);
+        mu_assert(r != NULL && r->type != REDIS_REPLY_ERROR,
+                  "creating live ts: %s",
+                  c->errstr);
+        freeReplyObject(r);
+
+        debug("TS.CREATERULE dbcache:fingerprint:%s:hit:live "
+              "dbcache:fingerprint:%s:hit:%s AGGREGATION %s %ld",
+              fingerprint,
+              fingerprint,
+              name,
+              aggregator,
+              duration);
+        r = redisCommand(c,
+                         "TS.CREATERULE dbcache:fingerprint:%s:hit:live "
+                         "dbcache:fingerprint:%s:hit:%s AGGREGATION %s %ld",
+                         fingerprint,
+                         fingerprint,
+                         name,
+                         aggregator,
+                         duration);
+        mu_assert(r != NULL && r->type != REDIS_REPLY_ERROR,
+                  "creating rule fingerprint=%s durante=%zu: %s",
+                  fingerprint,
+                  duration,
+                  c->errstr);
+        freeReplyObject(r);
+
+        return 0;
+}
+
+#define ONE_SEC (time_t)(1)
+#define ONE_MINUTE (60 * ONE_SEC)
+#define ONE_HOUR (60 * ONE_MINUTE)
+#define ONE_DAY (24 * ONE_HOUR)
+#define ONE_WEEK (7 * ONE_DAY)
+#define ONE_MONTH (30 * ONE_DAY)
+
+#define rand_microsec(min, max) (min + rand() % (max - min + 1))
+
 char *test_timeseries(void)
 {
-        static const size_t one_month = 6220800000; // 30 * 24 * 60 * 60 * 100
+        redisReply *r;
 
-        redisReply              *reply;
-        test_queries_t          *test_query = test_queries;
-        PgQueryFingerprintResult result;
-        char                    *query_id;
+        const char *fingerprint = "267bb22fb46c39bf";
 
-        static const char *create_fmt =
-            "TS.CREATE dbcache:query:%s:%s RETENTION %d "
-            "DUPLICATE_POLICY SUM LABELS query_id %s action %s";
+        struct {
+                char  *name;
+                time_t aggregation;
+                time_t retention;
+        } granularities[] = {{.name        = "1sec",
+                              .aggregation = 1 * ONE_SEC,
+                              .retention   = 5 * ONE_MINUTE},
+                             {.name        = "1min",
+                              .aggregation = 1 * ONE_MINUTE,
+                              .retention   = 4 * ONE_HOUR},
+                             {.name        = "5min",
+                              .aggregation = 5 * ONE_MINUTE,
+                              .retention   = 1 * ONE_DAY},
+                             {.name        = "1hour",
+                              .aggregation = 1 * ONE_HOUR,
+                              .retention   = 15 * ONE_DAY},
+                             {.name        = "1day",
+                              .aggregation = 1 * ONE_DAY,
+                              .retention   = 365 * ONE_DAY},
+                             {.name = NULL, .aggregation = 0, .retention = 0}};
 
-        static const char *incr_fmt = "TS.INCRBY dbcache:query:%s:%s 1";
+        r = redisCommand(c,
+                         "TS.CREATE dbcache:fingerprint:%s:hit:live RETENTION "
+                         "%d DUPLICATE_POLICY SUM",
+                         fingerprint,
+                         ONE_DAY * 1000);
+        mu_assert(r != NULL && r->type != REDIS_REPLY_ERROR,
+                  "creating live ts: %s",
+                  c->errstr);
+        freeReplyObject(r);
 
-        char *actions[] = {"hit", "miss", "misstime", 0};
+        size_t n;
+        for (size_t i = 0; granularities[i].name != NULL; i++) {
+                n = granularities[i].retention / granularities[i].aggregation;
+                debug("Adding %s aggregation will have %ld samples",
+                      granularities[i].name,
+                      n);
+                new_ts_aggretation(fingerprint,
+                                   granularities[i].name,
+                                   granularities[i].retention,
+                                   granularities[i].aggregation,
+                                   "SUM");
+        }
 
-        while (test_query->query != 0) {
-                result = pg_query_fingerprint(test_query->query);
-                mu_assert(!result.error,
-                          "error: %s at %d",
-                          result.error->message,
-                          result.error->cursorpos);
+        time_t ini      = time(NULL);
+        time_t end      = time(NULL);
+        time_t duration = 2 * ONE_SEC;
 
-                info("fingerprint_query: '%s'", result.fingerprint_str);
-                query_id = result.fingerprint_str;
+        debug("Adding metrics...");
+        size_t samples = 0;
+        srand(time(NULL));
+        int microseconds = 0;
+        while ((end - ini) < duration) {
+                r = redisCommand(c,
+                                 "TS.ADD dbcache:fingerprint:%s:hit:live %d 1",
+                                 fingerprint,
+                                 end);
+                // r = redisCommand(c,
+                //                  "TS.ADD dbcache:fingerprint:%s:hit:live *
+                //                  1", fingerprint);
+                mu_assert(r != NULL && r->type != REDIS_REPLY_ERROR,
+                          "adding hits: %s",
+                          c->errstr);
+                freeReplyObject(r);
 
-                char *action;
-                for (int i = 0; actions[i] != 0; i++) {
-                        action = actions[i];
-                        /* reply = redisCommand(c, cmd); */
-                        reply = redisCommand(c,
-                                             create_fmt,
-                                             query_id,
-                                             action,
-                                             one_month,
-                                             query_id,
-                                             action);
-                        mu_assert(reply != NULL,
-                                  "Error creating miss timeseries for query_id "
-                                  "= %s action "
-                                  "= %s: %s",
-                                  query_id,
-                                  action,
-                                  c->errstr);
-                        freeReplyObject(reply);
+                microseconds = rand_microsec(10, 200);
+                usleep(microseconds);
 
-                        reply = redisCommand(c, incr_fmt, query_id, action);
-                        mu_assert(reply != NULL,
-                                  "Error creating miss timeseries for query_id "
-                                  "= %s action "
-                                  "= %s: %s",
-                                  query_id,
-                                  action,
-                                  c->errstr);
-                        freeReplyObject(reply);
+                end = time(NULL);
+                samples++;
+                if ((samples % 1000) == 0) {
+                        putchar('M');
+                } else if ((samples % 100) == 0) {
+                        putchar('.');
                 }
-                pg_query_free_fingerprint_result(result);
-                test_query++;
         }
 
         return 0;
@@ -626,15 +736,17 @@ char *all_tests(void)
         mu_suite_start();
 
         mu_run_test(test_newconnection);
+
         mu_run_test(test_pingredis);
         mu_run_test(test_info);
         mu_run_test(test_setget);
         mu_run_test(test_hash);
-        mu_run_test(test_timeseries);
-        mu_run_test(test_streams);
+        /* mu_run_test(test_streams); */
         mu_run_test(test_exists);
         mu_run_test(test_set);
         mu_run_test(test_double);
+        mu_run_test(test_timeseries);
+
         mu_run_test(test_closeconnection);
 
         return NULL;

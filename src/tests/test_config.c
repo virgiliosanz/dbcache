@@ -17,7 +17,7 @@
 
 char *lua_file = "etc/test/test_db.lua";
 
-static void push_query_info(lua_State *L, const query_info_t *qi)
+static void push_query_info(lua_State *L, const query_info_s *qi)
 {
         lua_newtable(L);
 
@@ -46,11 +46,11 @@ static void push_query_info(lua_State *L, const query_info_t *qi)
 
 char *test_callbacks(void)
 {
-        query_info_t   *qi;
-        test_queries_t *test_query = test_queries;
+        query_info_s   *qi;
+        test_queries_s *test_query = test_queries;
         int             s          = 0;
 
-        config_t *cfg = conf_load(lua_file);
+        config_s *cfg = conf_load(lua_file);
         mu_assert(cfg, "Config is empty");
 
         lua_State *L = cfg->lua;
@@ -60,7 +60,7 @@ char *test_callbacks(void)
 
         while (test_query->query != 0) {
                 query_parse(qi, test_query->query);
-                conf_callback_t *cb = &cfg->callbacks[qi->type];
+                conf_callback_s *cb = &cfg->callbacks[qi->type];
                 trace("calling %s for type %d", cb->func_name, qi->type);
                 lua_getglobal(L, cb->func_name);
                 mu_assert(lua_isfunction(L, -1),
@@ -83,7 +83,7 @@ char *test_callbacks(void)
 
 static char *test_config(void)
 {
-        config_t *cfg = conf_load(lua_file);
+        config_s *cfg = conf_load(lua_file);
         mu_assert(cfg, "Error loading lua_file: '%s'", lua_file);
 
         trace("Redis:");
@@ -137,7 +137,7 @@ char *test_reload_scripts(void)
 
         const char *lua_file = "etc/test/test_db.lua";
 
-        config_t *cfg = conf_load(lua_file);
+        config_s *cfg = conf_load(lua_file);
         mu_assert(cfg, "Error loading lua_file: '%s'", lua_file);
 
         ret = test_callbacks();

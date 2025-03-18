@@ -60,7 +60,7 @@ char *sample_code(void)
 char *sample_code2(void)
 {
         struct ahocorasick aho;
-        char *target = "Hello world, C언어 공부하자. ab abcde";
+        char              *target = "Hello world, C언어 공부하자. ab abcde";
 
         aho_init(&aho);
 
@@ -137,7 +137,7 @@ void sample_code_bench_file(void)
 char *test_sql(void)
 {
         struct ahocorasick aho;
-        test_queries_t    *test_query = test_queries;
+        test_queries_s    *test_query = test_queries;
 
         char *dict[] = {"select ",
                         "insert ",

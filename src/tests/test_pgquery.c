@@ -12,7 +12,7 @@
 char *test_normalize(void)
 {
         PgQueryNormalizeResult result;
-        test_queries_t        *test_query = test_queries;
+        test_queries_s        *test_query = test_queries;
         while (test_query->query != 0) {
                 result = pg_query_normalize(test_query->query);
                 mu_assert(!result.error,
@@ -32,7 +32,7 @@ char *test_normalize(void)
 char *test_fingerprint(void)
 {
         PgQueryFingerprintResult result;
-        test_queries_t          *test_query = test_queries;
+        test_queries_s          *test_query = test_queries;
         while (test_query->query != 0) {
                 result = pg_query_fingerprint(test_query->query);
                 mu_assert(!result.error,
@@ -51,7 +51,7 @@ char *test_fingerprint(void)
 char *test_parse(void)
 {
         PgQueryParseResult result;
-        test_queries_t    *test_query = test_queries;
+        test_queries_s    *test_query = test_queries;
         while (test_query->query != 0) {
                 result = pg_query_parse(test_query->query);
 
@@ -72,7 +72,7 @@ char *test_parse(void)
 char *test_split(void)
 {
         PgQuerySplitResult result;
-        test_queries_t    *test_query = test_queries;
+        test_queries_s    *test_query = test_queries;
         while (test_query->query != 0) {
                 result = pg_query_split_with_parser(test_query->query);
 
@@ -121,7 +121,7 @@ char *test_protobuf(void)
         const ProtobufCEnumValue *keyword_kind;
         PgQueryScanResult         result;
 
-        test_queries_t *test_query = test_queries;
+        test_queries_s *test_query = test_queries;
         while (test_query->query != 0) {
                 trace("%s", test_query->query);
                 result = pg_query_scan(test_query->query);

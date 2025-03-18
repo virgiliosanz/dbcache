@@ -12,16 +12,16 @@ typedef struct sds_array {
         sds   *strs;
         size_t len;
         size_t capacity;
-} sds_array_t;
+} sds_array_s;
 
-sds_array_t *sds_array_alloc(const size_t initial_size);
-void         sds_array_free(sds_array_t *sa);
+sds_array_s *sds_array_alloc(const size_t initial_size);
+void         sds_array_free(sds_array_s *sa);
 
-sds_array_t *sds_array_add(sds_array_t *sa, const sds s);
-sds_array_t *sds_array_add_s(sds_array_t *sa, const char *s, const size_t len);
-sds_array_t *sds_array_copy(const sds_array_t *sa);
+sds_array_s *sds_array_add(sds_array_s *sa, const sds s);
+sds_array_s *sds_array_add_s(sds_array_s *sa, const char *s, const size_t len);
+sds_array_s *sds_array_copy(const sds_array_s *sa);
 
-sds sds_array_join(const sds_array_t *sa, const char *sep, const size_t n);
+sds sds_array_join(const sds_array_s *sa, const char *sep, const size_t n);
 
 #define sds_array_len(sa) (sa)->len
 #define sds_array_reset(sa) (sa)->len = 0

@@ -12,7 +12,7 @@
 
 char *test_xhash(void)
 {
-        test_queries_t *q = test_queries;
+        test_queries_s *q = test_queries;
         sds             s = sdsempty();
         while (q->query != 0) {
                 XXH64_hash_t hash = XXH3_64bits(q->query, strlen(q->query));

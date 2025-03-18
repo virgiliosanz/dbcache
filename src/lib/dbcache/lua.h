@@ -8,7 +8,7 @@
 
 lua_State *lua_load_script(const char *file);
 
-void lua_exec_callback(db_protocol_t *dbp);
+void lua_exec_callback(db_protocol_s *dbp);
 
 // Exported C functions to LUA...
 void lua_register_functions(lua_State *L);

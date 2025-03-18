@@ -251,7 +251,7 @@ void parse_query(QueryInfo *qi, const char *query)
 
 char *test_json(void)
 {
-        test_queries_t *test_query = test_queries;
+        test_queries_s *test_query = test_queries;
         QueryInfo       qi         = {.n = 0};
 
         while (test_query->query != 0) {
@@ -264,7 +264,7 @@ char *test_json(void)
 
 char *test_tables(void)
 {
-        test_queries_t *test_query = test_queries;
+        test_queries_s *test_query = test_queries;
         QueryInfo       qi         = {.n = 0};
         size_t          found;
 

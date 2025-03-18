@@ -34,4 +34,10 @@ Config = {
   debug = {
     verbosity = 3, -- 1: warn, 2: info, 3: trace, 4: verbose debug
   },
+  -- metrics = {
+  --   live = { duration = second(1), ttl = minutes(30) },
+  --   one_minute = { duration = minutes(1), ttl = hours(24) },
+  --   ten_minutes = { duration = minutes(10), ttl = days(7) },
+  --   one_hour = { duration = hours(1), ttl = days(31) },
+  -- },
 }

@@ -25,6 +25,8 @@ ExternalProject_add(libevent
   LOG_CONFIGURE 1
   LOG_BUILD 1
   LOG_INSTALL 1
+  DISABLE_SSL 1
+  DISABLE_MBEDTLS 1
 )
 
 

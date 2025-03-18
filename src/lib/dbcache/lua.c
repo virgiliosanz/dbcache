@@ -10,7 +10,7 @@
 #include <dbcache/lua.h>
 #include <dbcache/query.h>
 
-static void push_query_info(lua_State *L, const query_info_t *qi);
+static void push_query_info(lua_State *L, const query_info_s *qi);
 
 lua_State *lua_load_script(const char *file)
 {
@@ -19,7 +19,7 @@ lua_State *lua_load_script(const char *file)
 
         luaL_openlibs(L);
 
-        trace("parsing lua %s", file);
+        debug("parsing lua %s", file);
         int res = luaL_dofile(L, file);
         error_if(res != LUA_OK, error, "Error reading lua_file: '%s'", file);
 
@@ -30,11 +30,11 @@ error:
 }
 
 typedef struct lua_cache_data {
-        cache_t      *cache;
-        sds_array_t  *streams;
-        query_info_t *qi;
+        cache_s      *cache;
+        sds_array_s  *streams;
+        query_info_s *qi;
         double        duration;
-} lua_cache_data_t;
+} lua_cache_data_s;
 //
 // We make copies of everything and store them on lua_cache_data_t to avoid race
 // conditions. LUA scripts run in its own threat...
@@ -42,22 +42,22 @@ typedef struct lua_cache_data {
 #define duration_millis(session)                                               \
         (double)(session.end.tv_sec - session.start.tv_sec) * 1000 +           \
             (double)(session.end.tv_usec - session.start.tv_usec) / 1000
-void lua_exec_callback(db_protocol_t *dbp)
+void lua_exec_callback(db_protocol_s *dbp)
 {
-        query_info_t *qi_copy      = 0;
-        sds_array_t  *streams_copy = 0;
+        query_info_s *qi_copy      = 0;
+        sds_array_s  *streams_copy = 0;
 
         error_if(dbp == NULL, error, "protocol data is empty");
         error_if(dbp->cache == NULL, error, "cache info is empty");
 
         // Check the callback to call
-        const conf_callback_t *cb = dbp->cache->lua_cbs[dbp->session.qi->type];
-        trace("Calling lua for: %s - (%s - %s)",
+        const conf_callback_s *cb = dbp->cache->lua_cbs[dbp->session.qi->type];
+        debug("Calling lua for: %s - (%s - %s)",
               cb->func_name,
               dbp->session.qi->fingerprint,
               dbp->session.qi->key);
 
-        trace("SQL from lua:\n%s", dbp->session.qi->query);
+        debug("SQL from lua:\n%s", dbp->session.qi->query);
 
         lua_getglobal(dbp->cache->lua, cb->func_name);
         error_if(lua_isfunction(dbp->cache->lua, -1) == 0,
@@ -74,7 +74,7 @@ void lua_exec_callback(db_protocol_t *dbp)
         error_if(streams_copy == NULL, error, "not enough memory");
 
         double           duration = duration_millis(dbp->session);
-        lua_cache_data_t cdata    = {.cache    = dbp->cache,
+        lua_cache_data_s cdata    = {.cache    = dbp->cache,
                                      .streams  = streams_copy,
                                      .qi       = qi_copy,
                                      .duration = duration};
@@ -107,7 +107,7 @@ error:
 // ===========================================================================
 static int l_store_query(lua_State *L)
 {
-        lua_cache_data_t *cdata = lua_touserdata(L, 1);
+        lua_cache_data_s *cdata = lua_touserdata(L, 1);
         error_if(cdata == NULL, error, "data empty from lua");
 
         size_t ttl = luaL_checkinteger(L, 2);
@@ -123,7 +123,7 @@ error:
 
 static int l_clean_for_table(lua_State *L)
 {
-        lua_cache_data_t *cdata = lua_touserdata(L, 1);
+        lua_cache_data_s *cdata = lua_touserdata(L, 1);
         error_if(cdata == NULL, error, "data empty from lua");
 
         error_if(!luaL_checkstring(L, 2), error, "table name is not comming");
@@ -139,7 +139,7 @@ error:
 
 static int l_clean_for_type(lua_State *L)
 {
-        lua_cache_data_t *cdata = lua_touserdata(L, 1);
+        lua_cache_data_s *cdata = lua_touserdata(L, 1);
         error_if(cdata == NULL, error, "data empty from lua");
 
         cache_clean_for_fingerprint(cdata->cache, cdata->qi->fingerprint);
@@ -152,7 +152,7 @@ error:
 
 static int l_clean_query(lua_State *L)
 {
-        lua_cache_data_t *cdata = lua_touserdata(L, 1);
+        lua_cache_data_s *cdata = lua_touserdata(L, 1);
         error_if(cdata == NULL, error, "data empty from lua");
 
         cache_clean_query(cdata->cache, cdata->qi);
@@ -183,7 +183,7 @@ void lua_register_functions(lua_State *L)
 // ===========================================================================
 // Helper functions
 // ===========================================================================
-static void push_query_info(lua_State *L, const query_info_t *qi)
+static void push_query_info(lua_State *L, const query_info_s *qi)
 {
         lua_newtable(L);
 
