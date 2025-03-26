@@ -1,4 +1,5 @@
 #undef NDEBUG
+#include <hiredis.h>
 
 #include <stdlib.h>
 #include <string.h>
@@ -61,8 +62,8 @@ char *test_add_events(void)
                 test_query++;
         }
 
-        observability_cleaned_by(obs, "table", "users", 50);
-        observability_cleaned_by(obs, "fingerprint", qi->fingerprint, 15);
+        observability_cleaned_by(obs, "table", "users");
+        observability_cleaned_by(obs, "fingerprint", qi->fingerprint);
 
         return 0;
 }

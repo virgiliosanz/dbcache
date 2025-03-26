@@ -2,8 +2,6 @@
 
 #include <core/sds.h>
 
-#include <dbcache/query.h>
-
 #define HASH_KEY_SIZE (16)
 
 #define QUERY_TYPES_N (9)
@@ -32,5 +30,5 @@ typedef struct query_info {
 
 query_info_s *query_info_alloc(void);
 query_info_s *query_info_copy(const query_info_s *qi);
-void          query_parse(query_info_s *qi, char *query);
+void          query_parse(query_info_s *qi, const char *query);
 void          query_info_free(query_info_s *qi);

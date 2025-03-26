@@ -1,4 +1,4 @@
-#include "redis.h"
+#include <hiredis.h>
 #include <string.h>
 
 #include <core/dbg.h>
@@ -6,10 +6,14 @@
 #include <core/memory.h>
 
 #include <dbcache/cache.h>
+#include <dbcache/redis.h>
+
+#include <dbcache/redis_keys.h>
 
 // -----------------------------------------------------------------
 // Helper functions definition
 static void cache_fill_data_from_redis(cache_data_s *data, const redisReply *r);
+static bool key_exists(cache_s *cache, const char *key);
 
 // =================================================================
 // exported functions in .h
@@ -30,14 +34,6 @@ cache_s *cache_new(const config_s *cfg, redis_instance_s *inst)
                 cache->lua_cbs[i] = &cfg->callbacks[i];
         }
 
-        cache->key_query                  = sdsempty();
-        cache->key_fingerprint            = sdsempty();
-        cache->key_queries_in_fingerprint = sdsempty();
-        cache->key_tables_in_fingerprint  = sdsempty();
-        cache->key_fingerprints_in_table  = sdsempty();
-        cache->key_fingerprints_in_type   = sdsempty();
-        cache->key_tables_list            = sdsempty();
-
         return cache;
 
 error:
@@ -48,14 +44,6 @@ error:
 void cache_free(cache_s *cache)
 {
         if (!cache) return;
-
-        sdsfree(cache->key_query);
-        sdsfree(cache->key_fingerprint);
-        sdsfree(cache->key_queries_in_fingerprint);
-        sdsfree(cache->key_tables_in_fingerprint);
-        sdsfree(cache->key_fingerprints_in_table);
-        sdsfree(cache->key_fingerprints_in_type);
-        sdsfree(cache->key_tables_list);
 
         ALLOC_FREE(cache);
 }
@@ -69,60 +57,27 @@ void cache_free(cache_s *cache)
 
 bool cache_query_stored(cache_s *cache, const query_info_s *qi)
 {
-        redisReply     *r      = 0;
-        redis_socket_s *sock   = 0;
-        bool            cached = false;
-
         error_if(cache == NULL, error, "cache object is null");
+        error_if(cache->inst == NULL, error, "redis pool instance is null");
         error_if(qi == NULL, error, "query info is null");
 
-        sock = redis_get_socket(cache->inst);
-        error_if(sock == NULL, error, "cannot get redis connection");
-
         KEY_QUERY(cache->key_query, cache->prefix, qi->key);
-        REDIS_RUNCHECK(r, sock, cache->inst, "EXISTS %s", cache->key_query);
-
-        if (r->integer > 0) {
-                cached = true;
-        }
-
-        freeReplyObject(r);
-        redis_release_socket(cache->inst, sock);
-
-        return cached;
+        return key_exists(cache, cache->key_query);
 
 error:
-        if (sock) redis_release_socket(cache->inst, sock);
         return false;
 }
 
 bool cache_fingerprint_stored(cache_s *cache, const query_info_s *qi)
 {
-        redisReply     *r      = 0;
-        redis_socket_s *sock   = 0;
-        bool            cached = false;
-
         error_if(cache == NULL, error, "cache object is null");
+        error_if(cache->inst == NULL, error, "redis pool instance is null");
         error_if(qi == NULL, error, "query info is null");
 
-        sock = redis_get_socket(cache->inst);
-        error_if(sock == NULL, error, "cannot get redis connection");
-
         KEY_FINGERPRINT(cache->key_fingerprint, cache->prefix, qi->fingerprint);
-        REDIS_RUNCHECK(
-            r, sock, cache->inst, "EXISTS %s", cache->key_fingerprint);
-
-        if (r->integer > 0) {
-                cached = true;
-        }
-
-        freeReplyObject(r);
-        redis_release_socket(cache->inst, sock);
-
-        return cached;
+        return key_exists(cache, cache->key_fingerprint);
 
 error:
-        if (sock) redis_release_socket(cache->inst, sock);
         return false;
 }
 
@@ -144,6 +99,7 @@ bool cache_aside(cache_s            *cache,
         redis_socket_s *sock = 0;
 
         error_if(cache == NULL, notcached, "cache object is empty");
+        error_if(cache->inst == NULL, notcached, "redis pool instance is null");
         error_if(qi == NULL, notcached, "query info is empty");
 
         if (!cache_is_cacheable(cache, qi)) {
@@ -204,9 +160,8 @@ void cache_store_query(cache_s            *cache,
                        const double        duration_millis,
                        const size_t        ttl)
 {
-        redisReply     *r      = 0;
-        redis_socket_s *sock   = 0;
-        sds             tables = 0;
+        redisReply     *r    = 0;
+        redis_socket_s *sock = 0;
 
         error_if(cache == NULL, error, "cache object is empty");
         error_if(cache->inst == NULL, error, "redis pool instance is null");
@@ -217,7 +172,8 @@ void cache_store_query(cache_s            *cache,
         error_if(sock == NULL, error, "error getting socket");
 
         // If len == 0, it returs a valid empty sds string
-        tables = sds_array_join(qi->tables, ", ", sds_array_len(qi->tables));
+        /* tables = sds_array_join(qi->tables, ", ", sds_array_len(qi->tables));
+         */
 
         size_t i = 0;
         sds    s = 0;
@@ -225,10 +181,9 @@ void cache_store_query(cache_s            *cache,
         KEY_QUERY(cache->key_query, cache->prefix, qi->key);
         KEY_FINGERPRINT(cache->key_fingerprint, cache->prefix, qi->fingerprint);
 
-        debug("KEYS: fingerprint: %s query: %s tables: %s",
+        debug("KEYS: fingerprint: %s query: %s",
               cache->key_fingerprint,
-              cache->key_query,
-              tables);
+              cache->key_query);
 
         //  Add query to cache
         REDIS_RUNCHECK(r,
@@ -292,8 +247,8 @@ void cache_store_fingerprint(cache_s *cache, const query_info_s *qi)
         redis_socket_s *sock = 0;
 
         error_if(cache == NULL, error, "cache object is empty");
-        error_if(qi == NULL, error, "query info is empty");
         error_if(cache->inst == NULL, error, "redis pool instance is null");
+        error_if(qi == NULL, error, "query info is empty");
 
         sock = redis_get_socket(cache->inst);
         error_if(sock == NULL, error, "error getting socket");
@@ -429,10 +384,8 @@ error:
         return;
 }
 
-// TODO: pensar si el borrado de caché debería ser solo para las queries
-// de forma que los fingerprints,tables y tipos queden con suciedad a limpiar
-// desde la interfaz y/o desde un script de limpieza que se ejecute cada X
-// tiempo...
+// TODO: Los fingerprints y su "info" no la borro, así que habrá que pasar un
+// limpiador cada X tiempo
 void cache_clean_for_fingerprint(cache_s *cache, const char *key_fingerprint)
 {
         redis_socket_s *sock = 0;
@@ -484,6 +437,25 @@ void cache_clean_for_fingerprint(cache_s *cache, const char *key_fingerprint)
                        cache->key_queries_in_fingerprint);
         freeReplyObject(r01);
 
+        /*  *** Do not delete the fingerprint information ***
+
+        // delete fingerprint in table
+        REDIS_RUNCHECK(
+            r01, sock, cache->inst, "DEL %s", cache->key_tables_in_fingerprint);
+        freeReplyObject(r01);
+
+        // Only SELECTs are deleted
+        KEY_FINGERPRINTS_IN_TYPE(cache->key_fingerprints_in_type,
+                                 cache->prefix,
+                                 QUERY_TYPE_TO_STRING[QT_SELECT]);
+        REDIS_RUNCHECK(r01,
+                       sock,
+                       cache->inst,
+                       "SREM %s %s",
+                       cache->key_fingerprints_in_type,
+                       key_fingerprint);
+        freeReplyObject(r01);
+
         // ---------
         // delete fingerprints in table lists
         KEY_TABLES_IN_FINGERPRINT(cache->key_tables_in_fingerprint,
@@ -508,26 +480,12 @@ void cache_clean_for_fingerprint(cache_s *cache, const char *key_fingerprint)
         }
         freeReplyObject(r01);
 
-        // delete fingerprint in table
-        REDIS_RUNCHECK(
-            r01, sock, cache->inst, "DEL %s", cache->key_tables_in_fingerprint);
-        freeReplyObject(r01);
-
-        // Only SELECTs are deleted
-        KEY_FINGERPRINTS_IN_TYPE(cache->key_fingerprints_in_type,
-                                 cache->prefix,
-                                 QUERY_TYPE_TO_STRING[QT_SELECT]);
-        REDIS_RUNCHECK(r01,
-                       sock,
-                       cache->inst,
-                       "SREM %s %s",
-                       cache->key_fingerprints_in_type,
-                       key_fingerprint);
-        freeReplyObject(r01);
-
         // delete fingerprint
         REDIS_RUNCHECK(r01, sock, cache->inst, "DEL %s", key_fingerprint);
         freeReplyObject(r01);
+
+        //TODO: Aquí falta por borrar las keys de los timestamps...
+*/
 
 error:
         if (sock) redis_release_socket(cache->inst, sock);
@@ -591,4 +549,30 @@ static void cache_fill_data_from_redis(cache_data_s *data, const redisReply *r)
                         }
                 }
         }
+}
+
+static bool key_exists(cache_s *cache, const char *key)
+{
+
+        redisReply     *r      = 0;
+        redis_socket_s *sock   = 0;
+        bool            cached = false;
+
+        sock = redis_get_socket(cache->inst);
+        error_if(sock == NULL, error, "cannot get redis connection");
+
+        REDIS_RUNCHECK(r, sock, cache->inst, "EXISTS %s", key);
+
+        if (r->integer > 0) {
+                cached = true;
+        }
+
+        freeReplyObject(r);
+        redis_release_socket(cache->inst, sock);
+
+        return cached;
+
+error:
+        if (sock) redis_release_socket(cache->inst, sock);
+        return false;
 }

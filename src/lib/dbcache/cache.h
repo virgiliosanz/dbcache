@@ -37,13 +37,13 @@ typedef struct cache {
         const sds         prefix; // redis prefix for this "proxy"
 
         // define the keys here so we can reuse and delete all at once
-        sds key_query;
-        sds key_fingerprint;
-        sds key_queries_in_fingerprint;
-        sds key_tables_in_fingerprint;
-        sds key_fingerprints_in_table;
-        sds key_fingerprints_in_type;
-        sds key_tables_list;
+        char key_query[KEY_MAX_SIZE];
+        char key_fingerprint[KEY_MAX_SIZE];
+        char key_queries_in_fingerprint[KEY_MAX_SIZE];
+        char key_tables_in_fingerprint[KEY_MAX_SIZE];
+        char key_fingerprints_in_table[KEY_MAX_SIZE];
+        char key_fingerprints_in_type[KEY_MAX_SIZE];
+        char key_tables_list[KEY_MAX_SIZE];
 
         // Lua Setup
         lua_State             *lua;

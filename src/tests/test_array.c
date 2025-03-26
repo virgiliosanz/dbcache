@@ -20,8 +20,7 @@ void complex_free(complex_s *c)
         }
         sdsfree(c->s);
 
-        free(c);
-        c = 0;
+        ALLOC_FREE(c);
 }
 
 char *test_array(void)

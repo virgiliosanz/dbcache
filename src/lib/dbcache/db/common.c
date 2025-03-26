@@ -1,7 +1,9 @@
 #include <core/dbg.h>
+#include <core/macros.h>
 #include <core/memory.h>
 
 #include <dbcache/db/common.h>
+#include <dbcache/lua.h>
 /* #include <dbcache/db/debug.h> */
 /* #include <dbcache/db/db2.h> */
 /* #include <dbcache/db/mssql.h> */
@@ -22,6 +24,10 @@ static const char *DB_STMTS[] = {"select ",
                                  NULL};
 
 static void db_alloc_brand_session(db_protocol_s *dbp, const config_s *cfg);
+static void db_protocol_new_session(db_protocol_s *dbp);
+static void db_protocol_end_session(db_protocol_s *dbp);
+
+#define SEP "=========================== %s =========================="
 
 db_protocol_s *db_protocol_new(size_t              conn_id,
                                proxy_s            *proxy,
@@ -51,6 +57,9 @@ db_protocol_s *db_protocol_new(size_t              conn_id,
         dbp->cache = cache_new(proxy->cfg, proxy->inst);
         error_if(dbp->cache == NULL, error, "not memory");
 
+        dbp->observ = observability_new(proxy->cfg, proxy->inst);
+        error_if(dbp->observ == NULL, error, "not memory");
+
         db_alloc_brand_session(dbp, proxy->cfg);
 
         return dbp;
@@ -73,6 +82,7 @@ void db_protocol_free(db_protocol_s *dbp)
         if (dbp->db.free_db_data) dbp->db.free_db_data(dbp);
 
         cache_free(dbp->cache);
+        observability_free(dbp->observ);
 
         ALLOC_FREE(dbp);
 
@@ -82,9 +92,74 @@ error:
         return;
 }
 
-void db_protocol_add_server_request(db_protocol_s *dbp,
-                                    const char    *stream,
-                                    const size_t   n)
+void db_protocol_client_request(db_protocol_s *dbp,
+                                const sds      stream,
+                                const bool     sql_found,
+                                const char    *sql,
+                                const char    *params)
+{
+        UNUSED(params);
+        if (sql_found) {
+                // End the previos session and act accordingly
+                // if previous request has internal tables do not store info
+                if (dbp->db.valid_tables(dbp, dbp->session.qi)) {
+                        // Previous session wasn't cached -> call lua
+                        if (!dbp->session.was_cached) {
+                                if (!cache_fingerprint_stored(
+                                        dbp->cache, dbp->session.qi)) {
+                                        cache_store_fingerprint(
+                                            dbp->cache, dbp->session.qi);
+                                }
+                                lua_exec_callback(dbp);
+
+                                observability_trace(
+                                    dbp->observ,
+                                    dbp->session.qi,
+                                    false,
+                                    db_protocol_session_duration(dbp));
+                        }
+                }
+                db_protocol_end_session(dbp);
+
+                // Work on the new session -> cache or not
+                db_protocol_new_session(dbp);
+                query_parse(dbp->session.qi, sql);
+                trace("New query: %s", sql);
+
+                // If the new query has internal tables do not check the cache
+                if (dbp->db.valid_tables(dbp, dbp->session.qi)) {
+
+                        // check if we can reply from cache
+                        dbp->session.was_cached = cache_aside(
+                            dbp->cache, dbp->session.qi, dbp->net.client_bev);
+
+                        if (dbp->session.was_cached) {
+                                trace("key: %s fingerptint: %s - HIT!!",
+                                      dbp->session.qi->key,
+                                      dbp->session.qi->fingerprint);
+                                db_protocol_end_session(dbp);
+                                observability_trace(
+                                    dbp->observ,
+                                    dbp->session.qi,
+                                    true,
+                                    db_protocol_session_duration(dbp));
+                                goto cached;
+                        }
+                }
+                trace("key: %s fingerprint: %s - MISS!!",
+                      dbp->session.qi->key,
+                      dbp->session.qi->fingerprint);
+        }
+
+        bufferevent_write(dbp->net.server_bev, stream, sdslen(stream));
+
+cached:
+        return;
+}
+
+void db_protocol_server_request(db_protocol_s *dbp,
+                                const char    *stream,
+                                const size_t   n)
 {
         // Just store data for Selects and procedures
         if (dbp->session.qi->type != QT_SELECT ||
@@ -95,20 +170,28 @@ void db_protocol_add_server_request(db_protocol_s *dbp,
         dbp->session.streams = sds_array_add_s(dbp->session.streams, stream, n);
 }
 
-void db_protocol_new_session(db_protocol_s *dbp)
+double db_protocol_session_duration(db_protocol_s *dbp)
 {
-        sds_array_reset(dbp->session.streams);
-        gettimeofday(&dbp->session.start, NULL);
-}
-
-void db_protocol_end_session(db_protocol_s *dbp)
-{
-        gettimeofday(&dbp->session.end, NULL);
+        return ((double)(dbp->session.end - dbp->session.start)) /
+               CLOCKS_PER_SEC;
 }
 
 /************************************
  * Helper functions
  ************************************/
+static void db_protocol_new_session(db_protocol_s *dbp)
+{
+        sds_array_reset(dbp->session.streams);
+        dbp->session.start = clock();
+        trace(SEP, "NEW SESSION");
+}
+
+static void db_protocol_end_session(db_protocol_s *dbp)
+{
+        dbp->session.end = clock();
+        trace("Session duration: %g", db_protocol_session_duration(dbp));
+        trace(SEP, "END SESSION");
+}
 
 static void db_alloc_brand_session(db_protocol_s *dbp, const config_s *cfg)
 {

@@ -8,6 +8,7 @@
 #include <dbcache/cache.h>
 #include <dbcache/db/common.h>
 #include <dbcache/lua.h>
+#include <dbcache/observability.h>
 #include <dbcache/query.h>
 
 static void push_query_info(lua_State *L, const query_info_s *qi);
@@ -21,27 +22,30 @@ lua_State *lua_load_script(const char *file)
 
         debug("parsing lua %s", file);
         int res = luaL_dofile(L, file);
-        error_if(res != LUA_OK, error, "Error reading lua_file: '%s'", file);
+        error_if(res != LUA_OK,
+                 error,
+                 "Error reading lua_file '%s' : %s",
+                 file,
+                 lua_tostring(L, -1));
 
         return L;
 
 error:
+        lua_pop(L, 1);
         return NULL;
 }
 
 typedef struct lua_cache_data {
-        cache_s      *cache;
-        sds_array_s  *streams;
-        query_info_s *qi;
-        double        duration;
+        cache_s         *cache;
+        observability_s *observ;
+        sds_array_s     *streams;
+        query_info_s    *qi;
+        double           duration;
 } lua_cache_data_s;
 //
 // We make copies of everything and store them on lua_cache_data_t to avoid race
 // conditions. LUA scripts run in its own threat...
 //
-#define duration_millis(session)                                               \
-        (double)(session.end.tv_sec - session.start.tv_sec) * 1000 +           \
-            (double)(session.end.tv_usec - session.start.tv_usec) / 1000
 void lua_exec_callback(db_protocol_s *dbp)
 {
         query_info_s *qi_copy      = 0;
@@ -73,8 +77,9 @@ void lua_exec_callback(db_protocol_s *dbp)
         streams_copy = sds_array_copy(dbp->session.streams);
         error_if(streams_copy == NULL, error, "not enough memory");
 
-        double           duration = duration_millis(dbp->session);
+        double           duration = db_protocol_session_duration(dbp);
         lua_cache_data_s cdata    = {.cache    = dbp->cache,
+                                     .observ   = dbp->observ,
                                      .streams  = streams_copy,
                                      .qi       = qi_copy,
                                      .duration = duration};
@@ -115,6 +120,8 @@ static int l_store_query(lua_State *L)
         cache_store_query(
             cdata->cache, cdata->qi, cdata->streams, cdata->duration, ttl);
 
+        observability_cached_query(cdata->observ, cdata->qi);
+
         return 0;
 
 error:
@@ -130,6 +137,7 @@ static int l_clean_for_table(lua_State *L)
         const char *table = luaL_checkstring(L, 2);
 
         cache_clean_for_table(cdata->cache, table);
+        observability_cleaned_by(cdata->observ, "table", table);
 
         return 0;
 
@@ -143,6 +151,8 @@ static int l_clean_for_type(lua_State *L)
         error_if(cdata == NULL, error, "data empty from lua");
 
         cache_clean_for_fingerprint(cdata->cache, cdata->qi->fingerprint);
+        observability_cleaned_by(
+            cdata->observ, "fingerprint", cdata->qi->fingerprint);
 
         return 0;
 

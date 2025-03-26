@@ -14,7 +14,6 @@
 #pragma once
 
 #include <dbcache/config.h>
-#include <hiredis.h>
 
 typedef struct redis_socket   redis_socket_s;
 typedef struct redis_instance redis_instance_s;

@@ -4,8 +4,8 @@
 #include <core/dbg.h>
 
 #include <dbcache/config.h>
+#include <dbcache/httpd.h>
 #include <dbcache/lua.h>
-#include <dbcache/proxy.h>
 #include <dbcache/redis.h>
 
 int main(int argc, char *argv[])
@@ -27,7 +27,7 @@ int main(int argc, char *argv[])
         inst = redis_pool_create(&cfg->redis);
         error_if(inst == NULL, error, "creating redis pool");
 
-        proxy_serve(cfg, inst);
+        httpd_serve(cfg, inst);
 
         conf_free(cfg);
         redis_pool_destroy(inst);

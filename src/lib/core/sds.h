@@ -1,7 +1,6 @@
 #pragma once
 
 #include <sds.h>
-#include <stdbool.h>
 
 /**
  * The sds array is meant to maintain its own sds strings, so they can be

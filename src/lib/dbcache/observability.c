@@ -1,3 +1,4 @@
+#include <hiredis.h>
 #include <time.h>
 
 #include <core/macros.h>
@@ -12,12 +13,14 @@ typedef struct observability {
         const sds         prefix;
 
         // define the keys here so we can reuse and delete all at once
-        sds key_fingerprint;
-        sds key_metric;
+        char key_fingerprint[KEY_MAX_SIZE];
+        char key_metric[KEY_MAX_SIZE];
 
 } observability_s;
 
-observability_s *observability_new(config_s *cfg, redis_instance_s *inst)
+#define MAX_STREAM_ENTRIES (1000)
+
+observability_s *observability_new(const config_s *cfg, redis_instance_s *inst)
 {
         observability_s *obs = 0;
 
@@ -27,9 +30,6 @@ observability_s *observability_new(config_s *cfg, redis_instance_s *inst)
         obs = ALLOC_INIT(observability_s,
                          {.inst = inst, .prefix = cfg->redis.key_prefix});
         error_if(obs == NULL, error, "no memory");
-
-        obs->key_fingerprint = sdsempty();
-        obs->key_metric      = sdsempty();
 
         return obs;
 
@@ -41,9 +41,6 @@ error:
 void observability_free(observability_s *obs)
 {
         if (!obs) return;
-
-        sdsfree(obs->key_fingerprint);
-        sdsfree(obs->key_metric);
 
         ALLOC_FREE(obs);
 }
@@ -77,36 +74,42 @@ void observability_trace(observability_s    *obs,
 
         KEY_LIVE_FINGERPRINT(
             obs->key_metric, obs->key_fingerprint, hit_or_miss);
-        REDIS_RUNCHECK(r,
-                       sock,
-                       obs->inst,
-                       "TS.ADD %s %ld 1 RETENTION %ld DUPLICATE_POLICY SUM "
-                       "LABELS db %s type %s fingerprint %s sql %s db %s",
-                       obs->key_metric,
-                       now_in_ms,
-                       ONE_DAY * 1000L,
-                       hit_or_miss,
-                       obs->key_fingerprint,
-                       obs->prefix,
-                       QUERY_TYPE_TO_STRING[qi->type],
-                       obs->prefix);
+        REDIS_RUNCHECK(
+            r,
+            sock,
+            obs->inst,
+            "TS.ADD %s %ld 1 RETENTION %ld DUPLICATE_POLICY SUM "
+            "LABELS db %s type request hit_or_miss %s fingerprint %s sql %s",
+            obs->key_metric,
+            now_in_ms,
+            ONE_DAY * 1000L,
+            obs->prefix,
+            hit_or_miss,
+            obs->key_fingerprint,
+            QUERY_TYPE_TO_STRING[qi->type]);
         freeReplyObject(r);
 
-        KEY_LIVE_TIME_FINGERPRINT(obs->key_metric, obs->key_fingerprint);
-        REDIS_RUNCHECK(r,
-                       sock,
-                       obs->inst,
-                       "TS.ADD %s %ld %f RETENTION %ld DUPLICATE_POLICY MAX "
-                       "LABELS db %s type %s fingerprint %s sql %s",
-                       obs->key_metric,
-                       now_in_ms,
-                       duration,
-                       ONE_DAY * 1000L,
-                       obs->prefix,
-                       hit_or_miss,
-                       qi->fingerprint,
-                       QUERY_TYPE_TO_STRING[qi->type]);
-        freeReplyObject(r);
+        // Do not store 0 or near 0 times...
+        if (duration > 0.0001) {
+                KEY_LIVE_TIME_FINGERPRINT(obs->key_metric,
+                                          obs->key_fingerprint);
+                REDIS_RUNCHECK(
+                    r,
+                    sock,
+                    obs->inst,
+                    "TS.ADD %s %ld %f RETENTION %ld DUPLICATE_POLICY SUM "
+                    "LABELS db %s type timing hit_or_miss %s fingerprint %s "
+                    "sql %s",
+                    obs->key_metric,
+                    now_in_ms,
+                    duration,
+                    ONE_DAY * 1000L,
+                    obs->prefix,
+                    hit_or_miss,
+                    qi->fingerprint,
+                    QUERY_TYPE_TO_STRING[qi->type]);
+                freeReplyObject(r);
+        }
 
         redis_release_socket(obs->inst, sock);
 
@@ -132,26 +135,27 @@ void observability_cached_query(observability_s *obs, const query_info_s *qi)
             sock,
             obs->inst,
             "TS.ADD %s %ld 1 RETENTION %ld DUPLICATE_POLICY SUM "
-            "LABELS db %s type cached_query fingerprint %s statment %s db %s",
+            "LABELS db %s type cached_query fingerprint %s statment %s",
             obs->key_metric,
             now_in_ms,
             ONE_DAY * 1000L,
             obs->prefix,
             obs->key_fingerprint,
-            QUERY_TYPE_TO_STRING[qi->type],
-            obs->prefix);
+            QUERY_TYPE_TO_STRING[qi->type]);
         freeReplyObject(r);
 
         KEY_ADDED_QUERY_EV(obs->key_metric, obs->prefix);
-        REDIS_RUNCHECK(r,
-                       sock,
-                       obs->inst,
-                       "XADD %s * db %s type %s fingerprint %s query %s",
-                       obs->key_metric,
-                       obs->prefix,
-                       QUERY_TYPE_TO_STRING[qi->type],
-                       qi->fingerprint,
-                       qi->key);
+        REDIS_RUNCHECK(
+            r,
+            sock,
+            obs->inst,
+            "XADD %s MAXLEN ~ %d * db %s type %s fingerprint %s query %s",
+            obs->key_metric,
+            MAX_STREAM_ENTRIES,
+            obs->prefix,
+            QUERY_TYPE_TO_STRING[qi->type],
+            qi->fingerprint,
+            qi->key);
         freeReplyObject(r);
 
         redis_release_socket(obs->inst, sock);
@@ -164,8 +168,7 @@ error:
 
 void observability_cleaned_by(observability_s *obs,
                               const char      *by,
-                              const char      *name,
-                              const size_t     n)
+                              const char      *name)
 {
         redisReply     *r    = 0;
         redis_socket_s *sock = 0;
@@ -192,12 +195,12 @@ void observability_cleaned_by(observability_s *obs,
         REDIS_RUNCHECK(r,
                        sock,
                        obs->inst,
-                       "XADD %s * db %s by %s name %s N %ld",
+                       "XADD %s MAXLEN ~ %d * db %s by %s name %s",
                        obs->key_metric,
+                       MAX_STREAM_ENTRIES,
                        obs->prefix,
                        by,
-                       name,
-                       n);
+                       name);
         freeReplyObject(r);
 
         redis_release_socket(obs->inst, sock);

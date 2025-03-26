@@ -2,8 +2,6 @@
 
 #include <lualib.h>
 
-#include <core/sds.h>
-
 #include <dbcache/db/common.h>
 
 lua_State *lua_load_script(const char *file);

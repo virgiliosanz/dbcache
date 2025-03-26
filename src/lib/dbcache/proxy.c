@@ -30,6 +30,7 @@ static void server_event_cb(struct bufferevent *bev, short events, void *ctx);
 
 static void signal_cb(evutil_socket_t sig, short events, void *user_data);
 static void get_ip_and_port(struct sockaddr *sa, char *ip_str, int *port);
+static void free_dbp(void *ctx);
 
 void proxy_serve(const config_s *cfg, redis_instance_s *inst)
 {
@@ -161,40 +162,20 @@ static void client_read_cb(struct bufferevent *bev, void *ctx)
 static void client_event_cb(struct bufferevent *bev, short events, void *ctx)
 {
         if (events & BEV_EVENT_CONNECTED) {
-                info("Connected from client: Ok!");
+                trace("Connected from client: Ok!");
         }
         if (events & BEV_EVENT_ERROR) {
-                error("Error in buffer event");
+                warn("Error in buffer event");
         }
         if (events & (BEV_EVENT_EOF | BEV_EVENT_ERROR)) {
-                // free connection
-                db_protocol_s *dbp = 0;
-                error_if(ctx == NULL, error, "context is null");
-
-                dbp            = (db_protocol_s *)ctx;
-                proxy_s *proxy = dbp->net.proxy;
-
-                if (dbp->net.proxy->live_conns > 0) {
-                        info("Drop connection %d from %s on port %d. current "
-                             "connections: "
-                             "%zu",
-                             dbp->net.conn_id,
-                             dbp->net.client_ip,
-                             dbp->net.client_port,
-                             proxy->live_conns);
-
-                        db_protocol_free(dbp);
-                        proxy->live_conns--;
-                }
+                debug("Closing connection to client");
+                free_dbp(ctx);
 
                 // Free the bufferevent structures
                 //  https://stackoverflow.com/questions/31688709/knowing-all-callbacks-have-run-with-libevent-and-bufferevent-free
                 bufferevent_setcb(bev, NULL, NULL, NULL, NULL);
                 bufferevent_free(bev);
         }
-
-error:
-        return;
 }
 
 static void server_read_cb(struct bufferevent *bev, void *ctx)
@@ -214,13 +195,16 @@ static void server_event_cb(struct bufferevent *bev, short events, void *ctx)
 {
         UNUSED(ctx);
         if (events & BEV_EVENT_CONNECTED) {
-                info("Connected to server: Ok!");
+                trace("Connected to server: Ok!");
         }
         if (events & BEV_EVENT_ERROR) {
                 error("DB Server down!!");
         }
         if (events & (BEV_EVENT_EOF | BEV_EVENT_ERROR)) {
-                debug("Attemping to close connection to server");
+                debug("Closing connection to server");
+                // There is no way to fint if it was released, so....
+                // free_dbp(ctx);
+
                 // Free the bufferevent structures
                 //  https://stackoverflow.com/questions/31688709/knowing-all-callbacks-have-run-with-libevent-and-bufferevent-free
                 bufferevent_setcb(bev, NULL, NULL, NULL, NULL);
@@ -260,5 +244,28 @@ static void get_ip_and_port(struct sockaddr *sa, char *ip_str, int *port)
         } else {
                 ip_str = strncpy(ip_str, "Unknow AF", INET6_ADDRSTRLEN);
                 *port  = -1;
+        }
+}
+
+static void free_dbp(void *ctx)
+{
+        db_protocol_s *dbp = (db_protocol_s *)ctx;
+        if (!dbp) {
+                return;
+        }
+
+        proxy_s *proxy = dbp->net.proxy;
+
+        if (dbp->net.proxy->live_conns > 0) {
+                info("Drop connection %d from %s on port %d. current "
+                     "connections: "
+                     "%zu",
+                     dbp->net.conn_id,
+                     dbp->net.client_ip,
+                     dbp->net.client_port,
+                     proxy->live_conns);
+
+                db_protocol_free(dbp);
+                proxy->live_conns--;
         }
 }

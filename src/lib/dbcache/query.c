@@ -31,7 +31,7 @@ static void normalize_query(query_info_s *qi);
 static void query_info_reset(query_info_s *qi);
 static void fill_type_and_tables(query_info_s *qi);
 
-void query_parse(query_info_s *qi, char *query)
+void query_parse(query_info_s *qi, const char *query)
 {
         error_if(qi == NULL, error, QI_NULL_ERR);
         error_if(query == NULL, error, "query is empty");
@@ -83,7 +83,9 @@ query_info_s *query_info_copy(const query_info_s *qi)
         copy->tables     = sds_array_copy(qi->tables);
 
         strncpy(copy->key, qi->key, HASH_KEY_SIZE);
+        copy->key[HASH_KEY_SIZE] = 0;
         strncpy(copy->fingerprint, qi->fingerprint, HASH_KEY_SIZE);
+        copy->fingerprint[HASH_KEY_SIZE] = 0;
 
         return copy;
 

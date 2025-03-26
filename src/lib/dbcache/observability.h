@@ -2,7 +2,6 @@
 
 #include <dbcache/config.h>
 #include <dbcache/redis.h>
-#include <dbcache/redis_keys.h>
 
 /*
  * NOTE: First version won't have historic data. Use prometheus for that. We
@@ -46,7 +45,7 @@
 
 typedef struct observability observability_s;
 
-observability_s *observability_new(config_s *cfg, redis_instance_s *inst);
+observability_s *observability_new(const config_s *cfg, redis_instance_s *inst);
 void             observability_free(observability_s *obs);
 
 // monitoring
@@ -59,5 +58,4 @@ void observability_cached_query(observability_s *obs, const query_info_s *qi);
 
 void observability_cleaned_by(observability_s *obs,
                               const char      *by, // table or fingerprint
-                              const char      *name,
-                              const size_t     n);
+                              const char      *name);

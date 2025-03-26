@@ -3,8 +3,8 @@ Config = {
   redis = {
     host = "127.0.0.1",
     port = 6379,
-    -- username = "default",
-    -- password = "redis",
+    -- username = 'default',
+    -- password = 'redis',
     connect_timeout = 10000,
     net_readwrite_timeout = 5000,
     num_redis_socks = 10,
@@ -32,12 +32,12 @@ Config = {
     on_procedure = "etc/on_procedure.lua",
   },
   debug = {
-    verbosity = 3, -- 1: warn, 2: info, 3: trace, 4: verbose debug
+    verbosity = 2, -- 1: warn, 2: info, 3: trace, 4: verbose debug
   },
-  -- metrics = {
-  --   live = { duration = second(1), ttl = minutes(30) },
-  --   one_minute = { duration = minutes(1), ttl = hours(24) },
-  --   ten_minutes = { duration = minutes(10), ttl = days(7) },
-  --   one_hour = { duration = hours(1), ttl = days(31) },
-  -- },
+  web = {
+    listen_addr = "0.0.0.0",
+    port = "8080",
+    docroot = "web/www",
+    lua_entry = "web/lua/index.lua",
+  },
 }

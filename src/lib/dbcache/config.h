@@ -38,12 +38,20 @@ typedef struct conf_debug {
         dbg_level_s verbosity;
 } conf_debug_s;
 
+typedef struct conf_web {
+        sds listen_addr;
+        int port;
+        sds docroot;
+        sds lua_entry;
+} conf_web_s;
+
 typedef struct config {
         lua_State      *lua;
         conf_redis_s    redis;
         conf_proxy_s    proxy;
         conf_callback_s callbacks[QUERY_TYPES_N];
         conf_debug_s    debug;
+        conf_web_s      web;
 } config_s;
 
 config_s *conf_load(const char *file);

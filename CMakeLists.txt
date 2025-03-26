@@ -22,8 +22,9 @@ if(CMAKE_COMPILER_IS_GNUCC)
     add_compile_options(-O0 -ggdb3)
 
     #add_link_options(-pthread)
-    # add_definitions(-fsanitize=address,undefined -fno-omit-frame-pointer)
+    #add_definitions(-fsanitize=address,undefined -fno-omit-frame-pointer)
     # add_link_options(-fsanitize=address,undefined)
+    # add_link_options(-fsanitize=leak,undefined)
   endif()
 
   # add_definitions(-Wall -Wextra -Werror -ansi -pedantic -std=gnu11)

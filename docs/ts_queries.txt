@@ -1,0 +1,13 @@
+ts.mrange - + WITHLABELS AGGREGATION sum 30000 FILTER type=request GROUPBY hit_or_miss REDUCE sum
+ts.mrange - + WITHLABELS AGGREGATION sum 30000 FILTER sql=select GROUPBY hit_or_miss REDUCE sum
+
+ts.mrange - + WITHLABELS AGGREGATION sum 30000 FILTER sql=(insert,update,delete,create,drop) GROUPBY sql REDUCE sum
+
+ts.mrange - + WITHLABELS AGGREGATION sum 30000 FILTER type=request GROUPBY sql REDUCE sum
+
+ts.mrange - + WITHLABELS AGGREGATION sum 30000 FILTER sql=select hit_or_miss=(hit,miss) GROUPBY fingerprint REDUCE sum
+
+ts.mrange - + aggregation sum 30000 FILTER type=request fingerprint="{dbc:pgsql:fingerprint:e2f0c3b2094b241a}" groupby hit_or_miss REDUCE sum
+
+
+

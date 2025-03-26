@@ -23,6 +23,7 @@ static config_s *conf_read_lua(lua_State *L);
 static void read_redis_config(lua_State *L, conf_redis_s *redis);
 static void read_proxy_config(lua_State *L, conf_proxy_s *proxy);
 static void read_debug_config(lua_State *L, conf_debug_s *debug);
+static void read_web_config(lua_State *L, conf_web_s *web);
 
 static void read_callbacks_config(lua_State *L, conf_callback_s cb[]);
 static void free_callbacks(config_s *cfg);
@@ -85,6 +86,9 @@ void conf_free(config_s *cfg)
 
         // sdsfree(CFG.debug.logs_path);
 
+        sdsfree(cfg->web.docroot);
+        sdsfree(cfg->web.lua_entry);
+
         free_callbacks(cfg);
 
         ALLOC_FREE(cfg);
@@ -135,12 +139,19 @@ static config_s *conf_read_lua(lua_State *L)
         }
         lua_pop(L, 1);
 
-        debug("lua - reading callbacks config");
         lua_getfield(L, -1, "callbacks");
         if (lua_istable(L, -1)) {
                 read_callbacks_config(L, cfg->callbacks);
         } else {
                 warn("Entry '%s' is not a lua struct/table", "callbacks");
+        }
+        lua_pop(L, 1);
+
+        lua_getfield(L, -1, "web");
+        if (lua_istable(L, -1)) {
+                read_web_config(L, &cfg->web);
+        } else {
+                warn("Entry '%s' is not a lua struct/table", "web");
         }
         lua_pop(L, 1);
 
@@ -201,6 +212,14 @@ static void read_debug_config(lua_State *L, conf_debug_s *debug)
 {
         // GET_STRING(debug->logs_path, "logs_path");
         GET_INT(debug->verbosity, "verbosity");
+}
+
+static void read_web_config(lua_State *L, conf_web_s *web)
+{
+        GET_INT(web->port, "port");
+        GET_STRING(web->listen_addr, "listen_addr");
+        GET_STRING(web->docroot, "docroot");
+        GET_STRING(web->lua_entry, "lua_entry");
 }
 
 #undef GET_STRING
@@ -302,4 +321,9 @@ static void print_config(config_s *cfg)
         }
         info("debug:");
         info("  verbosity: %d", cfg->debug.verbosity);
+        info("Web:");
+        info("  Listen Addr: %s", cfg->web.listen_addr);
+        info("  Port: %d", cfg->web.port);
+        info("  Doc Root: %s", cfg->web.docroot);
+        info("  LUA Entry: %s", cfg->web.lua_entry);
 }
