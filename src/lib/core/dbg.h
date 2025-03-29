@@ -68,7 +68,7 @@ const char *dbg_time(void);
 #define print_log(level, ...)                                                  \
         if (dbg_level_is_visible(level)) {                                     \
                 fprintf(stderr,                                                \
-                        "[%s] %s - [%s:%d] (%s): ",                            \
+                        "[%-5s] %s - [%s %d] %s(): ",                          \
                         DBG_LEVEL_TO_S[level],                                 \
                         dbg_time(),                                            \
                         __FILENAME__,                                          \

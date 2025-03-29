@@ -49,12 +49,12 @@ observability_s *observability_new(const config_s *cfg, redis_instance_s *inst);
 void             observability_free(observability_s *obs);
 
 // monitoring
-void observability_trace(observability_s    *obs,
-                         const query_info_s *qi,
-                         bool                is_hit,
-                         double              duration);
+void observability_trace(observability_s *obs,
+                         const query_s   *qi,
+                         bool             is_hit,
+                         double           duration);
 
-void observability_cached_query(observability_s *obs, const query_info_s *qi);
+void observability_cached_query(observability_s *obs, const query_s *qi);
 
 void observability_cleaned_by(observability_s *obs,
                               const char      *by, // table or fingerprint

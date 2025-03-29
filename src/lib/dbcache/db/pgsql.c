@@ -1,16 +1,17 @@
 #include <string.h>
 
-#include <sds.h>
-
 #include <core/dbg.h>
 #include <core/hexdump.h>
 #include <core/macros.h>
 #include <core/memory.h>
 
-#include <dbcache/db/common.h>
 #include <dbcache/db/pgsql.h>
 
 #include <ahocorasick/ahocorasick.h>
+
+static const char *SQL_STMTS[] = {"select ", "insert ", "update ",
+                                  "delete ", "create ", "alter ",
+                                  "drop ",   "call ",   NULL};
 
 // https://www.postgresql.org/docs/current/catalogs-overview.html
 static const char *PG_TABLES =
@@ -24,9 +25,10 @@ static const char *PG_TABLES =
     "pg_authid "       // authorization identifiers (roles)
     "pg_auth_members " // authorization identifier membership relationships
     "pg_cast "         // casts (data type conversions)
-    "pg_class "        // tables, indexes, sequences, views (“relations”)
-    "pg_collation "    // collations (locale information)
-    "pg_constraint "   // check constraints, unique constraints, primary key
+    "pg_catalog"
+    "pg_class "      // tables, indexes, sequences, views (“relations”)
+    "pg_collation "  // collations (locale information)
+    "pg_constraint " // check constraints, unique constraints, primary key
     // constraints, foreign key constraints
     "pg_conversion "           // encoding conversion information
     "pg_database "             // databases within this database cluster
@@ -85,98 +87,112 @@ static const char *PG_TABLES =
 
 #define SEP_S "--------------------------- %s --------------------------"
 
-// defined at libevent to 4096
-#define BEV_BUFFER_SIZE (4096)
-
 typedef struct pgsql_data {
-        bool sql_found;
-
-        sds sql;
-        sds stream;
-
-        struct ahocorasick aho;
+  bool sql_found;
+  char sql[BEV_BUFFER_SIZE];
+  const char *stream;
+  struct ahocorasick aho;
 } pg_data_s;
 
 #define pg_data_reset(data)                                                    \
-        (data)->sql_found = false;                                             \
-        sdsclear((data)->stream);                                              \
-        sdsclear((data)->sql);
+  (data)->sql_found = false;                                                   \
+  (data)->sql[0] = 0
 
 static void pg_aho_callback(void *arg, struct aho_match_t *m);
-static void pg_aho_init(db_protocol_s *dbp);
+static void pg_aho_init(db_s *dbp);
+static bool pgsql_is_valid_table(const query_s *qi);
 /**
  * check if table list is not empty and does not contan reserved tables by
  * postgres
  */
-bool pgsql_alloc(db_protocol_s *dbp)
-{
-        pg_data_s *data = 0;
+bool pgsql_alloc(db_s *dbp) {
+  pg_data_s *data = 0;
 
-        error_if(dbp == NULL, error, "protocol struct is empty");
-        error_if(dbp->cache == NULL, error, "no cache object created");
+  error_if(dbp == NULL, error, "protocol struct is empty");
+  error_if(dbp->cache == NULL, error, "no cache object created");
 
-        data = ALLOC_INIT(
-            pg_data_s,
-            {.sql_found = false, .sql = sdsempty(), .stream = sdsempty()});
-        error_if(data == NULL, error, "not enough memory");
+  data = ALLOC_INIT(pg_data_s, {
+                                   .sql_found = false,
+                               });
+  error_if(data == NULL, error, "not enough memory");
 
-        dbp->db.db_data      = data;
-        dbp->db.free_db_data = pgsql_free;
-        dbp->db.client_req   = pgsql_client_req;
-        dbp->db.server_req   = pgsql_server_req;
-        dbp->db.valid_tables = pgsql_valid_tables;
+  dbp->impl.db_data = data;
+  dbp->impl.free_db_data = pgsql_free;
+  dbp->impl.client_req = pgsql_client_req;
+  dbp->impl.server_req = pgsql_server_req;
+  dbp->impl.is_cacheable = pgsql_is_cacheable;
 
-        pg_aho_init(dbp);
+  pg_aho_init(dbp);
 
-        return true;
-
-error:
-        if (data) free(data);
-        return false;
-}
-
-void pgsql_free(db_protocol_s *dbp)
-{
-        error_if(dbp == NULL, error, "dbp is empty");
-        error_if(dbp->db.db_data == NULL, error, "db data is empty");
-
-        pg_data_s *data = dbp->db.db_data;
-
-        sdsfree(data->sql);
-        sdsfree(data->stream);
-        aho_destroy(&data->aho);
-
-        ALLOC_FREE(data);
+  return true;
 
 error:
-        return;
+  if (data)
+    free(data);
+  return false;
 }
 
-void pgsql_client_req(db_protocol_s *dbp, const char *buff, size_t n)
-{
-        pg_data_s *data = dbp->db.db_data;
+void pgsql_free(db_s *dbp) {
+  error_if(dbp == NULL, error, "dbp is empty");
+  error_if(dbp->impl.db_data == NULL, error, "db data is empty");
 
-        debug(SEP_S, "FROM CLIENT");
-        debug_hexdump((uint8_t *)buff, n, 16);
-        debug(SEP_S, "-----------");
+  pg_data_s *data = dbp->impl.db_data;
 
-        // Look for sql in the network stream
-        pg_data_reset(data);
-        data->stream = sdscpylen(data->stream, buff, n);
-        aho_findtext(&data->aho, buff, n);
+  aho_destroy(&data->aho);
 
-        db_protocol_client_request(
-            dbp, data->stream, data->sql_found, data->sql, NULL);
+  ALLOC_FREE(data);
+
+error:
+  return;
 }
 
-void pgsql_server_req(db_protocol_s *dbp, const char *buff, size_t n)
-{
-        bufferevent_write(dbp->net.client_bev, buff, n);
-        debug(SEP_S, "FROM SERVER");
-        debug_hexdump((uint8_t *)buff, n, 16);
-        debug(SEP_S, "-----------");
+void pgsql_client_req(db_s *dbp, const char *buff, size_t n) {
+  pg_data_s *data = dbp->impl.db_data;
 
-        db_protocol_server_request(dbp, buff, n);
+  debug(SEP_S, "FROM CLIENT");
+  debug_hexdump((uint8_t *)buff, n, 16);
+  debug(SEP_S, "-----------");
+
+  // Look for sql in the network stream
+  pg_data_reset(data);
+  data->stream = buff;
+  aho_findtext(&data->aho, buff, n);
+
+  bool valid_sql = false;
+  if (data->sql_found) {
+    query_parse(dbp->session.qi, data->sql, NULL);
+    valid_sql = pgsql_is_valid_table(dbp->session.qi);
+  }
+  db_client_request(dbp, buff, n, valid_sql);
+}
+
+void pgsql_server_req(db_s *dbp, const char *buff, size_t n) {
+  debug(SEP_S, "FROM SERVER");
+  debug_hexdump((uint8_t *)buff, n, 16);
+  debug(SEP_S, "-----------");
+
+  db_server_request(dbp, buff, n);
+}
+
+bool pgsql_is_cacheable(db_s *dbp, const query_s *qi) {
+  UNUSED(dbp);
+  if (qi->type != QT_SELECT && qi->type != QT_PROCEDURE)
+    return false;
+  if (string_stack_len(qi->tables) == 0)
+    return false;
+  return true;
+}
+
+static bool pgsql_is_valid_table(const query_s *qi) {
+  if (string_stack_len(qi->tables) < 1)
+    return false;
+
+  for (size_t i = 0; i < string_stack_len(qi->tables); i++) {
+    if (strstr(PG_TABLES, string_stack_get(qi->tables, i)) != NULL) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /*
@@ -184,64 +200,47 @@ void pgsql_server_req(db_protocol_s *dbp, const char *buff, size_t n)
  * helper functions
  * ============================================================
  */
-static void pg_aho_callback(void *arg, struct aho_match_t *m)
-{
-        error_if(arg == NULL, error, "no data comming....");
+static void pg_aho_callback(void *arg, struct aho_match_t *m) {
+  error_if(arg == NULL, error, "no data comming....");
 
-        pg_data_s *data = (pg_data_s *)arg;
-        if (data->sql_found) return;
+  pg_data_s *data = (pg_data_s *)arg;
+  if (data->sql_found)
+    return;
 
-        data->sql_found = true;
+  data->sql_found = true;
 
-        data->sql = sdscpylen(data->sql,
-                              &data->stream[m->pos],
-                              sdslen(data->stream) - m->pos - 1);
+  // buff will be less than sizeof(data->stream) =
+  // BEV_BUFFER_SIZE
+  // + 1
+  strcpy(data->sql, &data->stream[m->pos]);
 
-        debug("[aho_callback] (match id: %d position: %llu length: %d)\n",
-              m->id,
-              m->pos,
-              m->len);
-        debug("[aho_callback] SQL: '%s'\n", data->sql);
-
-error:
-        return;
-}
-
-static void pg_aho_init(db_protocol_s *dbp)
-{
-        pg_data_s *data = 0;
-        error_if(dbp == NULL, error, "protocol data is empty");
-        error_if(dbp->db.db_data == NULL, error, "db brand data is empty");
-        error_if(dbp->db.sql_stmts == NULL, error, "sql stmts list is empty");
-
-        debug("Creating ahocorasick trie...");
-
-        data = dbp->db.db_data;
-
-        aho_init(&data->aho);
-        for (size_t i = 0; dbp->db.sql_stmts[i] != NULL; i++) {
-                aho_add_match_text(&data->aho,
-                                   dbp->db.sql_stmts[i],
-                                   strlen(dbp->db.sql_stmts[i]));
-        }
-        aho_create_trie(&data->aho);
-        aho_register_match_callback(&data->aho, pg_aho_callback, data);
-
-        return;
+  debug("[aho_callback] (match id: %d position: %llu "
+        "length: %d)\n",
+        m->id, m->pos, m->len);
+  debug("[aho_callback] SQL: '%s'\n", data->sql);
 
 error:
-        return;
+  return;
 }
 
-bool pgsql_valid_tables(db_protocol_s *dbp, const query_info_s *qi)
-{
-        UNUSED(dbp);
-        if (sds_array_len(qi->tables) == 0) return false;
+static void pg_aho_init(db_s *dbp) {
+  pg_data_s *data = 0;
+  error_if(dbp == NULL, error, "protocol data is empty");
+  error_if(dbp->impl.db_data == NULL, error, "db brand data is empty");
 
-        for (size_t i = 0; i < sds_array_len(qi->tables); i++) {
-                if (strstr(PG_TABLES, sds_array_get(qi->tables, i)) != NULL) {
-                        return false;
-                }
-        }
-        return true;
+  debug("Creating ahocorasick trie...");
+
+  data = dbp->impl.db_data;
+
+  aho_init(&data->aho);
+  for (size_t i = 0; SQL_STMTS[i] != NULL; i++) {
+    aho_add_match_text(&data->aho, SQL_STMTS[i], strlen(SQL_STMTS[i]));
+  }
+  aho_create_trie(&data->aho);
+  aho_register_match_callback(&data->aho, pg_aho_callback, data);
+
+  return;
+
+error:
+  return;
 }

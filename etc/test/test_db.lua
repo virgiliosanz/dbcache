@@ -39,6 +39,12 @@ Config = {
     on_procedure = "etc/test/on_procedure.lua",
   },
   debug = {
-    verbosity = 3, -- 1: warn, 2: info, 3: trace
+    verbosity = 5, -- 1: warn, 2: info, 3: trace
+  },
+  web = {
+    listen_addr = "0.0.0.0",
+    port = "8080",
+    docroot = "web/www",
+    lua_entry = "web/lua/index.lua",
   },
 }

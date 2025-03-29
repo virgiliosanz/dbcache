@@ -1,4 +1,4 @@
-
+#include <pg_query.h>
 #include <stdlib.h>
 
 #include <core/dbg.h>
@@ -32,10 +32,13 @@ int main(int argc, char *argv[])
         conf_free(cfg);
         redis_pool_destroy(inst);
 
+        /* pg_query_exit(); */
+
         return EXIT_SUCCESS;
 
 error:
         conf_free(cfg);
         redis_pool_destroy(inst);
+        /* pg_query_exit(); */
         return EXIT_FAILURE;
 }

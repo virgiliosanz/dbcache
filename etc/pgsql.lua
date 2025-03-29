@@ -7,7 +7,7 @@ Config = {
     -- password = 'redis',
     connect_timeout = 10000,
     net_readwrite_timeout = 5000,
-    num_redis_socks = 10,
+    num_redis_socks = 50,
     connect_failure_retry_delay = 1,
 
     key_prefix = "dbc:pgsql",
@@ -32,7 +32,7 @@ Config = {
     on_procedure = "etc/on_procedure.lua",
   },
   debug = {
-    verbosity = 2, -- 1: warn, 2: info, 3: trace, 4: verbose debug
+    verbosity = 3, -- 1: warn, 2: info, 3: trace, 4: verbose debug
   },
   web = {
     listen_addr = "0.0.0.0",

@@ -14,68 +14,65 @@
 #define NUM_THREADS (10)
 
 typedef struct thread_data_t {
-        size_t            n;
-        pthread_t         thread;
-        redis_instance_s *inst;
+  size_t n;
+  pthread_t thread;
+  redis_instance_s *inst;
 
 } thread_data_s;
 
-void *test_redis(void *data)
-{
-        thread_data_s *td = (thread_data_s *)data;
+void *test_redis(void *data) {
+  thread_data_s *td = (thread_data_s *)data;
 
-        redis_socket_s *sock = redis_get_socket(td->inst);
-        if (sock == NULL) {
-                printf("Could not obtain redis socket\n");
-                redis_pool_destroy(td->inst);
-                return NULL;
-        }
+  redis_socket_s *sock = redis_get_socket(td->inst);
+  if (sock == NULL) {
+    printf("Could not obtain redis socket\n");
+    redis_pool_destroy(td->inst);
+    return NULL;
+  }
 
-        redisReply *reply;
-        for (size_t i = 0; i < NUM_THREADS * 100; i++) {
-                printf("[Thread %zu] redis command...\n", td->n);
-                reply = (redisReply *)redis_command(sock, td->inst, "PING");
-                if (reply) {
-                        printf("[Thread %zu] PING: %s...\n", td->n, reply->str);
-                        freeReplyObject(reply);
-                }
-                /* sleep(1); */
-        }
+  redisReply *reply;
+  for (size_t i = 0; i < NUM_THREADS * 100; i++) {
+    printf("[Thread %zu] redis command...\n", td->n);
+    reply = (redisReply *)redis_command(sock, td->inst, "PING");
+    if (reply) {
+      printf("[Thread %zu] PING: %s...\n", td->n, reply->str);
+      freeReplyObject(reply);
+    }
+    /* sleep(1); */
+  }
 
-        redis_release_socket(td->inst, sock);
+  redis_release_socket(td->inst, sock);
 
-        return td;
+  return td;
 }
 
-int main(void)
-{
-        conf_redis_s conf = {.host                        = sdsnew("127.0.0.1"),
-                             .port                        = 6379,
-                             .username                    = NULL,
-                             .password                    = NULL,
-                             .connect_timeout             = 10000,
-                             .net_readwrite_timeout       = 5000,
-                             .num_redis_socks             = 20,
-                             .connect_failure_retry_delay = 1};
+int main(void) {
+  conf_redis_s conf = {.host = "127.0.0.1",
+                       .port = 6379,
+                       .username = NULL,
+                       .password = NULL,
+                       .connect_timeout = 10000,
+                       .net_readwrite_timeout = 5000,
+                       .num_redis_socks = 20,
+                       .connect_failure_retry_delay = 1};
 
-        redis_instance_s *inst = redis_pool_create(&conf);
-        if (inst == NULL) {
-                printf("Could not create redis pool\n");
-                return EXIT_FAILURE;
-        }
+  redis_instance_s *inst = redis_pool_create(&conf);
+  if (inst == NULL) {
+    printf("Could not create redis pool\n");
+    return EXIT_FAILURE;
+  }
 
-        thread_data_s threads[NUM_THREADS];
+  thread_data_s threads[NUM_THREADS];
 
-        for (int n = 0; n < NUM_THREADS; ++n) {
-                threads[n].n    = n;
-                threads[n].inst = inst;
-                pthread_create(
-                    &threads[n].thread, NULL, test_redis, &threads[n]);
-        }
+  for (int n = 0; n < NUM_THREADS; ++n) {
+    threads[n].n = n;
+    threads[n].inst = inst;
+    pthread_create(&threads[n].thread, NULL, test_redis, &threads[n]);
+  }
 
-        for (int n = 0; n < NUM_THREADS; ++n)
-                pthread_join(threads[n].thread, NULL);
+  for (int n = 0; n < NUM_THREADS; ++n)
+    pthread_join(threads[n].thread, NULL);
 
-        redis_pool_destroy(inst);
-        return 0;
+  redis_pool_destroy(inst);
+  return 0;
 }
