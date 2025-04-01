@@ -1,5 +1,4 @@
 #include <string.h>
-#include <sys/stat.h>
 
 #include <core/dbg.h>
 #include <core/memory.h>
@@ -14,53 +13,30 @@ static char *CB_NAMES[] = {"on_unknown", "on_select", "on_insert",
 
 // Helper functions
 static config_s *conf_read_lua(lua_State *L);
-
 static void read_redis_config(lua_State *L, conf_redis_s *redis);
 static void read_proxy_config(lua_State *L, conf_proxy_s *proxy);
 static void read_debug_config(lua_State *L, conf_debug_s *debug);
 static void read_web_config(lua_State *L, conf_web_s *web);
-
 static void read_callbacks_config(lua_State *L, conf_callback_s cb[]);
-static void free_callbacks(config_s *cfg);
+static lua_State *conf_load_lua(const char *file);
 
-static void load_lua_cb_script(lua_State *L, conf_callback_s *cb);
-static void load_lua_scripts(config_s *cfg);
-
-static time_t modified_time_for_file(const char *filename);
-
+/******************************************
+ * IMPLEMENTATION FUNCTIONS
+ ******************************************/
 config_s *conf_load(const char *file) {
-  lua_State *L = lua_load_script(file);
+  lua_State *L = conf_load_lua(file);
   error_if(L == NULL, error, "getting lua state");
 
   config_s *cfg = conf_read_lua(L);
   error_if(cfg == NULL, error, "error reading config from lua");
 
-  // register exported c functions
-  lua_register_functions(L);
+  lua_close(L);
 
   dbg_level_set(cfg->debug.verbosity);
 
   return cfg;
 error:
   return NULL;
-}
-
-void conf_reload_callbacks(config_s *cfg) {
-  time_t mtime = 0;
-
-  for (size_t i = 0; i < QUERY_TYPES_N; i++) {
-    if (!cfg->callbacks[i].lua_file)
-      continue;
-    if (strlen(cfg->callbacks[i].lua_file) == 0)
-      continue;
-
-    mtime = modified_time_for_file(cfg->callbacks[i].lua_file);
-    if (cfg->callbacks[i].last_modified < mtime) {
-      info("reloading '%s' timestamps differ %ld < %ld",
-           cfg->callbacks[i].lua_file, cfg->callbacks[i].last_modified, mtime);
-      load_lua_cb_script(cfg->lua, &cfg->callbacks[i]);
-    }
-  }
 }
 
 void conf_free(config_s *cfg) {
@@ -80,11 +56,45 @@ void conf_free(config_s *cfg) {
   ALLOC_FREE(cfg->web.docroot);
   ALLOC_FREE(cfg->web.lua_entry);
 
-  free_callbacks(cfg);
-
-  lua_close(cfg->lua);
+  for (size_t i = 0; i < QUERY_TYPES_N; i++) {
+    ALLOC_FREE(cfg->callbacks[i].lua_file);
+    /* ALLOC_FREE(cfg->callbacks[i].func_name); */
+  }
 
   ALLOC_FREE(cfg);
+}
+
+void config_to_log(config_s *cfg) {
+  info("Redis:");
+  info("  Host: %s", cfg->redis.host);
+  info("  Username: %s", cfg->redis.username);
+  info("  Password: %s", cfg->redis.password);
+  info("  port: %d", cfg->redis.port);
+  info("  Prefix: %s", cfg->redis.key_prefix);
+  info("  Connect timeout: %d", cfg->redis.connect_timeout);
+  info("  Net readwrite timeout: %d", cfg->redis.net_readwrite_timeout);
+  info("  Num redis sockets: %d", cfg->redis.num_redis_socks);
+  info("  Connect failure retry delay: %d",
+       cfg->redis.connect_failure_retry_delay);
+  info("Proxy:");
+  info("  Local Addr: %s", cfg->proxy.listen_addr);
+  info("  Local Port: %d", cfg->proxy.listen_port);
+  info("  Remote Addr: %s", cfg->proxy.remote_host);
+  info("  Remote Port: %d", cfg->proxy.remote_port);
+  info("  Db Name: %s", cfg->proxy.db_name);
+  info("  Db Version: %s", cfg->proxy.db_version);
+  info("LUA Callbacks:");
+  for (size_t i = 0; i < QUERY_TYPES_N; i++) {
+    info("  file: %s function: %s", cfg->callbacks[i].lua_file,
+         cfg->callbacks[i].func_name);
+  }
+  info("debug:");
+  info("  verbosity: %d", cfg->debug.verbosity);
+  info("Web:");
+  info("  Listen Addr: %s", cfg->web.listen_addr);
+  info("  Port: %d", cfg->web.port);
+  info("  Doc Root: %s", cfg->web.docroot);
+  info("  LUA Entry: %s", cfg->web.lua_entry);
 }
 
 /******************************************
@@ -149,9 +159,6 @@ static config_s *conf_read_lua(lua_State *L) {
 
   lua_pop(L, 1);
 
-  debug("lua - reading callback scripts");
-  load_lua_scripts(cfg);
-
   info("lua - read configuration complete");
 
   config_to_log(cfg);
@@ -215,14 +222,6 @@ static void read_web_config(lua_State *L, conf_web_s *web) {
   GET_STRING(web->lua_entry, "lua_entry");
 }
 
-static time_t modified_time_for_file(const char *filename) {
-  struct stat attr;
-  if (stat(filename, &attr) == 0) {
-    return attr.st_mtime;
-  }
-  return 0;
-}
-
 // Función para leer las referencias de "callbacks"
 static void read_callbacks_config(lua_State *L, conf_callback_s cb[]) {
   for (size_t i = 0; i < QUERY_TYPES_N; i++) {
@@ -232,75 +231,23 @@ static void read_callbacks_config(lua_State *L, conf_callback_s cb[]) {
   }
 }
 
-static void load_lua_cb_script(lua_State *L, conf_callback_s *cb) {
-  // No callback file to be read....
-  if (!cb->lua_file)
-    return;
-  if (strlen(cb->lua_file) == 0)
-    return;
-
-  int s = luaL_dofile(L, cb->lua_file);
-  error_if(s != LUA_OK, error, "Error loading '%s': %s\n", cb->lua_file,
-           lua_tostring(L, -1));
-
-  lua_getglobal(L, cb->func_name);
-  error_if(!lua_isfunction(L, -1), error,
-           "'%s is not a valid Lua function in '%s'\n", cb->func_name,
-           cb->lua_file);
-
-  cb->last_modified = modified_time_for_file(cb->lua_file);
-
-error:
-  lua_pop(L, 1); // Remove function from stack
-  return;
-}
-
 #undef GET_STRING
 #undef GET_INT
-/**
- * Load or reload the callbacks scripts
- */
-static void load_lua_scripts(config_s *cfg) {
-  for (size_t i = 0; i < QUERY_TYPES_N; i++) {
-    load_lua_cb_script(cfg->lua, &cfg->callbacks[i]);
-  }
-}
 
-static void free_callbacks(config_s *cfg) {
-  for (size_t i = 0; i < QUERY_TYPES_N; i++) {
-    ALLOC_FREE(cfg->callbacks[i].lua_file);
-  }
-}
+static lua_State *conf_load_lua(const char *file) {
+  lua_State *L = luaL_newstate();
+  error_if(L == NULL, error, "Cannot create lua state!!!");
 
-void config_to_log(config_s *cfg) {
-  info("Redis:");
-  info("  Host: %s", cfg->redis.host);
-  info("  Username: %s", cfg->redis.username);
-  info("  Password: %s", cfg->redis.password);
-  info("  port: %d", cfg->redis.port);
-  info("  Prefix: %s", cfg->redis.key_prefix);
-  info("  Connect timeout: %d", cfg->redis.connect_timeout);
-  info("  Net readwrite timeout: %d", cfg->redis.net_readwrite_timeout);
-  info("  Num redis sockets: %d", cfg->redis.num_redis_socks);
-  info("  Connect failure retry delay: %d",
-       cfg->redis.connect_failure_retry_delay);
-  info("Proxy:");
-  info("  Local Addr: %s", cfg->proxy.listen_addr);
-  info("  Local Port: %d", cfg->proxy.listen_port);
-  info("  Remote Addr: %s", cfg->proxy.remote_host);
-  info("  Remote Port: %d", cfg->proxy.remote_port);
-  info("  Db Name: %s", cfg->proxy.db_name);
-  info("  Db Version: %s", cfg->proxy.db_version);
-  info("LUA Callbacks:");
-  for (size_t i = 0; i < QUERY_TYPES_N; i++) {
-    info("  file: %s function: %s", cfg->callbacks[i].lua_file,
-         cfg->callbacks[i].func_name);
-  }
-  info("debug:");
-  info("  verbosity: %d", cfg->debug.verbosity);
-  info("Web:");
-  info("  Listen Addr: %s", cfg->web.listen_addr);
-  info("  Port: %d", cfg->web.port);
-  info("  Doc Root: %s", cfg->web.docroot);
-  info("  LUA Entry: %s", cfg->web.lua_entry);
+  luaL_openlibs(L);
+
+  debug("parsing lua %s", file);
+  int res = luaL_dofile(L, file);
+  error_if(res != LUA_OK, error, "Error reading lua_file '%s' : %s", file,
+           lua_tostring(L, -1));
+
+  return L;
+
+error:
+  lua_pop(L, 1);
+  return NULL;
 }

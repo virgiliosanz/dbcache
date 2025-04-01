@@ -29,7 +29,6 @@ string_stack_s *string_stack_dup(string_stack_s       *to,
 
 #define string_stack_len(sa) ((sa)->n)
 #define string_stack_get(sa, i) ((sa)->ss[i])
-#define string_stack_len_s(sa, i) ((sa->l[i]))
 
 // added functionality to strings
 char *string_lower(char *);

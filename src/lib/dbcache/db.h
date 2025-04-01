@@ -3,7 +3,8 @@
 #include <core/string.h>
 
 #include <dbcache/cache.h>
-#include <dbcache/observability.h>
+#include <dbcache/config.h>
+#include <dbcache/monitor.h>
 #include <dbcache/proxy.h>
 #include <dbcache/query.h>
 
@@ -38,7 +39,7 @@ typedef struct db_session {
         // bool in_session;
 
         // if last request from client was replied from cache
-        bool            was_cached;
+        bool            cached;
         string_stack_s *from_cache;
 
 } db_session_s;
@@ -48,24 +49,29 @@ typedef struct db_impl {
         // DB Brand data and callbacks
         // We are responsible of calling free_db_data at the end...
         void *db_data;
-        void (*client_req)(db_s *dbp, const char *buff, size_t n);
-        void (*server_req)(db_s *dbp, const char *buff, size_t n);
-        bool (*is_cacheable)(db_s *dbp, const query_s *qi);
-        void (*free_db_data)(db_s *dpb);
+        void (*client_req)(db_s *db, const char *buff, size_t n);
+        void (*server_req)(db_s *db, const char *buff, size_t n);
+        bool (*is_cacheable)(db_s *db, const query_s *qi);
+        void (*free_db_data)(db_s *dp);
 
 } db_impl_s;
+
+typedef struct db_lua {
+        // Lua Setup
+        lua_State      *L;
+        conf_callback_s cbs[QUERY_TYPES_N];
+
+} db_lua_s;
 
 typedef struct db {
         db_net_s     net;
         db_session_s session;
         db_impl_s    impl;
+        db_lua_s     lua;
 
-        cache_s         *cache;
-        observability_s *observ;
-
-        // Lua Setup
-        lua_State             *lua;
-        const conf_callback_s *lua_cbs[QUERY_TYPES_N];
+        cache_s      *cache;
+        monitor_s    *mon;
+        redisContext *redis;
 } db_s;
 
 // The proxy calls this functions on open and close connection
@@ -75,9 +81,10 @@ db_s *db_new(size_t              conn_id,
              struct bufferevent *server_bev);
 void  db_free(db_s *dbp);
 
-void   db_client_request(db_s        *dbp,
+void   db_client_request(db_s        *db,
                          const char  *stream,
                          const size_t n,
-                         const bool   sql_found);
-void   db_server_request(db_s *dbp, const char *stream, const size_t n);
-double db_session_duration(db_s *dbp);
+                         const char  *sql,
+                         const char  *params);
+void   db_server_request(db_s *db, const char *stream, const size_t n);
+double db_session_duration(db_s *db);

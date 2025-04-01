@@ -54,6 +54,5 @@ typedef struct config {
 } config_s;
 
 config_s *conf_load(const char *file);
-void      conf_reload_callbacks(config_s *cfg);
 void      conf_free(config_s *cfg);
 void      config_to_log(config_s *cfg);

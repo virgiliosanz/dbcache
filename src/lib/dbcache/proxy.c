@@ -28,16 +28,16 @@ static void signal_cb(evutil_socket_t sig, short events, void *user_data);
 static void get_ip_and_port(struct sockaddr *sa, char *ip_str, int *port);
 static void free_dbp(void *ctx);
 
-void proxy_serve(const config_s *cfg, redis_instance_s *inst) {
+void proxy_serve(const config_s *cfg) {
   struct sockaddr_in sin;
-  struct event *signal_event;
+  struct event *se_sigint;
+  struct event *se_sigterm;
   struct evconnlistener *listener;
   struct event_base *base;
 
   error_if(cfg == NULL, error, "Configuration is empty!!!");
-  error_if(inst == NULL, error, "No redis connection!!!");
 
-  proxy_s proxy = {.last_conn = -1, .live_conns = 0, .cfg = cfg, .inst = inst};
+  proxy_s proxy = {.last_conn = -1, .live_conns = 0, .cfg = cfg};
 
   base = event_base_new();
   error_if(base == NULL, error, "cannot create event base");
@@ -53,17 +53,18 @@ void proxy_serve(const config_s *cfg, redis_instance_s *inst) {
   error_if(listener == NULL, error, "Cannot bind callback to event");
 
   // Add signals to die gracefully
-  signal_event = evsignal_new(base, SIGINT, signal_cb, (void *)base);
-  event_add(signal_event, NULL);
-  signal_event = evsignal_new(base, SIGTERM, signal_cb, (void *)base);
-  event_add(signal_event, NULL);
+  se_sigint = evsignal_new(base, SIGINT, signal_cb, (void *)base);
+  event_add(se_sigint, NULL);
+  se_sigterm = evsignal_new(base, SIGTERM, signal_cb, (void *)base);
+  event_add(se_sigterm, NULL);
 
   // Run the event loop
   event_base_dispatch(base);
 
   // Clean up listener, signal event and event base
   evconnlistener_free(listener);
-  event_free(signal_event);
+  event_free(se_sigint);
+  event_free(se_sigterm);
   event_base_free(base);
 
 error:
@@ -95,18 +96,18 @@ static void accept_cb(struct evconnlistener *listener, evutil_socket_t fd,
   proxy->live_conns++;
   proxy->last_conn++;
 
-  db_s *dbp = db_new(proxy->last_conn, proxy, client_bev, server_bev);
-  error_if(dbp == NULL, error, "creating protocol structure");
+  db_s *db = db_new(proxy->last_conn, proxy, client_bev, server_bev);
+  error_if(db == NULL, error, "creating protocol structure");
 
-  get_ip_and_port(addr, dbp->net.client_ip, &dbp->net.client_port);
-  info("connection %d: from %s on port %d", dbp->net.conn_id,
-       dbp->net.client_ip, dbp->net.client_port);
+  get_ip_and_port(addr, db->net.client_ip, &db->net.client_port);
+  info("connection %d: from %s on port %d", db->net.conn_id, db->net.client_ip,
+       db->net.client_port);
 
   // Define callbacks
-  bufferevent_setcb(client_bev, client_read_cb, NULL, client_event_cb, dbp);
+  bufferevent_setcb(client_bev, client_read_cb, NULL, client_event_cb, db);
   bufferevent_enable(client_bev, EV_READ | EV_WRITE);
 
-  bufferevent_setcb(server_bev, server_read_cb, NULL, server_event_cb, dbp);
+  bufferevent_setcb(server_bev, server_read_cb, NULL, server_event_cb, db);
   bufferevent_enable(server_bev, EV_READ | EV_WRITE);
 
   // Connecting to server
@@ -119,19 +120,19 @@ static void accept_cb(struct evconnlistener *listener, evutil_socket_t fd,
                              sizeof(server_addr));
 
   // All done
-  debug("New connection %d created!", dbp->net.conn_id);
+  debug("New connection %d created!", db->net.conn_id);
 
 error:
   return;
 }
 
 static void client_read_cb(struct bufferevent *bev, void *ctx) {
-  db_s *dbp = ctx;
+  db_s *db = ctx;
   char buffer[PROXY_BUFFER_SIZE + 1];
   size_t n;
   while ((n = bufferevent_read(bev, buffer, PROXY_BUFFER_SIZE)) > 0) {
-    debug("conn_id %d: reading %zu bytes from client", dbp->net.conn_id, n);
-    dbp->impl.client_req(dbp, buffer, n);
+    debug("conn_id %d: reading %zu bytes from client", db->net.conn_id, n);
+    db->impl.client_req(db, buffer, n);
   }
 }
 
@@ -159,12 +160,12 @@ static void client_event_cb(struct bufferevent *bev, short events, void *ctx) {
 }
 
 static void server_read_cb(struct bufferevent *bev, void *ctx) {
-  db_s *dbp = ctx;
+  db_s *db = ctx;
   char buffer[PROXY_BUFFER_SIZE + 1];
   size_t n;
   while ((n = bufferevent_read(bev, buffer, PROXY_BUFFER_SIZE)) > 0) {
-    debug("conn_id %d: reading %zu bytes from client", dbp->net.conn_id, n);
-    dbp->impl.server_req(dbp, buffer, n);
+    debug("conn_id %d: reading %zu bytes from client", db->net.conn_id, n);
+    db->impl.server_req(db, buffer, n);
   }
 }
 
@@ -223,21 +224,21 @@ static void get_ip_and_port(struct sockaddr *sa, char *ip_str, int *port) {
 }
 
 static void free_dbp(void *ctx) {
-  db_s *dbp = (db_s *)ctx;
-  if (!dbp) {
+  db_s *db = (db_s *)ctx;
+  if (!db) {
     return;
   }
 
-  proxy_s *proxy = dbp->net.proxy;
+  proxy_s *proxy = db->net.proxy;
 
-  if (dbp->net.proxy->live_conns > 0) {
+  if (db->net.proxy->live_conns > 0) {
     info("Drop connection %d from %s on port %d. current "
          "connections: "
          "%zu",
-         dbp->net.conn_id, dbp->net.client_ip, dbp->net.client_port,
+         db->net.conn_id, db->net.client_ip, db->net.client_port,
          proxy->live_conns);
 
-    db_free(dbp);
+    db_free(db);
     proxy->live_conns--;
   }
 }

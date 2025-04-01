@@ -7,7 +7,7 @@ Config = {
     -- password = 'redis',
     connect_timeout = 10000,
     net_readwrite_timeout = 5000,
-    num_redis_socks = 50,
+    num_redis_socks = 10,
     connect_failure_retry_delay = 1,
 
     key_prefix = "dbc:pgsql",

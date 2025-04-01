@@ -28,8 +28,8 @@ char *test_query(void) {
   size_t found = 0;
   test_queries_s *test_query = test_queries;
 
-  query_s *qi = query_info_alloc();
-  query_s *qi2 = query_info_alloc();
+  query_s *qi = query_alloc();
+  query_s *qi2 = query_alloc();
 
   for (size_t k = 0; test_queries[k].query; k++) {
     debug("========================================= TEST %zu "
@@ -54,7 +54,7 @@ char *test_query(void) {
               "!= qi.n %zu",
               found, string_stack_len(qi->tables));
 
-    query_info_dup(qi2, qi);
+    query_dup(qi2, qi);
     mu_assert(qi->type == qi2->type, "types differ");
 
     mu_assert(strcmp(qi->query, qi2->query) == 0, "querys differ");
@@ -83,8 +83,8 @@ char *test_query(void) {
           "====");
   }
 
-  query_info_free(qi2);
-  query_info_free(qi);
+  query_free(qi2);
+  query_free(qi);
   return 0;
 }
 

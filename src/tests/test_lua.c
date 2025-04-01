@@ -1,16 +1,30 @@
 #undef NDEBUG
 
+#include <stdint.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+#include <utime.h>
+
 #include <lauxlib.h>
 #include <lua.h>
 #include <lualib.h>
+#include <pg_query.h>
 
 #include <core/dbg.h>
 #include <core/minunit.h>
+
+#include <dbcache/config.h>
+#include <dbcache/lua.h>
+#include <dbcache/query.h>
+
+#include "config_tests.h"
 
 static lua_State *L = 0;
 
 static const char *CFG_FILE = "etc/test/config.lua";
 static const char *FUNC_FILE = "etc/test/function.lua";
+static const char *CFG_DB_FILE = "etc/test/test_db.lua";
 
 char *test_load_config_file(void) {
   int r;
@@ -136,6 +150,95 @@ char *test_run_lua_func(void) {
   return 0;
 }
 
+static void push_query_info(lua_State *L, const query_s *qi) {
+  lua_newtable(L);
+
+  lua_pushinteger(L, qi->type);
+  lua_setfield(L, -2, "type");
+
+  lua_pushstring(L, qi->query);
+  lua_setfield(L, -2, "query");
+
+  lua_pushstring(L, qi->normalized);
+  lua_setfield(L, -2, "normalized");
+
+  lua_pushstring(L, qi->key);
+  lua_setfield(L, -2, "key");
+
+  lua_pushstring(L, qi->fingerprint);
+  lua_setfield(L, -2, "fingerprint");
+
+  lua_newtable(L);
+  for (size_t i = 0; i < string_stack_len(qi->tables); ++i) {
+    lua_pushstring(L, string_stack_get(qi->tables, i));
+    lua_rawseti(L, -2, i + 1);
+  }
+  lua_setfield(L, -2, "tables");
+}
+
+void change_mtime(const char *filename) {
+  struct stat foo;
+  struct utimbuf new_times;
+  int r = 0;
+
+  r = stat(filename, &foo);
+  warn_if(r != 0, "Error stating: %s", filename);
+
+  new_times.actime = foo.st_atime; /* keep atime unchanged */
+  new_times.modtime = time(NULL);  /* set mtime to current time */
+
+  r = utime(filename, &new_times);
+  warn_if(r != 0, "Error calling utime: %s", filename);
+
+  return;
+}
+
+char *test_callbacks(void) {
+  query_s *qi;
+  test_queries_s *test_query = test_queries;
+  int s = 0;
+
+  config_s *cfg = conf_load(CFG_DB_FILE);
+  mu_assert(cfg, "Config is empty");
+
+  lua_State *L = lua_new_state(cfg->callbacks);
+  mu_assert(L, "Cannot allocate lua state");
+
+  qi = query_alloc();
+  mu_assert(qi, "Cannot allocate Query Info");
+
+  while (test_query->query != 0) {
+    query_parse(qi, test_query->query, NULL);
+    conf_callback_s *cb = &cfg->callbacks[qi->type];
+    trace("calling %s for type %d", cb->func_name, qi->type);
+    lua_getglobal(L, cb->func_name);
+    mu_assert(lua_isfunction(L, -1), "'%s' is not a valid lua function",
+              cb->func_name);
+    push_query_info(L, qi);
+    lua_pushlightuserdata(L, L);
+
+    s = lua_pcall(L, 2, 0, 0);
+    mu_assert(s == LUA_OK, "Error calling Lua function %s: %s\n", cb->func_name,
+              lua_tostring(L, -1));
+
+    test_query++;
+  }
+
+  query_free(qi);
+
+  trace("Run callbacks after reload");
+  change_mtime("etc/test/on_insert.lua");
+  change_mtime("etc/test/on_update.lua");
+  /* sleep(1); */
+
+  lua_reload_callbacks(L, cfg->callbacks);
+
+  conf_free(cfg);
+  lua_close(L);
+
+  return 0;
+}
+
 char *all_tests(void) {
   mu_suite_start();
 
@@ -145,8 +248,10 @@ char *all_tests(void) {
   mu_run_test(test_load_config_file);
   mu_run_test(test_get_config);
   mu_run_test(test_run_lua_func);
+  mu_run_test(test_callbacks);
 
   lua_close(L);
+  pg_query_exit();
 
   return NULL;
 }

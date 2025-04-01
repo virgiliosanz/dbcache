@@ -99,30 +99,30 @@ typedef struct pgsql_data {
   (data)->sql[0] = 0
 
 static void pg_aho_callback(void *arg, struct aho_match_t *m);
-static void pg_aho_init(db_s *dbp);
+static void pg_aho_init(db_s *db);
 static bool pgsql_is_valid_table(const query_s *qi);
 /**
  * check if table list is not empty and does not contan reserved tables by
  * postgres
  */
-bool pgsql_alloc(db_s *dbp) {
+bool pgsql_alloc(db_s *db) {
   pg_data_s *data = 0;
 
-  error_if(dbp == NULL, error, "protocol struct is empty");
-  error_if(dbp->cache == NULL, error, "no cache object created");
+  error_if(db == NULL, error, "protocol struct is empty");
+  error_if(db->cache == NULL, error, "no cache object created");
 
   data = ALLOC_INIT(pg_data_s, {
                                    .sql_found = false,
                                });
   error_if(data == NULL, error, "not enough memory");
 
-  dbp->impl.db_data = data;
-  dbp->impl.free_db_data = pgsql_free;
-  dbp->impl.client_req = pgsql_client_req;
-  dbp->impl.server_req = pgsql_server_req;
-  dbp->impl.is_cacheable = pgsql_is_cacheable;
+  db->impl.db_data = data;
+  db->impl.free_db_data = pgsql_free;
+  db->impl.client_req = pgsql_client_req;
+  db->impl.server_req = pgsql_server_req;
+  db->impl.is_cacheable = pgsql_is_cacheable;
 
-  pg_aho_init(dbp);
+  pg_aho_init(db);
 
   return true;
 
@@ -132,11 +132,11 @@ error:
   return false;
 }
 
-void pgsql_free(db_s *dbp) {
-  error_if(dbp == NULL, error, "dbp is empty");
-  error_if(dbp->impl.db_data == NULL, error, "db data is empty");
+void pgsql_free(db_s *db) {
+  error_if(db == NULL, error, "dbp is empty");
+  error_if(db->impl.db_data == NULL, error, "db data is empty");
 
-  pg_data_s *data = dbp->impl.db_data;
+  pg_data_s *data = db->impl.db_data;
 
   aho_destroy(&data->aho);
 
@@ -146,8 +146,8 @@ error:
   return;
 }
 
-void pgsql_client_req(db_s *dbp, const char *buff, size_t n) {
-  pg_data_s *data = dbp->impl.db_data;
+void pgsql_client_req(db_s *db, const char *buff, size_t n) {
+  pg_data_s *data = db->impl.db_data;
 
   debug(SEP_S, "FROM CLIENT");
   debug_hexdump((uint8_t *)buff, n, 16);
@@ -158,29 +158,26 @@ void pgsql_client_req(db_s *dbp, const char *buff, size_t n) {
   data->stream = buff;
   aho_findtext(&data->aho, buff, n);
 
-  bool valid_sql = false;
-  if (data->sql_found) {
-    query_parse(dbp->session.qi, data->sql, NULL);
-    valid_sql = pgsql_is_valid_table(dbp->session.qi);
-  }
-  db_client_request(dbp, buff, n, valid_sql);
+  char *sql = (data->sql_found) ? data->sql : 0;
+  db_client_request(db, buff, n, sql, NULL);
 }
 
-void pgsql_server_req(db_s *dbp, const char *buff, size_t n) {
+void pgsql_server_req(db_s *db, const char *buff, size_t n) {
   debug(SEP_S, "FROM SERVER");
   debug_hexdump((uint8_t *)buff, n, 16);
   debug(SEP_S, "-----------");
 
-  db_server_request(dbp, buff, n);
+  db_server_request(db, buff, n);
 }
 
-bool pgsql_is_cacheable(db_s *dbp, const query_s *qi) {
-  UNUSED(dbp);
-  if (qi->type != QT_SELECT && qi->type != QT_PROCEDURE)
+bool pgsql_is_cacheable(db_s *db, const query_s *qi) {
+  UNUSED(db);
+  /* if (qi->type != QT_SELECT && qi->type != QT_PROCEDURE) */
+  if (qi->type != QT_SELECT)
     return false;
   if (string_stack_len(qi->tables) == 0)
     return false;
-  return true;
+  return pgsql_is_valid_table(qi);
 }
 
 static bool pgsql_is_valid_table(const query_s *qi) {
@@ -223,14 +220,14 @@ error:
   return;
 }
 
-static void pg_aho_init(db_s *dbp) {
+static void pg_aho_init(db_s *db) {
   pg_data_s *data = 0;
-  error_if(dbp == NULL, error, "protocol data is empty");
-  error_if(dbp->impl.db_data == NULL, error, "db brand data is empty");
+  error_if(db == NULL, error, "protocol data is empty");
+  error_if(db->impl.db_data == NULL, error, "db brand data is empty");
 
   debug("Creating ahocorasick trie...");
 
-  data = dbp->impl.db_data;
+  data = db->impl.db_data;
 
   aho_init(&data->aho);
   for (size_t i = 0; SQL_STMTS[i] != NULL; i++) {

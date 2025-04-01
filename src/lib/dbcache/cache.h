@@ -1,12 +1,12 @@
 #pragma once
 
 #include <event2/bufferevent.h>
+#include <hiredis.h>
 
 #include <core/string.h>
 
 #include <dbcache/config.h>
 #include <dbcache/query.h>
-#include <dbcache/redis.h>
 #include <dbcache/redis_keys.h>
 
 /**
@@ -26,8 +26,8 @@
  * cache_has_internal_tables...
  */
 typedef struct cache {
-        redis_instance_s *inst;   // redis pool instance
-        const char       *prefix; // redis prefix for this "proxy"
+        redisContext *redis;
+        const char   *prefix; // redis prefix for this "proxy"
 
         // define the keys here so we can reuse and delete all at once
         char key_query[KEY_MAX_SIZE];
@@ -40,7 +40,7 @@ typedef struct cache {
 
 } cache_s;
 
-cache_s *cache_new(const config_s *cfg, redis_instance_s *inst);
+cache_s *cache_new(const config_s *cfg, redisContext *redis);
 void     cache_free(cache_s *cache);
 
 // Expects a list of tables in a string....

@@ -28,15 +28,15 @@ static void fingerprint_query(query_s *qi);
 static void normalize_query(query_s *qi);
 static void query_info_reset(query_s *qi);
 static void fill_type_and_tables(query_s *qi);
-static void query_cpy(query_s *qi, const char *query);
-static void normalized_cpy(query_s *qi, const char *normalized);
+static void query_str_cpy(query_s *qi, const char *query);
+static void normalized_str_cpy(query_s *qi, const char *normalized);
 
 void query_parse(query_s *qi, const char *query, const char *params) {
   error_if(qi == NULL, error, QI_NULL_ERR);
   error_if(query == NULL, error, "query is empty");
 
   query_info_reset(qi);
-  query_cpy(qi, query);
+  query_str_cpy(qi, query);
   fill_type_and_tables(qi);
   fingerprint_query(qi);
   normalize_query(qi);
@@ -49,7 +49,7 @@ error:
   return;
 }
 
-query_s *query_info_alloc(void) {
+query_s *query_alloc(void) {
   query_s *qi = ALLOC_INIT(
       query_s,
       {
@@ -70,17 +70,17 @@ query_s *query_info_alloc(void) {
   return qi;
 
 error:
-  query_info_free(qi);
+  query_free(qi);
   return NULL;
 }
 
-void query_info_dup(query_s *to, const query_s *from) {
+void query_dup(query_s *to, const query_s *from) {
   error_if(!to, error, "query info 'to' not initialized");
   error_if(!from, error, "query info 'from' is empty");
 
   to->type = from->type;
-  query_cpy(to, from->query);
-  normalized_cpy(to, from->normalized);
+  query_str_cpy(to, from->query);
+  normalized_str_cpy(to, from->normalized);
   string_stack_dup(to->tables, from->tables);
   strcpy(to->key, from->key);
   strcpy(to->fingerprint, from->fingerprint);
@@ -89,19 +89,19 @@ error:
   return;
 }
 
-query_s *query_info_copy(const query_s *from) {
+query_s *query_copy(const query_s *from) {
   query_s *to = 0;
   error_if(!from, error, "cannot copy from empty query_info");
 
-  to = query_info_alloc();
+  to = query_alloc();
   error_if(!to, error, "No memory");
 
-  query_info_dup(to, from);
+  query_dup(to, from);
 error:
   return to;
 }
 
-void query_info_free(query_s *qi) {
+void query_free(query_s *qi) {
   if (!qi)
     return;
   ALLOC_FREE(qi->query);
@@ -163,7 +163,7 @@ static void normalize_query(query_s *qi) {
   error_if(result.error, error, "error normalizing query: %s at %d on %s",
            result.error->message, result.error->cursorpos, qi->query);
 
-  normalized_cpy(qi, result.normalized_query);
+  normalized_str_cpy(qi, result.normalized_query);
 
 error:
   pg_query_free_normalize_result(result);
@@ -273,7 +273,7 @@ error:
   return;
 }
 
-static void query_cpy(query_s *qi, const char *query) {
+static void query_str_cpy(query_s *qi, const char *query) {
   error_if(!query, error, "query empty!");
 
   size_t len = strlen(query);
@@ -292,7 +292,7 @@ error:
   return;
 }
 
-static void normalized_cpy(query_s *qi, const char *normalized) {
+static void normalized_str_cpy(query_s *qi, const char *normalized) {
   error_if(!normalized, error, "normalized empty!");
 
   size_t len = strlen(normalized);

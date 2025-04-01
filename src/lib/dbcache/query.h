@@ -31,7 +31,7 @@ typedef struct query {
 } query_s;
 
 void     query_parse(query_s *qi, const char *query, const char *params);
-query_s *query_info_alloc(void);
-void     query_info_dup(query_s *to, const query_s *from);
-query_s *query_info_copy(const query_s *qi);
-void     query_info_free(query_s *qi);
+query_s *query_alloc(void);
+void     query_dup(query_s *to, const query_s *from);
+query_s *query_copy(const query_s *qi);
+void     query_free(query_s *qi);

@@ -1,7 +1,8 @@
 #pragma once
 
-#include <dbcache/config.h>
 #include <dbcache/redis.h>
+
+#include <dbcache/config.h>
 
 /*
  * NOTE: First version won't have historic data. Use prometheus for that. We
@@ -43,19 +44,19 @@
  *  - delete cache
  */
 
-typedef struct observability observability_s;
+typedef struct monitor monitor_s;
 
-observability_s *observability_new(const config_s *cfg, redis_instance_s *inst);
-void             observability_free(observability_s *obs);
+monitor_s *monitor_new(const config_s *cfg, redisContext *redis);
+void       monitor_free(monitor_s *mon);
 
 // monitoring
-void observability_trace(observability_s *obs,
-                         const query_s   *qi,
-                         bool             is_hit,
-                         double           duration);
+void monitor_trace(monitor_s     *mon,
+                   const query_s *qi,
+                   bool           is_hit,
+                   double         duration);
 
-void observability_cached_query(observability_s *obs, const query_s *qi);
+void monitor_cached(monitor_s *mon, const query_s *qi);
 
-void observability_cleaned_by(observability_s *obs,
-                              const char      *by, // table or fingerprint
-                              const char      *name);
+void monitor_cleaned_by(monitor_s  *mon,
+                        const char *by, // table or fingerprint
+                        const char *name);

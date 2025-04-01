@@ -16,31 +16,27 @@ char *lua_file = "etc/test/test_db.lua";
 
 cache_s *cache = 0;
 config_s *cfg = 0;
-redis_instance_s *inst = 0;
+redisContext *redis = 0;
 
 char *test_init(void) {
   cfg = conf_load(lua_file);
   mu_assert(cfg, "Error loading lua_file: '%s'", lua_file);
 
-  inst = redis_pool_create(&cfg->redis);
-  mu_assert(inst, "creating redis pool");
+  redis = redis_new(&cfg->redis);
+  mu_assert(redis, "creating redis pool");
 
-  cache = cache_new(cfg, inst);
+  cache = cache_new(cfg, redis);
   mu_assert(cache, "creating cache");
 
-  redis_socket_s *sock = redis_get_socket(inst);
-  mu_assert(sock, "getting socket");
-
-  redisReply *r = redis_command(sock, inst, "flushdb");
+  redisReply *r = redisCommand(redis, "flushdb");
 
   freeReplyObject(r);
-  redis_release_socket(inst, sock);
 
   return 0;
 }
 
 char *test_cache(void) {
-  query_s *qi = query_info_alloc();
+  query_s *qi = query_alloc();
   mu_assert(qi, "cannot initizale query_info");
   bool ret = false;
   size_t n = 5;
@@ -96,18 +92,40 @@ char *test_cache(void) {
     mu_assert(ret == false, "query should be cached");
 
     cache_store_query(cache, qi, streams, 0.5, 0);
+    ret = cache_query_stored(cache, qi);
+    mu_assert(ret == true, "query should be cached");
+
+    cache_clean_for_fingerprint(cache, qi->fingerprint);
+    ret = cache_query_stored(cache, qi);
+    mu_assert(ret == false, "query should not be cached");
+    cache_store_fingerprint(cache, qi);
+
+    cache_store_query(cache, qi, streams, 0.5, 0);
+    ret = cache_query_stored(cache, qi);
+    mu_assert(ret == true, "query should be cached");
+
+    if (string_stack_len(qi->tables) > 0) {
+      cache_clean_for_table(cache, string_stack_get(qi->tables, 0));
+      ret = cache_query_stored(cache, qi);
+      mu_assert(ret == false, "query should not be cached");
+
+      cache_store_query(cache, qi, streams, 0.5, 0);
+      ret = cache_query_stored(cache, qi);
+      mu_assert(ret == true, "query should be cached");
+    }
+
+    cache_store_query(cache, qi, streams, 0.5, 0);
   }
 
   string_stack_free(streams);
   string_stack_free(from_cache);
-  query_info_free(qi);
+  query_free(qi);
   return 0;
 }
 
 char *test_end(void) {
   conf_free(cfg);
   cache_free(cache);
-  redis_pool_destroy(inst);
   pg_query_exit();
   return 0;
 }
@@ -116,11 +134,7 @@ char *all_tests(void) {
   mu_suite_start();
 
   mu_run_test(test_init);
-
   mu_run_test(test_cache);
-  /* mu_run_test(test_clean_for_table); */
-  /* mu_run_test(test_clean_for_fingerprint); */
-
   mu_run_test(test_end);
 
   return NULL;

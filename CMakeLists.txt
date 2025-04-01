@@ -43,8 +43,10 @@ if(CMAKE_COMPILER_IS_GNUCC)
                      -lasan)
   endif()
 
-  # add_definitions(-Wall -Wextra -Werror -ansi -pedantic -std=gnu11)
-  add_compile_options(-Wall -Wextra -Werror -ansi -pedantic -std=c11)
+  add_definitions(-Wall -Wextra -Werror -ansi -pedantic -std=gnu11)
+  # add_compile_options(-Wall -Wextra -Werror -ansi -pedantic -std=c11 -pthread)
+  # add_link_options(-lpthread)
+
 endif()
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
