@@ -1,9 +1,8 @@
 #pragma once
-#include <dbcache/db/common.h>
+#include <dbcache/db.h>
 #include <dbcache/query.h>
 
-bool pgsql_alloc(db_protocol_s *dbp);
-void pgsql_free(db_protocol_s *dbp);
-void pgsql_client_req(db_protocol_s *dbp, const char *buff, const size_t n);
-void pgsql_server_req(db_protocol_s *dbp, const char *buff, const size_t n);
-bool pgsql_valid_tables(db_protocol_s *dbp, const query_info_s *qi);
+bool pgsql_alloc(db_s *db);
+void pgsql_free(db_s *db);
+void pgsql_client_req(db_s *db, const char *buff, const size_t n);
+void pgsql_server_req(db_s *db, const char *buff, const size_t n);

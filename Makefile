@@ -27,6 +27,9 @@ tests:
 	@- mkdir build
 
 clean:
+	@- $(RM) ./build/src
+
+realclean:
 	@- (cd build && $(MAKE) clean)
 
 distclean:

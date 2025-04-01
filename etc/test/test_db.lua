@@ -7,7 +7,7 @@ Config = {
     -- password = "redis",
     connect_timeout = 10000,
     net_readwrite_timeout = 5000,
-    num_redis_socks = 20,
+    num_redis_socks = 5,
     connect_failure_retry_delay = 1,
     key_prefix = "dbc:debug",
   },
@@ -23,7 +23,7 @@ Config = {
     -- listen_port = 33060, -- mysql
     -- remote_port = 3306, -- mysql
     listen_port = 54320, -- pgsql
-    remote_port = 5432,  -- pgsql
+    remote_port = 5432, -- pgsql
     db_name = "debug",
     db_version = "X",
   },
@@ -39,6 +39,12 @@ Config = {
     on_procedure = "etc/test/on_procedure.lua",
   },
   debug = {
-    verbosity = 3, -- 1: warn, 2: info, 3: trace
+    verbosity = 5, -- 1: warn, 2: info, 3: trace
+  },
+  web = {
+    listen_addr = "0.0.0.0",
+    port = "8080",
+    docroot = "web/www",
+    lua_entry = "web/lua/index.lua",
   },
 }

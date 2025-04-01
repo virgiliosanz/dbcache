@@ -1,6 +1,6 @@
 #pragma once
 
-#include <core/sds.h>
+#include <core/string.h>
 
 #define HASH_KEY_SIZE (16)
 
@@ -19,16 +19,19 @@ typedef enum query_type {
 
 extern const char *QUERY_TYPE_TO_STRING[];
 
-typedef struct query_info {
-        query_type_e type;
-        sds          query;
-        sds          normalized;
-        char         key[HASH_KEY_SIZE + 1];
-        char         fingerprint[HASH_KEY_SIZE + 1];
-        sds_array_s *tables;
-} query_info_s;
+typedef struct query {
+        query_type_e            type;
+        char                   *query;
+        size_t                  query_len;
+        char                   *normalized;
+        size_t                  normalized_len;
+        char                    key[HASH_KEY_SIZE + 1];
+        char                    fingerprint[HASH_KEY_SIZE + 1];
+        dynamic_string_array_s *tables;
+} query_s;
 
-query_info_s *query_info_alloc(void);
-query_info_s *query_info_copy(const query_info_s *qi);
-void          query_parse(query_info_s *qi, const char *query);
-void          query_info_free(query_info_s *qi);
+void     query_parse(query_s *qi, const char *query, const char *params);
+query_s *query_alloc(void);
+void     query_dup(query_s *to, const query_s *from);
+query_s *query_copy(const query_s *qi);
+void     query_free(query_s *qi);

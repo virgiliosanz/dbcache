@@ -8,7 +8,7 @@ project(${PROJECT_NAME})
 # set(CMAKE_BUILD_TYPE release)
 set(CMAKE_BUILD_TYPE debug)
 message("CMAKE_BUILD_TYPE = ${CMAKE_BUILD_TYPE}")
-set(CMAKE_VERBOSE_MAKEFILE 1)
+set(CMAKE_VERBOSE_MAKEFILE 0)
 
 enable_testing()
 
@@ -20,15 +20,33 @@ if(CMAKE_COMPILER_IS_GNUCC)
   else()
     # add_definitions(-O0 -ggdb)
     add_compile_options(-O0 -ggdb3)
+    add_compile_options(-fsanitize=address
+                     -fsanitize=leak
+                     -fsanitize=undefined
+                     # -fno-sanitize-recover=all
+                     -fsanitize=alignment
+                     -fsanitize=null
+                     # -fsanitize=thread
+                     # -fno-sanitize=null
+                     # -fno-sanitize=alignment
+    )
 
-    #add_link_options(-pthread)
-    #add_definitions(-fsanitize=address,undefined -fno-omit-frame-pointer)
-    # add_link_options(-fsanitize=address,undefined)
-    # add_link_options(-fsanitize=leak,undefined)
+    add_link_options(-fsanitize=address
+                     -fsanitize=leak
+                     -fsanitize=undefined
+                     # -fno-sanitize-recover=all
+                     -fsanitize=alignment
+                     -fsanitize=null
+                     # -fsanitize=thread
+                     # -fno-sanitize=null
+                     # -fno-sanitize=alignment
+                     -lasan)
   endif()
 
-  # add_definitions(-Wall -Wextra -Werror -ansi -pedantic -std=gnu11)
-  add_compile_options(-Wall -Wextra -Werror -ansi -pedantic -std=c11)
+  add_definitions(-Wall -Wextra -Werror -ansi -pedantic -std=gnu11)
+  # add_compile_options(-Wall -Wextra -Werror -ansi -pedantic -std=c11 -pthread)
+  # add_link_options(-lpthread)
+
 endif()
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
