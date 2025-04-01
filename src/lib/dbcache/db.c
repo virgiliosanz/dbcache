@@ -17,9 +17,11 @@
 /* #include <dbcache/db/oracle.h> */
 #include <dbcache/db/pgsql.h>
 
+static bool db_is_cacheable(db_s *db, const query_s *qi);
 static void db_implementation_alloc(db_s *db, const config_s *cfg);
 static void db_implementation_free(db_s *db);
-static bool db_new_session(db_s *db, const char *sql, const char *params);
+static bool db_new_session(db_s *db, const char *sql, const char *params,
+                           const bool is_internal_sql);
 static void db_end_session(db_s *db);
 static void db_callbacks_cp(conf_callback_s *to, const conf_callback_s *from);
 static void db_callbacks_free(conf_callback_s *to);
@@ -38,18 +40,19 @@ db_s *db_new(size_t conn_id, proxy_s *proxy, struct bufferevent *client_bev,
   warn_if(proxy->cfg == NULL, "config object is empty");
 
   cfg = proxy->cfg;
-  db = ALLOC_INIT(db_s, {.net = {.conn_id = conn_id,
-                                 .proxy = proxy,
-                                 .client_bev = client_bev,
-                                 .server_bev = server_bev},
-                         .impl = {.db_data = 0},
-                         .session = {.cached = false}});
+  db = ALLOC_INIT(db_s,
+                  {.net = {.conn_id = conn_id,
+                           .proxy = proxy,
+                           .client_bev = client_bev,
+                           .server_bev = server_bev},
+                   .impl = {.db_data = 0},
+                   .session = {.cached = false, .is_internal_session = true}});
   error_if(db == NULL, error, "not memory");
 
   db->session.qi = query_alloc();
   error_if(db->session.qi == NULL, error, "not memory");
 
-  db->session.streams = string_stack_alloc(10, BEV_BUFFER_SIZE);
+  db->session.streams = dsa_alloc(10, BEV_BUFFER_SIZE);
   error_if(db->session.streams == NULL, error, "not memory");
 
   db->redis = redis_new(&cfg->redis);
@@ -61,7 +64,7 @@ db_s *db_new(size_t conn_id, proxy_s *proxy, struct bufferevent *client_bev,
   db->mon = monitor_new(cfg, db->redis);
   error_if(db->mon == NULL, error, "not memory");
 
-  db->session.from_cache = string_stack_alloc(INIT_CACHE_LEN, BEV_BUFFER_SIZE);
+  db->session.from_cache = dsa_alloc(INIT_CACHE_LEN, BEV_BUFFER_SIZE);
   error_if(db->session.from_cache == NULL, error, "not memory");
 
   db_implementation_alloc(db, cfg);
@@ -82,10 +85,10 @@ void db_free(db_s *db) {
     return;
 
   query_free(db->session.qi);
-  string_stack_free(db->session.streams);
+  dsa_free(db->session.streams);
   cache_free(db->cache);
   monitor_free(db->mon);
-  string_stack_free(db->session.from_cache);
+  dsa_free(db->session.from_cache);
   db_callbacks_free(db->lua.cbs);
   lua_close(db->lua.L);
   redisFree(db->redis);
@@ -99,26 +102,25 @@ void db_free(db_s *db) {
  * sql...
  */
 void db_client_request(db_s *db, const char *stream, const size_t n,
-                       const char *sql, const char *params) {
+                       const char *sql, const char *params,
+                       const bool is_internal_sql) {
   if (sql) {
     db_end_session(db);
-    db->session.cached = db_new_session(db, sql, params);
+    db->session.cached = db_new_session(db, sql, params, is_internal_sql);
   }
 
   if (db->session.cached) {
-    info("Data in cache -> key: %s fingerprint: %s data from cache: %zu",
-         db->session.qi->key, db->session.qi->fingerprint,
-         string_stack_len(db->session.from_cache));
-  }
-  /* if (db->session.cached) { */
-  if (false) {
-    char *s = 0;
-    for (size_t i = 0; i < string_stack_len(db->session.from_cache); i++) {
-      s = string_stack_get(db->session.from_cache, i);
-      bufferevent_write(db->net.client_bev, s, strlen(s));
+    trace("Data in cache -> key: %s fingerprint: %s data from cache: %zu",
+          db->session.qi->key, db->session.qi->fingerprint,
+          dsa_len(db->session.from_cache));
+
+    for (size_t i = 0; i < dsa_len(db->session.from_cache); i++) {
+      bufferevent_write(db->net.client_bev,
+                        dsa_string_get(db->session.from_cache, i),
+                        dsa_string_len(db->session.from_cache, i));
     }
     monitor_trace(db->mon, db->session.qi, true, db_session_duration(db));
-    string_stack_reset(db->session.from_cache);
+    dsa_reset(db->session.from_cache);
 
     db_end_session(db);
 
@@ -133,8 +135,8 @@ void db_client_request(db_s *db, const char *stream, const size_t n,
  * This functions is called from db implementation server_req.
  */
 void db_server_request(db_s *db, const char *stream, const size_t n) {
-  if (db->impl.is_cacheable(db, db->session.qi)) {
-    db->session.streams = string_stack_push(db->session.streams, stream);
+  if (db_is_cacheable(db, db->session.qi)) {
+    db->session.streams = dsa_push(db->session.streams, stream, n);
   }
   bufferevent_write(db->net.client_bev, stream, n);
 }
@@ -146,9 +148,14 @@ double db_session_duration(db_s *db) {
 /************************************
  * Helper functions
  ************************************/
-static bool db_new_session(db_s *db, const char *sql, const char *params) {
+static bool db_new_session(db_s *db, const char *sql, const char *params,
+                           const bool is_internal_sql) {
 
   trace(SEP, "NEW SESSION");
+
+  db->session.is_internal_session = is_internal_sql;
+  if (db->session.is_internal_session)
+    goto emptycache;
 
   query_parse(db->session.qi, sql, params);
   trace("New query key: %s fingerprint: %s type: %s\n%s", db->session.qi->key,
@@ -156,20 +163,21 @@ static bool db_new_session(db_s *db, const char *sql, const char *params) {
         db->session.qi->query);
 
   // If the new query has internal tables do not check the cache
-  // and check if we can reply from cache
-  if (!db->impl.is_cacheable(db, db->session.qi))
+  if (!db_is_cacheable(db, db->session.qi))
     goto emptycache;
 
+  // check if we can reply from cache
   bool has_cache_data =
       cache_load(db->cache, db->session.qi, db->session.from_cache);
 
   if (!has_cache_data)
     goto emptycache;
 
-  if (string_stack_len(db->session.from_cache) < 1)
+  if (dsa_len(db->session.from_cache) < 1)
     goto emptycache;
 
-  string_stack_reset(db->session.streams);
+  // reset session daa
+  dsa_reset(db->session.streams);
   db->session.start = clock();
   trace("key: %s fingerprint: %s - HIT!!", db->session.qi->key,
         db->session.qi->fingerprint);
@@ -184,7 +192,7 @@ emptycache:
 
 static void db_end_session(db_s *db) {
   // Work on the new session -> cache or not
-  if ((!db->session.cached) && db->impl.is_cacheable(db, db->session.qi)) {
+  if (!db->session.is_internal_session && !db->session.cached) {
     if (!cache_fingerprint_stored(db->cache, db->session.qi)) {
       cache_store_fingerprint(db->cache, db->session.qi);
     }
@@ -194,9 +202,10 @@ static void db_end_session(db_s *db) {
     monitor_trace(db->mon, db->session.qi, false, db_session_duration(db));
   }
 
+  // reset sesion data
   db->session.cached = false;
-  string_stack_reset(db->session.from_cache);
-  string_stack_reset(db->session.streams);
+  dsa_reset(db->session.from_cache);
+  dsa_reset(db->session.streams);
   db->session.end = clock();
 
   trace("Session duration: %g", db_session_duration(db));
@@ -255,4 +264,16 @@ static void db_callbacks_free(conf_callback_s *cbs) {
     ALLOC_FREE(cbs[i].func_name);
     ALLOC_FREE(cbs[i].lua_file);
   }
+}
+
+static bool db_is_cacheable(db_s *db, const query_s *qi) {
+  UNUSED(db);
+  /* if (qi->type != QT_SELECT && qi->type != QT_PROCEDURE) */
+  if (qi->type != QT_SELECT)
+    return false;
+
+  if (dsa_len(qi->tables) == 0)
+    return false;
+
+  return true;
 }

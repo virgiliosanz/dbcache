@@ -18,7 +18,7 @@ typedef struct lua_session {
   cache_s *cache;
   monitor_s *mon;
   query_s *qi;
-  string_stack_s *streams;
+  dynamic_string_array_s *streams;
   double duration;
 } lua_session_s;
 
@@ -40,12 +40,12 @@ void lua_exec_callback(const conf_callback_s *cb, db_s *db) {
                       .mon = db->mon,
                       .duration = db_session_duration(db),
                       .qi = query_alloc(),
-                      .streams = string_stack_alloc(4, BEV_BUFFER_SIZE)};
+                      .streams = dsa_alloc(4, BEV_BUFFER_SIZE)};
   error_if(NULL == ls.qi, error, "No Mem");
   error_if(NULL == ls.streams, error, "No Mem");
 
   query_dup(ls.qi, db->session.qi);
-  string_stack_dup(ls.streams, db->session.streams);
+  dsa_dup(ls.streams, db->session.streams);
 
   // Check the callback to call
   info("Calling lua for: %s - (%s - %s)", cb->func_name, ls.qi->fingerprint,
@@ -67,12 +67,12 @@ void lua_exec_callback(const conf_callback_s *cb, db_s *db) {
            cb->func_name, lua_tostring(db->lua.L, -1));
 
   query_free(ls.qi);
-  string_stack_free(ls.streams);
+  dsa_free(ls.streams);
   return;
 
 error:
   query_free(ls.qi);
-  string_stack_free(ls.streams);
+  dsa_free(ls.streams);
   lua_pop(db->lua.L, 1);
   return;
 }
@@ -212,8 +212,8 @@ static void push_query_info(lua_State *L, const query_s *qi) {
   lua_setfield(L, -2, "fingerprint");
 
   lua_newtable(L);
-  for (size_t i = 0; i < string_stack_len(qi->tables); ++i) {
-    lua_pushstring(L, string_stack_get(qi->tables, i));
+  for (size_t i = 0; i < dsa_len(qi->tables); ++i) {
+    lua_pushstring(L, dsa_string_get(qi->tables, i));
     lua_rawseti(L, -2, i + 1);
   }
   lua_setfield(L, -2, "tables");

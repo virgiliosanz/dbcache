@@ -17,10 +17,10 @@ void print_query_info(const query_s *qi) {
   trace("Type: (%d) %s", qi->type, QUERY_TYPE_TO_STRING[qi->type]);
   trace("key: %s", qi->key);
   trace("fingerprint: %s", qi->fingerprint);
-  trace("tables num %zu", string_stack_len(qi->tables));
-  for (size_t i = 0; i < string_stack_len(qi->tables); i++) {
+  trace("tables num %zu", dsa_len(qi->tables));
+  for (size_t i = 0; i < dsa_len(qi->tables); i++) {
     trace("tabla #%zu", i);
-    trace("%s", string_stack_get(qi->tables, i));
+    trace("%s", dsa_string_get(qi->tables, i));
   }
 }
 
@@ -39,20 +39,19 @@ char *test_query(void) {
     query_parse(qi, test_query->query, NULL);
     print_query_info(qi);
 
-    for (size_t i = 0; i < string_stack_len(qi->tables); i++) {
+    for (size_t i = 0; i < dsa_len(qi->tables); i++) {
       /* log_info("\t %s", qi.tables[i]); */
       for (int j = 0; test_query->tables[j] != 0; j++) {
-        if (0 ==
-            strcmp(string_stack_get(qi->tables, i), test_query->tables[j])) {
+        if (0 == strcmp(dsa_string_get(qi->tables, i), test_query->tables[j])) {
           found++;
           break;
         }
       }
     }
-    mu_assert(found == string_stack_len(qi->tables),
+    mu_assert(found == dsa_len(qi->tables),
               "number of tables found differ -> found %zu "
               "!= qi.n %zu",
-              found, string_stack_len(qi->tables));
+              found, dsa_len(qi->tables));
 
     query_dup(qi2, qi);
     mu_assert(qi->type == qi2->type, "types differ");
@@ -68,12 +67,12 @@ char *test_query(void) {
     mu_assert(strcmp(qi->fingerprint, qi2->fingerprint) == 0,
               "fingerprints differ");
 
-    for (size_t i = 0; i < string_stack_len(qi->tables); i++) {
+    for (size_t i = 0; i < dsa_len(qi->tables); i++) {
       debug("checking %zu", i);
-      debug("checking qi table %s", string_stack_get(qi->tables, i));
-      debug("checking qi2 table %s", string_stack_get(qi2->tables, i));
-      mu_assert(strcmp(string_stack_get(qi->tables, i),
-                       string_stack_get(qi2->tables, i)) == 0,
+      debug("checking qi table %s", dsa_string_get(qi->tables, i));
+      debug("checking qi2 table %s", dsa_string_get(qi2->tables, i));
+      mu_assert(strcmp(dsa_string_get(qi->tables, i),
+                       dsa_string_get(qi2->tables, i)) == 0,
                 "tables differ");
     }
 

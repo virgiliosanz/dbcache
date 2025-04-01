@@ -43,18 +43,18 @@ char *test_cache(void) {
   size_t len = 1024;
   char s[len + 1];
 
-  string_stack_s *streams = string_stack_alloc(4, 100);
+  dynamic_string_array_s *streams = dsa_alloc(4, 100);
   for (size_t i = 0; i < n; i++) {
     for (size_t j = 0; j < len; j++) {
       s[j] = (j % 2) ? 'a' + i : '.';
     }
     s[len] = 0;
 
-    streams = string_stack_push(streams, s);
+    streams = dsa_push(streams, s, len);
     mu_assert(streams, "error adding string to list");
   }
 
-  string_stack_s *from_cache = string_stack_alloc(3, 100);
+  dynamic_string_array_s *from_cache = dsa_alloc(3, 100);
   for (size_t i = 0; test_queries[i].query != 0; i++) {
     debug("==================================== TEST %zu "
           "===============================",
@@ -81,9 +81,9 @@ char *test_cache(void) {
     ret = cache_load(cache, qi, from_cache);
     mu_assert(ret == true, "should cached");
 
-    for (size_t i = 0; i < string_stack_len(streams); i++) {
-      mu_assert(strcmp(string_stack_get(streams, i),
-                       string_stack_get(from_cache, i)) == 0,
+    for (size_t i = 0; i < dsa_len(streams); i++) {
+      mu_assert(strcmp(dsa_string_get(streams, i),
+                       dsa_string_get(from_cache, i)) == 0,
                 "strings differ");
     }
     cache_clean_query(cache, qi);
@@ -104,8 +104,8 @@ char *test_cache(void) {
     ret = cache_query_stored(cache, qi);
     mu_assert(ret == true, "query should be cached");
 
-    if (string_stack_len(qi->tables) > 0) {
-      cache_clean_for_table(cache, string_stack_get(qi->tables, 0));
+    if (dsa_len(qi->tables) > 0) {
+      cache_clean_for_table(cache, dsa_string_get(qi->tables, 0));
       ret = cache_query_stored(cache, qi);
       mu_assert(ret == false, "query should not be cached");
 
@@ -117,8 +117,8 @@ char *test_cache(void) {
     cache_store_query(cache, qi, streams, 0.5, 0);
   }
 
-  string_stack_free(streams);
-  string_stack_free(from_cache);
+  dsa_free(streams);
+  dsa_free(from_cache);
   query_free(qi);
   return 0;
 }

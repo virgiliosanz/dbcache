@@ -23,7 +23,6 @@ bool debug_alloc(db_s *db) {
   db->impl.free_db_data = debug_free;
   db->impl.client_req = debug_client_req;
   db->impl.server_req = debug_server_req;
-  db->impl.is_cacheable = debug_is_cacheable;
 
   return true;
 
@@ -40,7 +39,7 @@ void debug_client_req(db_s *db, const char *buff, size_t n) {
   debug(SEP_S, "FROM CLIENT");
   debug_hexdump((uint8_t *)buff, n, 16);
   debug(SEP_S, "-----------");
-  db_client_request(db, buff, n, NULL, NULL);
+  db_client_request(db, buff, n, NULL, NULL, true);
 }
 
 void debug_server_req(db_s *db, const char *buff, size_t n) {
@@ -49,10 +48,4 @@ void debug_server_req(db_s *db, const char *buff, size_t n) {
   debug(SEP_S, "-----------");
 
   db_server_request(db, buff, n);
-}
-
-bool debug_is_cacheable(db_s *db, const query_s *qi) {
-  UNUSED(db);
-  UNUSED(qi);
-  return false;
 }

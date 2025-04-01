@@ -20,14 +20,14 @@ typedef enum query_type {
 extern const char *QUERY_TYPE_TO_STRING[];
 
 typedef struct query {
-        query_type_e    type;
-        char           *query;
-        size_t          query_len;
-        char           *normalized;
-        size_t          normalized_len;
-        char            key[HASH_KEY_SIZE + 1];
-        char            fingerprint[HASH_KEY_SIZE + 1];
-        string_stack_s *tables;
+        query_type_e            type;
+        char                   *query;
+        size_t                  query_len;
+        char                   *normalized;
+        size_t                  normalized_len;
+        char                    key[HASH_KEY_SIZE + 1];
+        char                    fingerprint[HASH_KEY_SIZE + 1];
+        dynamic_string_array_s *tables;
 } query_s;
 
 void     query_parse(query_s *qi, const char *query, const char *params);

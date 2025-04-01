@@ -60,7 +60,7 @@ query_s *query_alloc(void) {
           .normalized_len = QUERY_INIT_STRING_LEN,
           .key[0] = 0,
           .fingerprint[0] = 0,
-          .tables = string_stack_alloc(TABLES_INIT_SIZE, TABLE_STR_INIT_LEN),
+          .tables = dsa_alloc(TABLES_INIT_SIZE, TABLE_STR_INIT_LEN),
       });
   error_if(qi == NULL, error, "empty");
   error_if(qi->key == NULL, error, "empty");
@@ -81,7 +81,7 @@ void query_dup(query_s *to, const query_s *from) {
   to->type = from->type;
   query_str_cpy(to, from->query);
   normalized_str_cpy(to, from->normalized);
-  string_stack_dup(to->tables, from->tables);
+  dsa_dup(to->tables, from->tables);
   strcpy(to->key, from->key);
   strcpy(to->fingerprint, from->fingerprint);
 
@@ -106,7 +106,7 @@ void query_free(query_s *qi) {
     return;
   ALLOC_FREE(qi->query);
   ALLOC_FREE(qi->normalized);
-  string_stack_free(qi->tables);
+  dsa_free(qi->tables);
   ALLOC_FREE(qi);
 }
 
@@ -122,7 +122,7 @@ static void query_info_reset(query_s *qi) {
   qi->fingerprint[0] = 0;
   qi->query[0] = 0;
   qi->normalized[0] = 0;
-  string_stack_reset(qi->tables);
+  dsa_reset(qi->tables);
 
 error:
   return;
@@ -178,7 +178,7 @@ static void fill_type_and_tables(query_s *qi) {
 
   error_if(qi == NULL, error, QI_NULL_ERR);
 
-  string_stack_reset(qi->tables);
+  dsa_reset(qi->tables);
 
   debug("Parsing: \n%s", qi->query);
 
@@ -226,14 +226,14 @@ static void fill_type_and_tables(query_s *qi) {
           val[len] = 0;
           debug("table: %s", val);
           string_lower(val);
-          string_stack_push(qi->tables, val);
+          dsa_push(qi->tables, val, len);
         }
         if (qi->type == QT_DROP && strncmp(key, "sval", 4) == 0) {
           strncpy(val, &result.parse_tree[curr_at.start], len);
           val[len] = 0;
           debug("table: %s", val);
           string_lower(val);
-          string_stack_push(qi->tables, val);
+          dsa_push(qi->tables, val, len);
         }
       }
 

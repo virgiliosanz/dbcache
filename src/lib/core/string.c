@@ -6,99 +6,121 @@
 
 #define NOMEM "No memory"
 
-string_stack_s *string_stack_alloc(size_t init_len, size_t str_len_init) {
-  string_stack_s *sa = 0;
+typedef struct string {
+  char *str;
+  size_t n;
+  size_t m;
+} string_s;
 
+typedef struct dynamic_string_array {
+  string_s *strs;
+  size_t str_len_init; // Initial len of a new string
+  size_t n;            // number of strings already set
+  size_t m;            // allocated strings number
+} dynamic_string_array_s;
+
+// ------------------ Helper Functions Definition -----------------------
+static void dsa_init_strings(dynamic_string_array_s *sa, size_t from_pos);
+static bool string_cpy(dynamic_string_array_s *sa, size_t i, const char *s,
+                       size_t len);
+
+// ------------------ DSA Interfaz implementation ------------------------
+
+dynamic_string_array_s *dsa_alloc(size_t init_len, size_t str_len_init) {
+
+  dynamic_string_array_s *sa = 0;
   error_if(init_len < 1, error, "initial size should be > 0: %zu", init_len);
   error_if(str_len_init < 1, error, "initial size should be > 0: %zu",
            str_len_init);
 
-  sa = ALLOC_INIT(string_stack_s, {
-                                      .str_len_init = str_len_init,
-                                      .n = 0,
-                                      .m = init_len,
-                                  });
+  sa = ALLOC_INIT(dynamic_string_array_s, {
+                                              .str_len_init = str_len_init,
+                                              .n = 0,
+                                              .m = init_len,
+                                          });
   error_if(!sa, error, NOMEM);
 
-  sa->ss = calloc(init_len, sizeof(char *));
-  error_if(!sa->ss, error, NOMEM);
+  sa->strs = calloc(init_len, sizeof(string_s));
+  error_if(!sa->strs, error, NOMEM);
 
-  sa->l = calloc(init_len, sizeof(size_t));
-  error_if(!sa->l, error, NOMEM);
-
-  for (size_t i = 0; i < init_len; i++) {
-    sa->ss[i] = calloc(str_len_init + 1, sizeof(char));
-    error_if(!sa->ss[i], error, "no memory");
-    sa->l[i] = str_len_init;
-  }
+  dsa_init_strings(sa, 0);
 
   return sa;
 
 error:
-  string_stack_free(sa);
+  dsa_free(sa);
 
   return sa;
 }
 
-void string_stack_free(string_stack_s *sa) {
+void dsa_free(dynamic_string_array_s *sa) {
   if (!sa)
     return;
 
-  if (sa->ss) {
+  if (sa->strs) {
     for (size_t i = 0; i < sa->m; i++) {
-      ALLOC_FREE(sa->ss[i]);
+      ALLOC_FREE(sa->strs[i].str);
     }
-    ALLOC_FREE(sa->ss);
+    ALLOC_FREE(sa->strs);
   }
-  ALLOC_FREE(sa->l);
   ALLOC_FREE(sa);
 }
 
-string_stack_s *string_stack_push(string_stack_s *sa, const char *s) {
+dynamic_string_array_s *dsa_push(dynamic_string_array_s *sa, const char *s,
+                                 size_t len) {
   error_if(!sa, error, "string stack empty");
+  error_if(!s, error, "string to push is empty");
 
-  if (!s)
-    return sa;
-
-  size_t size = 0;
   if (sa->n == sa->m) {
-    debug("Reallocation stack n: %zu m: %zu", sa->n, sa->m);
     size_t new_len = sa->m * 2;
-    size = new_len * sizeof(char *);
-    sa->ss = realloc(sa->ss, size);
-    error_if(!sa->ss, error, NOMEM);
+    debug("Make room in array for n: %zu to m: %zu", sa->n, new_len);
 
-    size = new_len * sizeof(size_t);
-    sa->l = realloc(sa->l, size);
-    error_if(!sa->l, error, NOMEM);
+    sa->strs = realloc(sa->strs, new_len * sizeof(string_s));
+    error_if(!sa->strs, error, NOMEM);
 
     sa->m = new_len;
-
-    size = sizeof(char) * (strlen(s) + 1);
-    for (size_t i = sa->n; i < sa->m; i++) {
-      sa->ss[i] = calloc(sa->str_len_init + 1, sizeof(char));
-      error_if(!sa->ss[i], error, "no memory");
-      sa->l[i] = sa->str_len_init;
-    }
+    dsa_init_strings(sa, sa->n);
   }
 
-  size = strlen(s);
-  if (sa->l[sa->n] < size) {
-    debug("Reallocation string in pos: %zu from %zu to %zu", sa->n,
-          sa->l[sa->n], size);
-    sa->ss[sa->n] = realloc(sa->ss[sa->n], (size + 1) * sizeof(char));
-    error_if(!sa->ss[sa->n], error, NOMEM);
-    sa->l[sa->n] = size;
-  }
-  strcpy(sa->ss[sa->n], s);
-  sa->ss[sa->n][size] = 0;
+  bool ok = false;
+
+  ok = string_cpy(sa, sa->n, s, len);
+  error_if(!ok, error, NOMEM);
   sa->n++;
 
 error:
   return sa;
 }
 
-char *string_stack_join(string_stack_s *sa, const char *sep) {
+void dsa_reset(dynamic_string_array_s *sa) { sa->n = 0; }
+size_t dsa_len(const dynamic_string_array_s *sa) { return sa->n; }
+const char *dsa_string_get(const dynamic_string_array_s *sa, size_t i) {
+  return sa->strs[i].str;
+}
+size_t dsa_string_len(const dynamic_string_array_s *sa, size_t i) {
+  return sa->strs[i].n;
+}
+
+dynamic_string_array_s *dsa_dup(dynamic_string_array_s *to,
+                                const dynamic_string_array_s *from) {
+  error_if(!from, error, "string array to copy from is empty");
+
+  if (!to) {
+    debug("target string stack not initized. So, I do it!");
+    to = dsa_alloc(from->n, from->str_len_init);
+    error_if(!to, error, "No memory");
+  }
+
+  dsa_reset(to);
+  for (size_t i = 0; i < from->n; i++) {
+    dsa_push(to, from->strs[i].str, from->strs[i].n);
+  }
+
+error:
+  return to;
+}
+
+char *dsa_join(const dynamic_string_array_s *sa, const char *sep) {
   char *s = 0;
   error_if(!sa, error, "string stack empty");
   error_if(!sep, error, "sep string empty");
@@ -112,25 +134,28 @@ char *string_stack_join(string_stack_s *sa, const char *sep) {
   new_len += (sa->n - 1) * sep_len;
 
   for (size_t i = 0; i < sa->n; i++) {
-    new_len += sa->l[i];
+    new_len += sa->strs[i].n;
   }
 
   s = calloc(new_len, sizeof(char));
   error_if(!s, error, NOMEM);
 
-  for (size_t i = 0; i < sa->n; i++) {
-    strncat(s, sa->ss[i], sa->l[i]);
+  for (size_t i = 0, pos = 0; i < sa->n; i++) {
+    memcpy(&s[pos], sa->strs[i].str, sa->strs[i].n);
+    pos += sa->strs[i].n;
     // Add everytime but last
     if (i < (sa->n - 1)) {
-      strcat(s, sep);
+      memcpy(&s[pos], sep, sep_len);
+      pos += sep_len;
     }
   }
+  /* s[new_len] = 0; */
 
 error:
   return s;
 }
 
-void string_stack_split(string_stack_s *sa, char *source, const char *sep) {
+void dsa_split(dynamic_string_array_s *sa, char *source, const char *sep) {
   size_t len = strlen(source);
   char s[len + 1];
   /* char *s = 0; */
@@ -138,7 +163,7 @@ void string_stack_split(string_stack_s *sa, char *source, const char *sep) {
   error_if(!source, error, "source string empty");
   error_if(!sep, error, "sep string empty");
 
-  string_stack_reset(sa);
+  dsa_reset(sa);
 
   /* s = calloc(len + 1, sizeof(char)); */
   error_if(NULL == s, error, "No memory");
@@ -149,34 +174,13 @@ void string_stack_split(string_stack_s *sa, char *source, const char *sep) {
     return;
 
   while (token != NULL) {
-    string_stack_push(sa, token);
+    dsa_push(sa, token, strlen(token));
     token = strtok(NULL, sep);
   }
-  /* free(s); */
   return;
 
 error:
-  /* if (s) free(s); */
   return;
-}
-
-string_stack_s *string_stack_dup(string_stack_s *to,
-                                 const string_stack_s *from) {
-  error_if(!from, error, "string stack is empty");
-
-  if (!to) {
-    debug("target string stack not initized. So, I do it!");
-    to = string_stack_alloc(from->n, from->str_len_init);
-    error_if(!to, error, "No memory");
-  }
-
-  string_stack_reset(to);
-  for (size_t i = 0; i < from->n; i++) {
-    string_stack_push(to, string_stack_get(from, i));
-  }
-
-error:
-  return to;
 }
 
 // Added functionality to strings
@@ -196,4 +200,42 @@ char *string_upper(char *s) {
     s[i] = toupper(s[i]);
   }
   return s;
+}
+
+// -------------------------------------------------------------------
+// HELPER Functions
+// -------------------------------------------------------------------
+static bool string_cpy(dynamic_string_array_s *sa, size_t i, const char *s,
+                       size_t len) {
+
+  if (sa->strs[i].m < len) {
+    debug("Make room for stirng in pos: %zu from %zu to %zu", i, sa->strs[i].m,
+          len);
+    sa->strs[i].str = realloc(sa->strs[i].str, (len + 1) * sizeof(char));
+    error_if(!sa->strs[i].str, error, NOMEM);
+    sa->strs[i].m = len;
+  }
+  memcpy(sa->strs[i].str, s, len);
+  sa->strs[i].str[len] = 0;
+  sa->strs[i].n = len;
+
+  return true;
+
+error:
+  return false;
+}
+
+static void dsa_init_strings(dynamic_string_array_s *sa, size_t from_pos) {
+
+  debug("string array len: %zu max: %zu", sa->n, sa->m);
+  debug("Initilize new strings to capacity len: %zu", sa->str_len_init);
+  for (size_t i = from_pos; i < sa->m; i++) {
+    sa->strs[i].str = calloc(sa->str_len_init + 1, sizeof(char));
+    error_if(!sa->strs[i].str, error, "no memory");
+    sa->strs[i].m = sa->str_len_init;
+    sa->strs[i].n = 0;
+  }
+
+error:
+  return;
 }

@@ -27,7 +27,7 @@ typedef struct db_net {
 
 typedef struct db_session {
         // requests from server
-        string_stack_s *streams;
+        dynamic_string_array_s *streams;
         // query info data of current requests session
         query_s *qi;
         // Starting of the session
@@ -39,8 +39,9 @@ typedef struct db_session {
         // bool in_session;
 
         // if last request from client was replied from cache
-        bool            cached;
-        string_stack_s *from_cache;
+        bool                    cached;
+        bool                    is_internal_session;
+        dynamic_string_array_s *from_cache;
 
 } db_session_s;
 
@@ -51,7 +52,6 @@ typedef struct db_impl {
         void *db_data;
         void (*client_req)(db_s *db, const char *buff, size_t n);
         void (*server_req)(db_s *db, const char *buff, size_t n);
-        bool (*is_cacheable)(db_s *db, const query_s *qi);
         void (*free_db_data)(db_s *dp);
 
 } db_impl_s;
@@ -85,6 +85,7 @@ void   db_client_request(db_s        *db,
                          const char  *stream,
                          const size_t n,
                          const char  *sql,
-                         const char  *params);
+                         const char  *params,
+                         const bool   is_internal_sql);
 void   db_server_request(db_s *db, const char *stream, const size_t n);
 double db_session_duration(db_s *db);

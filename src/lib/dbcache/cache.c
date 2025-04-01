@@ -12,7 +12,8 @@
 
 // -----------------------------------------------------------------
 // Helper functions definition
-static void cache_fill_data_from_redis(string_stack_s *sa, const redisReply *r);
+static void cache_fill_data_from_redis(dynamic_string_array_s *sa,
+                                       const redisReply *r);
 static bool key_exists(cache_s *cache, const char *key);
 
 // =================================================================
@@ -66,7 +67,7 @@ error:
   return false;
 }
 
-bool cache_load(cache_s *cache, const query_s *qi, string_stack_s *sa) {
+bool cache_load(cache_s *cache, const query_s *qi, dynamic_string_array_s *sa) {
   redisReply *r = 0;
 
   error_if(cache == NULL, error, "cache object is empty");
@@ -86,7 +87,7 @@ bool cache_load(cache_s *cache, const query_s *qi, string_stack_s *sa) {
   // The query is cached
   cache_fill_data_from_redis(sa, r);
 
-  if (0 == string_stack_len(sa)) {
+  if (0 == dsa_len(sa)) {
     trace("query key '%s' 0 cached elements -> not cached", cache->key_query);
     goto notcached;
   }
@@ -103,7 +104,7 @@ error:
 }
 
 void cache_store_query(cache_s *cache, const query_s *qi,
-                       const string_stack_s *streams,
+                       const dynamic_string_array_s *streams,
                        const double duration_millis, const size_t ttl) {
   redisReply *r = 0;
 
@@ -113,7 +114,7 @@ void cache_store_query(cache_s *cache, const query_s *qi,
   error_if(streams == NULL, error, "data streams are empty");
 
   int i = 0;
-  char *s = 0;
+  const char *s = 0;
 
   KEY_QUERY(cache->key_query, cache->prefix, qi->key);
   KEY_FINGERPRINT(cache->key_fingerprint, cache->prefix, qi->fingerprint);
@@ -125,11 +126,11 @@ void cache_store_query(cache_s *cache, const query_s *qi,
   freeReplyObject(r);
 
   // Add cache data to key, only save data from server
-  for (i = 0; i < (int)string_stack_len(streams); i++) {
-    s = string_stack_get(streams, i);
+  for (i = 0; i < (int)dsa_len(streams); i++) {
+    s = dsa_string_get(streams, i);
     trace("[REDIS] HSET %s cache_data_%d (binary)", cache->key_query, i);
     r = redisCommand(cache->redis, "HSET %s cache_data_%d %b", cache->key_query,
-                     i, s, strlen(s));
+                     i, s, dsa_string_len(streams, i));
     warn_if(r == NULL || r->type == REDIS_REPLY_ERROR,
             "hset '%s' cache_data: %s", cache->key_query, cache->redis->errstr);
     freeReplyObject(r);
@@ -161,7 +162,7 @@ void cache_store_fingerprint(cache_s *cache, const query_s *qi) {
   error_if(qi == NULL, error, "query info is empty");
 
   size_t i = 0;
-  char *s = 0;
+  const char *s = 0;
 
   //  ------ Transaction for fingerprint key hash tag
   //  Adding fingerprint hash (it may already exist)
@@ -178,11 +179,11 @@ void cache_store_fingerprint(cache_s *cache, const query_s *qi) {
   freeReplyObject(r);
 
   // if there is no table in the query we don't save anything
-  if (string_stack_len(qi->tables) > 0) {
+  if (dsa_len(qi->tables) > 0) {
     // adding query_type and query to tables lists
     KEY_FINGERPRINT(cache->key_fingerprint, cache->prefix, qi->fingerprint);
-    for (i = 0; i < string_stack_len(qi->tables); i++) {
-      s = string_stack_get(qi->tables, i);
+    for (i = 0; i < dsa_len(qi->tables); i++) {
+      s = dsa_string_get(qi->tables, i);
       KEY_FINGERPRINTS_IN_TABLE(cache->key_fingerprints_in_table, cache->prefix,
                                 s);
       REDIS_RUNCHECK(r, cache->redis, "SADD %s %s",
@@ -367,7 +368,7 @@ error:
 // Helper functions
 // ===========================================================================
 // Stores data from redis hgetall, nsuring the order of the streams...
-static void cache_fill_data_from_redis(string_stack_s *sa,
+static void cache_fill_data_from_redis(dynamic_string_array_s *sa,
                                        const redisReply *r) {
   size_t ids[r->elements];
   size_t n = 0;
@@ -385,9 +386,9 @@ static void cache_fill_data_from_redis(string_stack_s *sa,
     }
   }
 
-  string_stack_reset(sa);
+  dsa_reset(sa);
   for (size_t i = 0; i < n; i++) {
-    string_stack_push(sa, r->element[ids[i]]->str);
+    dsa_push(sa, r->element[ids[i]]->str, r->element[ids[i]]->len);
   }
 }
 

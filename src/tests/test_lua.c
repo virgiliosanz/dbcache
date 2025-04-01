@@ -169,8 +169,8 @@ static void push_query_info(lua_State *L, const query_s *qi) {
   lua_setfield(L, -2, "fingerprint");
 
   lua_newtable(L);
-  for (size_t i = 0; i < string_stack_len(qi->tables); ++i) {
-    lua_pushstring(L, string_stack_get(qi->tables, i));
+  for (size_t i = 0; i < dsa_len(qi->tables); ++i) {
+    lua_pushstring(L, dsa_string_get(qi->tables, i));
     lua_rawseti(L, -2, i + 1);
   }
   lua_setfield(L, -2, "tables");
