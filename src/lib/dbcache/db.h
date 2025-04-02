@@ -2,16 +2,15 @@
 
 #include <core/string.h>
 
-#include <dbcache/cache.h>
-#include <dbcache/config.h>
-#include <dbcache/monitor.h>
-#include <dbcache/proxy.h>
+#include <dbcache/generics.h>
+
 #include <dbcache/query.h>
 
-#include <event2/bufferevent.h>
+#include <dbcache/cache.h>
+#include <dbcache/monitor.h>
+#include <dbcache/proxy.h>
 
-// defined at libevent to 4096
-#define BEV_BUFFER_SIZE (4096)
+#include <event2/bufferevent.h>
 
 typedef struct db_net {
         int conn_id;
@@ -40,7 +39,7 @@ typedef struct db_session {
 
         // if last request from client was replied from cache
         bool                    cached;
-        bool                    is_internal_session;
+        bool                    is_internal;
         dynamic_string_array_s *from_cache;
 
 } db_session_s;
@@ -52,6 +51,7 @@ typedef struct db_impl {
         void *db_data;
         void (*client_req)(db_s *db, const char *buff, size_t n);
         void (*server_req)(db_s *db, const char *buff, size_t n);
+        bool (*is_internal)(const query_s *qi);
         void (*free_db_data)(db_s *dp);
 
 } db_impl_s;
@@ -81,11 +81,10 @@ db_s *db_new(size_t              conn_id,
              struct bufferevent *server_bev);
 void  db_free(db_s *dbp);
 
-void   db_client_request(db_s        *db,
-                         const char  *stream,
-                         const size_t n,
-                         const char  *sql,
-                         const char  *params,
-                         const bool   is_internal_sql);
+void   db_client_request(db_s          *db,
+                         const char    *stream,
+                         const size_t   n,
+                         const bool     sql_found,
+                         const query_s *qi);
 void   db_server_request(db_s *db, const char *stream, const size_t n);
 double db_session_duration(db_s *db);

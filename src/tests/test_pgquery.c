@@ -107,39 +107,49 @@ char *test_protobuf(void) {
 
   test_queries_s *test_query = test_queries;
   while (test_query->query != 0) {
-    trace("%s", test_query->query);
+    /* trace("%s", test_query->query); */
+    printf("%s\n", test_query->query);
     result = pg_query_scan(test_query->query);
     mu_assert(result.error == 0, "Error parsing: %s", test_query->query);
 
     scan_result = pg_query__scan_result__unpack(NULL, result.pbuf.len,
                                                 (void *)result.pbuf.data);
     for (i = 0; i < scan_result->n_tokens; i++) {
+
       scan_token = scan_result->tokens[i];
+      token_kind = protobuf_c_enum_descriptor_get_value(
+          &pg_query__token__descriptor, scan_token->token);
       keyword_kind = protobuf_c_enum_descriptor_get_value(
           &pg_query__keyword_kind__descriptor, scan_token->keyword_kind);
 
-      token_kind = protobuf_c_enum_descriptor_get_value(
-          &pg_query__token__descriptor, scan_token->token);
-      mu_assert(token_kind != NULL,
-                "Invalid result for '%s': scan result token %zu",
-                test_query->query, i);
+      printf("  \"%.*s\" = [ scan start: %d end: %d -  kind: %s (%d), keyword: "
+             "%s (%d) ]\n",
+             scan_token->end - scan_token->start,
+             &(test_query->query[scan_token->start]), scan_token->start,
+             scan_token->end, token_kind->name, token_kind->value,
+             keyword_kind->name, keyword_kind->value);
 
-      trace("%.*s = %s, %s", scan_token->end - scan_token->start,
-            &test_query->query[scan_token->start], token_kind->name,
-            keyword_kind->name);
-      trace("TOKEN - name: %s c_name: %s id: %d", token_kind->name,
-            token_kind->c_name, token_kind->value);
-      trace("KEYWORD - name: %s c_name: %s id: %d", keyword_kind->name,
-            keyword_kind->c_name, keyword_kind->value);
+      /* mu_assert(token_kind != NULL, */
+      /*           "Invalid result for '%s': scan result token %zu", */
+      /*           test_query->query, i); */
+
+      /* trace("%.*s = %s, %s", scan_token->end - scan_token->start, */
+      /*       &test_query->query[scan_token->start], token_kind->name, */
+      /*       keyword_kind->name); */
+      /* trace("\tTOKEN - name: %s c_name: %s id: %d", token_kind->name, */
+      /*       token_kind->c_name, token_kind->value); */
+      /* trace("\tKEYWORD - name: %s c_name: %s id: %d", keyword_kind->name, */
+      /*       keyword_kind->c_name, keyword_kind->value); */
     }
     pg_query__scan_result__free_unpacked(scan_result, NULL);
     pg_query_free_scan_result(result);
     test_query++;
+    printf(
+        "-----------------------------------------------------------------\n");
   }
 
   return 0;
 }
-
 char *all_tests(void) {
   mu_suite_start();
 

@@ -20,8 +20,7 @@
 static bool db_is_cacheable(db_s *db, const query_s *qi);
 static void db_implementation_alloc(db_s *db, const config_s *cfg);
 static void db_implementation_free(db_s *db);
-static bool db_new_session(db_s *db, const char *sql, const char *params,
-                           const bool is_internal_sql);
+static bool db_new_session(db_s *db, const query_s *qi);
 static void db_end_session(db_s *db);
 static void db_callbacks_cp(conf_callback_s *to, const conf_callback_s *from);
 static void db_callbacks_free(conf_callback_s *to);
@@ -36,17 +35,16 @@ db_s *db_new(size_t conn_id, proxy_s *proxy, struct bufferevent *client_bev,
   db_s *db = 0;
   const config_s *cfg = 0;
 
-  warn_if(proxy == NULL, "proxy object is empty");
-  warn_if(proxy->cfg == NULL, "config object is empty");
+  warn_if(proxy == NULL, DBC_ERR_NULL_PTR);
+  warn_if(proxy->cfg == NULL, DBC_ERR_NULL_PTR);
 
   cfg = proxy->cfg;
-  db = ALLOC_INIT(db_s,
-                  {.net = {.conn_id = conn_id,
-                           .proxy = proxy,
-                           .client_bev = client_bev,
-                           .server_bev = server_bev},
-                   .impl = {.db_data = 0},
-                   .session = {.cached = false, .is_internal_session = true}});
+  db = ALLOC_INIT(db_s, {.net = {.conn_id = conn_id,
+                                 .proxy = proxy,
+                                 .client_bev = client_bev,
+                                 .server_bev = server_bev},
+                         .impl = {.db_data = 0},
+                         .session = {.cached = false, .is_internal = true}});
   error_if(db == NULL, error, "not memory");
 
   db->session.qi = query_alloc();
@@ -85,9 +83,9 @@ void db_free(db_s *db) {
     return;
 
   query_free(db->session.qi);
-  dsa_free(db->session.streams);
   cache_free(db->cache);
   monitor_free(db->mon);
+  dsa_free(db->session.streams);
   dsa_free(db->session.from_cache);
   db_callbacks_free(db->lua.cbs);
   lua_close(db->lua.L);
@@ -102,11 +100,10 @@ void db_free(db_s *db) {
  * sql...
  */
 void db_client_request(db_s *db, const char *stream, const size_t n,
-                       const char *sql, const char *params,
-                       const bool is_internal_sql) {
-  if (sql) {
+                       const bool sql_found, const query_s *qi) {
+  if (sql_found) {
     db_end_session(db);
-    db->session.cached = db_new_session(db, sql, params, is_internal_sql);
+    db->session.cached = db_new_session(db, qi);
   }
 
   if (db->session.cached) {
@@ -148,23 +145,21 @@ double db_session_duration(db_s *db) {
 /************************************
  * Helper functions
  ************************************/
-static bool db_new_session(db_s *db, const char *sql, const char *params,
-                           const bool is_internal_sql) {
+static bool db_new_session(db_s *db, const query_s *qi) {
 
   trace(SEP, "NEW SESSION");
 
-  db->session.is_internal_session = is_internal_sql;
-  if (db->session.is_internal_session)
+  query_dup(db->session.qi, qi);
+  trace("New query key: %s fingerprint: %s type: %s\n%s", qi->key,
+        qi->fingerprint, QUERY_TYPE_TO_STRING[qi->type], qi->query);
+
+  if (!db_is_cacheable(db, qi))
     goto emptycache;
 
-  query_parse(db->session.qi, sql, params);
-  trace("New query key: %s fingerprint: %s type: %s\n%s", db->session.qi->key,
-        db->session.qi->fingerprint, QUERY_TYPE_TO_STRING[db->session.qi->type],
-        db->session.qi->query);
-
-  // If the new query has internal tables do not check the cache
-  if (!db_is_cacheable(db, db->session.qi))
+  db->session.is_internal = db->impl.is_internal(qi);
+  if (db->session.is_internal) {
     goto emptycache;
+  }
 
   // check if we can reply from cache
   bool has_cache_data =
@@ -192,7 +187,7 @@ emptycache:
 
 static void db_end_session(db_s *db) {
   // Work on the new session -> cache or not
-  if (!db->session.is_internal_session && !db->session.cached) {
+  if (!db->session.is_internal && !db->session.cached) {
     if (!cache_fingerprint_stored(db->cache, db->session.qi)) {
       cache_store_fingerprint(db->cache, db->session.qi);
     }
@@ -204,6 +199,7 @@ static void db_end_session(db_s *db) {
 
   // reset sesion data
   db->session.cached = false;
+  db->session.is_internal = false;
   dsa_reset(db->session.from_cache);
   dsa_reset(db->session.streams);
   db->session.end = clock();
@@ -213,10 +209,8 @@ static void db_end_session(db_s *db) {
 }
 
 static void db_implementation_alloc(db_s *db, const config_s *cfg) {
-  error_if(db == NULL, error, "conn %d: protocol empty -> no db session",
-           db->net.conn_id);
-  error_if(cfg == NULL, error, "conn %d: config empty -> no db session",
-           db->net.conn_id);
+  error_if(db == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(cfg == NULL, error, DBC_ERR_NULL_PTR);
 
   /*
       const char *brand = cfg->proxy.db_name;

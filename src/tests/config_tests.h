@@ -35,7 +35,7 @@ test_queries_s test_queries[] = {
                "    SUM(o.total_amount) > 500\n"
                " ORDER BY\n"
                "    total_spent_in_2024 DESC;",
-     .tables = {"order_items", "products", "orders", "customers", 0}},
+     .tables = {"Order_Items", "Products", "Orders", "Customers", 0}},
     {.query  = "insert into users (user_id, username, email) values (45, "
                "'vsanz', 'virgilio.sanz@redis.com')",
      .tables = {"users", 0}},
@@ -45,10 +45,10 @@ test_queries_s test_queries[] = {
     {.query = "delete from users where user_id=45", .tables = {"users", 0}},
     {.query  = "CREATE TABLE Companies ( id int, name varchar(50), address "
                "text, email varchar(50), phone varchar(10));",
-     .tables = {"companies"}},
+     .tables = {"Companies"}},
     {.query  = "ALTER TABLE Customers ADD phone varchar(10);",
-     .tables = {"customers", 0}},
-    {.query = "DroP TABLE Companies", .tables = {"companies"}},
+     .tables = {"Customers", 0}},
+    {.query = "DroP TABLE Companies", .tables = {"Companies"}},
     {.query = "DROP TABLE users", .tables = {"users"}},
     {.query = "DROP TABLE likes", .tables = {"likes"}},
     {.query  = "CREATE TABLE users (\n"
@@ -62,4 +62,18 @@ test_queries_s test_queries[] = {
               "'ellismia@example.net', 'user_49') RETURNING users.id",
      .tables = {"users"}},
     {.query = "call proc2()", .tables = {0}},
+    {.query = "select pg_catalog.version()", .tables = {0}},
+    {.query  = "SELECT t.oid, typarray FROM pg_type t JOIN pg_namespace ns ON "
+               "typnamespace = ns.oid WHERE typname = 'hstore';",
+     .tables = {"pg_type", "pg_namespace"}},
+    {.query = "select current_schema()", .tables = {0}},
+    {.query =
+         "SELECT pg_catalog.pg_class.relname FROM pg_catalog.pg_class JOIN "
+         "pg_catalog.pg_namespace ON pg_catalog.pg_namespace.oid = "
+         "pg_catalog.pg_class.relnamespace WHERE pg_catalog.pg_class.relname = "
+         "'Stores' AND pg_catalog.pg_class.relkind = ANY (ARRAY['r', 'p', 'f', "
+         "'v', 'm']) AND "
+         "pg_catalog.pg_table_is_visible(pg_catalog.pg_class.oid) AND "
+         "pg_catalog.pg_namespace.nspname != 'pg_catalog'",
+     .tables = {"pg_catalog", "pg_namespace"}},
     {.query = 0, .tables = {0}}};

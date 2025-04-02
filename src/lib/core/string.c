@@ -183,6 +183,12 @@ error:
   return;
 }
 
+void dsa_lower_strings(dynamic_string_array_s *sa) {
+  for (size_t i = 0; i < sa->n; i++) {
+    string_lower(sa->strs[i].str);
+  }
+}
+
 // Added functionality to strings
 char *string_lower(char *s) {
   if (!s)

@@ -1,8 +1,8 @@
 #pragma once
+
 // ============================================================
-// OBSERVABILITY KEYS MACROS
+// KEYS MACROS
 //
-#define KEY_MAX_SIZE (256)
 
 // wrapper macro with compiler specific pragmas
 // works for any gcc

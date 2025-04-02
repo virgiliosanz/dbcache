@@ -1,226 +1,157 @@
 #undef NDEBUG
-
-#include <pthread.h>
-#include <stdio.h>
+#include <ctype.h>
 #include <string.h>
 
-#include <core/dbg.h>
-#include <core/macros.h>
+#include <core/memory.h>
 #include <core/minunit.h>
-
-#include <ahocorasick/ahocorasick.h>
 
 #include "config_tests.h"
 
-void callback_match_total(void *arg, struct aho_match_t *m) {
-  UNUSED(m);
-  long long int *match_total = (long long int *)arg;
-  (*match_total)++;
-}
+static const char SQLS[7][7] = {{'s', 'e', 'l', 'e', 'c', 't', ' '},
+                                {'i', 'n', 's', 'e', 'r', 't', ' '},
+                                {'u', 'p', 'd', 'a', 't', 'e', ' '},
+                                {'d', 'e', 'l', 'e', 't', 'e', ' '},
+                                {'c', 'r', 'e', 'a', 't', 'e', ' '},
+                                {'a', 'l', 't', 'e', 'r', ' '},
+                                {'d', 'r', 'o', 'p', ' '}};
 
-void callback_match_pos(void *arg, struct aho_match_t *m) {
-  char *text = (char *)arg;
+int si_find_stmt(const char *buff, size_t len) {
+  error_if(!buff, error, "buffer is empty");
 
-  trace("\tmatch text:");
-  for (unsigned int i = m->pos; i < (m->pos + m->len); i++) {
-    printf("%c", text[i]);
-  }
+  int i = 0;
+  int j = -1;
 
-  trace(" (match id: %d position: %llu length: %d)\n", m->id, m->pos, m->len);
-}
+  int new_j;
+  char c;
+  for (size_t pos = 0; pos < len; pos++) {
+    new_j = j + 1;
+    c = tolower(buff[pos]);
 
-char *sample_code(void) {
-  struct ahocorasick aho;
-  long long int match_total = 0;
+    // debug("i: %d j: %d pos: %c", i, j, c);
 
-  aho_init(&aho);
+    if (new_j == 0) {
+      // At the beggining look for the first letter
+      switch (c) {
+      case 's': // select
+        i = 0;
+        j = new_j;
+        break;
+      case 'i': // insert
+        i = 1;
+        j = new_j;
+        break;
+      case 'u': // update
+        i = 2;
+        j = new_j;
+        break;
+      case 'd': // delete / drop
+        i = 3;
+        j = new_j;
+        break;
+      case 'c': // create
+        i = 4;
+        j = new_j;
+        break;
+      case 'a': // alter
+        i = 5;
+        j = new_j;
+        break;
+      }
+    } else {
+      // manage the case for drop/delete
+      if (i == 3 && j == 0 && (c == 'r')) {
+        i = 6;
+        j = 1;
+      } else {
+        // If we are in a particular stmt look for next
+        if (c == SQLS[i][new_j]) {
+          // If found update position
+          j = new_j;
+        } else {
+          // If not reset
+          i = 0;
+          j = -1;
+        }
 
-  aho_add_match_text(&aho, "ab", 2);
-  aho_add_match_text(&aho, "c", 1);
-  aho_add_match_text(&aho, "a", 1);
-  aho_add_match_text(&aho, "acd", 3);
-
-  aho_create_trie(&aho);
-  aho_register_match_callback(&aho, callback_match_total, &match_total);
-
-  trace("try: %s\n", "dabcacdfc");
-  trace("total match:%u\n",
-        aho_findtext(&aho, "dabcacdfc", strlen("dabcacdfc")));
-
-  aho_destroy(&aho);
-  return 0;
-}
-
-char *sample_code2(void) {
-  struct ahocorasick aho;
-  char *target = "Hello world, C언어 공부하자. ab abcde";
-
-  aho_init(&aho);
-
-  aho_add_match_text(&aho, "C언어", strlen("C언어"));
-  aho_add_match_text(&aho, "공부하자", strlen("공부하자"));
-  aho_add_match_text(&aho, "공부", strlen("공부"));
-  aho_add_match_text(&aho, "abcd", 4);
-  aho_add_match_text(&aho, "bc", 2);
-
-  aho_create_trie(&aho);
-  aho_register_match_callback(&aho, callback_match_pos, (void *)target);
-
-  printf("try: %s\n", target);
-  printf("total match:%u\n", aho_findtext(&aho, target, strlen(target)));
-
-  aho_destroy(&aho);
-
-  return 0;
-}
-
-char *sample_code3(void) {
-  struct ahocorasick aho;
-  char *target = "Lorem ipsum dolor sit amet, consectetur brown elit. Proin "
-                 "vehicula brown egestas. Aliquam a dui tincidunt, elementum "
-                 "sapien in, ultricies lacus. Phasellus congue, sapien nec";
-  aho_init(&aho);
-
-  aho_add_match_text(&aho, "consectetur", strlen("consectetur"));
-  aho_add_match_text(&aho, "Proin", strlen("Proin"));
-  aho_add_match_text(&aho, "egestasAliquam", strlen("egestasAliquam"));
-  aho_add_match_text(&aho, "elementum", strlen("elementum"));
-  aho_add_match_text(&aho, "ultricies", strlen("ultricies"));
-  aho_add_match_text(&aho, "vehicula", strlen("vehicula"));
-
-  aho_create_trie(&aho);
-  aho_register_match_callback(&aho, callback_match_pos, (void *)target);
-
-  trace("try: %s\n", target);
-  trace("total match:%u\n", aho_findtext(&aho, target, strlen(target)));
-
-  aho_destroy(&aho);
-  return 0;
-}
-
-void sample_code_bench_file(void) {
-  struct ahocorasick aho;
-  long long int match_total = 0;
-
-  FILE *fp = NULL;
-  char buf[4096] = {0};
-
-  aho_init(&aho);
-
-  aho_add_match_text(&aho, "1984", 4);
-  aho_add_match_text(&aho, "1985", 4);
-
-  aho_create_trie(&aho);
-  aho_register_match_callback(&aho, callback_match_total, &match_total);
-
-  fp = fopen("googlebooks-eng-all-1gram-20120701-0", "r");
-  while (fgets(buf, 4096, fp) != NULL) {
-    aho_findtext(&aho, buf, strlen(buf));
-  }
-
-  printf("bench: %lld\n", match_total);
-
-  aho_destroy(&aho);
-  fclose(fp);
-}
-
-char *test_sql(void) {
-  struct ahocorasick aho;
-  test_queries_s *test_query = test_queries;
-
-  char *dict[] = {"select ", "insert ", "update ", "create ",
-                  "drop ",   "alter ",  "call ",   NULL};
-
-  aho_init(&aho);
-  /* debug("Creating trie..."); */
-  for (size_t i = 0; dict[i] != NULL; i++) {
-    aho_add_match_text(&aho, dict[i], strlen(dict[i]));
-  }
-  aho_create_trie(&aho);
-
-  /* debug("searching..."); */
-  while (test_query->query != 0) {
-    /* debug("searching in '%s'...", test_query->query); */
-    aho_register_match_callback(&aho, callback_match_pos, test_query->query);
-    aho_findtext(&aho, test_query->query, strlen(test_query->query));
-    test_query++;
-  }
-
-  aho_destroy(&aho);
-  return 0;
-}
-
-void *__sample_code_thread(void *t) {
-  struct ahocorasick *aho = (struct ahocorasick *)t;
-
-  trace("try: %s\n", "dabcacdfc");
-  trace("total match:%u\n",
-        aho_findtext(aho, "dabcacdfc", strlen("dabcacdfc")));
-
-  pthread_exit((void *)t);
-}
-
-void sample_code_thread(void) {
-#define NUM_THREADS 10
-  pthread_t thread[NUM_THREADS];
-  pthread_attr_t attr;
-  int rc;
-  void *status;
-  long long int match_total = 0;
-
-  struct ahocorasick aho;
-
-  /* Initialize ahocorasick */
-  aho_init(&aho);
-  aho_add_match_text(&aho, "ab", 2);
-  aho_add_match_text(&aho, "c", 1);
-  aho_add_match_text(&aho, "a", 1);
-  aho_add_match_text(&aho, "acd", 3);
-
-  aho_create_trie(&aho);
-  aho_register_match_callback(&aho, callback_match_total, &match_total);
-
-  /* Initialize and set thread detached attribute */
-  pthread_attr_init(&attr);
-  pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_JOINABLE);
-
-  for (int tid = 0; tid < NUM_THREADS; tid++) {
-    trace("creating thread %d\n", tid);
-    rc =
-        pthread_create(&thread[tid], &attr, __sample_code_thread, (void *)&aho);
-    if (rc) {
-      trace("ERROR; return code from pthread_create() is %d\n", rc);
-      return;
+        // If there is an space we have finished
+        if (j != -1 && SQLS[i][j] == ' ') {
+          /* return i; */
+          return pos - j;
+        }
+      }
     }
   }
 
-  /* Free attribute and wait for the other threads */
-  pthread_attr_destroy(&attr);
-  for (int tid = 0; tid < NUM_THREADS; tid++) {
-    rc = pthread_join(thread[tid], &status);
-    if (rc) {
-      return;
-    }
-    trace("completed join with thread %d having a status of %ld\n", tid,
-          (long)status);
+error:
+  return -1;
+}
+
+char *test_ascii(void) {
+  char c;
+
+  debug("From 0 to 255...");
+  for (size_t i = 0; i < 256; i++) {
+    c = i;
+    debug("%zu %c -> %c", i, c, tolower(c));
   }
 
-  trace("program completed.\n");
-  aho_destroy(&aho);
-  pthread_exit(NULL);
+  debug("Froma A to Z");
+  size_t valid_start_at = 97;
+  for (size_t i = 0; i < 26; i++) {
+    c = i + valid_start_at;
+    debug("%zu %c (%d)", i, c, c);
+  }
+
+  c = ' ';
+  debug("The space is the number: %d", c);
+  return 0;
+}
+
+char *test_index(void) {
+  int found;
+  const char *q;
+
+  for (size_t i = 0; test_queries[i].query != NULL; i++) {
+    q = test_queries[i].query;
+    found = si_find_stmt(q, strlen(q));
+
+    debug("%zu -> pos: %d %c", i, found, found != -1 ? q[found] : '-');
+  }
+
+  const char *test = "Aquí no hay ni una sóla query....";
+  found = si_find_stmt(test, strlen(test));
+  debug("pos: %d for: '%s': %c", found, test, found != -1 ? test[found] : '-');
+  mu_assert(found < 0, "No debería encontrar nada: %d", found);
+
+  const char *test2 = "Aquí no hay un select y un insert query....";
+  found = si_find_stmt(test2, strlen(test2));
+  debug("pos: %d for: '%s': %c", found, test2,
+        found != -1 ? test2[found] : '-');
+  mu_assert(found == 16, "Debería encontrar el select en la pos 15 : %d",
+            found);
+
+  const char *test3 = "Aquí no hay un selecty, pero si un insert query....";
+  found = si_find_stmt(test3, strlen(test2));
+  debug("pos: %d for: '%s': %c", found, test3,
+        found != -1 ? test3[found] : '-');
+  mu_assert(found == 36, "Debería encontrar el insert en la pos 36 : %d",
+            found);
+
+  const char *test4 =
+      "Aquí no hay selectni insertuna updatesóla deletequery....";
+  found = si_find_stmt(test4, strlen(test4));
+  debug("pos: %d for: '%s': %c", found, test4,
+        found != -1 ? test4[found] : '-');
+  mu_assert(found < 0, "No debería encontrar nada: %d", found);
+
+  return 0;
 }
 
 char *all_tests(void) {
   mu_suite_start();
 
-  mu_run_test(sample_code);
-  mu_run_test(sample_code2);
-  mu_run_test(sample_code3);
-  mu_run_test(test_sql);
-
-  /* sample_code_thread(); */
-
-  /* sample_code_bench_file(); */
+  //  mu_run_test(test_ascii);
+  mu_run_test(test_index);
 
   return NULL;
 }

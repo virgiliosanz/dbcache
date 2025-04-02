@@ -22,6 +22,7 @@ void        dsa_reset(dynamic_string_array_s *sa);
 size_t      dsa_len(const dynamic_string_array_s *sa);
 const char *dsa_string_get(const dynamic_string_array_s *sa, size_t i);
 size_t      dsa_string_len(const dynamic_string_array_s *sa, size_t i);
+void        dsa_lower_strings(dynamic_string_array_s *sa);
 
 dynamic_string_array_s *dsa_dup(dynamic_string_array_s       *to,
                                 const dynamic_string_array_s *from);

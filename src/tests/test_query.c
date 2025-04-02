@@ -7,7 +7,7 @@
 
 #include <dbcache/query.h>
 
-#include "config_tests.h"
+#include "sql_queries.h"
 
 void print_query_info(const query_s *qi) {
   /*
@@ -17,10 +17,9 @@ void print_query_info(const query_s *qi) {
   trace("Type: (%d) %s", qi->type, QUERY_TYPE_TO_STRING[qi->type]);
   trace("key: %s", qi->key);
   trace("fingerprint: %s", qi->fingerprint);
-  trace("tables num %zu", dsa_len(qi->tables));
+  trace("tables num %zu:", dsa_len(qi->tables));
   for (size_t i = 0; i < dsa_len(qi->tables); i++) {
-    trace("tabla #%zu", i);
-    trace("%s", dsa_string_get(qi->tables, i));
+    trace("\t #%zu: %s", i, dsa_string_get(qi->tables, i));
   }
 }
 
@@ -36,11 +35,13 @@ char *test_query(void) {
           "===================================",
           k);
     test_query = &test_queries[k];
+    debug("%s", test_query->query);
+    debug("--------------------------------------------------------------");
     query_parse(qi, test_query->query, NULL);
     print_query_info(qi);
 
     for (size_t i = 0; i < dsa_len(qi->tables); i++) {
-      /* log_info("\t %s", qi.tables[i]); */
+      info("\t %zu: %s", i, dsa_string_get(qi->tables, i));
       for (int j = 0; test_query->tables[j] != 0; j++) {
         if (0 == strcmp(dsa_string_get(qi->tables, i), test_query->tables[j])) {
           found++;
@@ -48,6 +49,7 @@ char *test_query(void) {
         }
       }
     }
+
     mu_assert(found == dsa_len(qi->tables),
               "number of tables found differ -> found %zu "
               "!= qi.n %zu",
@@ -78,12 +80,51 @@ char *test_query(void) {
 
     found = 0;
     test_query++;
-    trace("================================================"
-          "====");
   }
 
   query_free(qi2);
   query_free(qi);
+  trace("==========================================================");
+  return 0;
+}
+
+char *test_index(void) {
+  int found;
+  const char *q;
+
+  for (size_t i = 0; test_queries[i].query != NULL; i++) {
+    q = test_queries[i].query;
+    found = query_find_sql(q, strlen(q));
+
+    debug("%zu -> pos: %d %c", i, found, found != -1 ? q[found] : '-');
+  }
+
+  const char *test = "Aquí no hay ni una sóla query....";
+  found = query_find_sql(test, strlen(test));
+  debug("pos: %d for: '%s': %c", found, test, found != -1 ? test[found] : '-');
+  mu_assert(found < 0, "No debería encontrar nada: %d", found);
+
+  const char *test2 = "Aquí no hay un select y un insert query....";
+  found = query_find_sql(test2, strlen(test2));
+  debug("pos: %d for: '%s': %c", found, test2,
+        found != -1 ? test2[found] : '-');
+  mu_assert(found == 16, "Debería encontrar el select en la pos 15 : %d",
+            found);
+
+  const char *test3 = "Aquí no hay un selecty, pero si un insert query....";
+  found = query_find_sql(test3, strlen(test2));
+  debug("pos: %d for: '%s': %c", found, test3,
+        found != -1 ? test3[found] : '-');
+  mu_assert(found == 36, "Debería encontrar el insert en la pos 36 : %d",
+            found);
+
+  const char *test4 =
+      "Aquí no hay selectni insertuna updatesóla deletequery....";
+  found = query_find_sql(test4, strlen(test4));
+  debug("pos: %d for: '%s': %c", found, test4,
+        found != -1 ? test4[found] : '-');
+  mu_assert(found < 0, "No debería encontrar nada: %d", found);
+
   return 0;
 }
 
@@ -91,6 +132,7 @@ char *all_tests(void) {
   mu_suite_start();
 
   mu_run_test(test_query);
+  mu_run_test(test_index);
 
   pg_query_exit();
   return NULL;

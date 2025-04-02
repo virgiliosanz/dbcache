@@ -25,7 +25,7 @@ static lua_State *conf_load_lua(const char *file);
  ******************************************/
 config_s *conf_load(const char *file) {
   lua_State *L = conf_load_lua(file);
-  error_if(L == NULL, error, "getting lua state");
+  error_if(L == NULL, error, DBC_ERR_NULL_PTR);
 
   config_s *cfg = conf_read_lua(L);
   error_if(cfg == NULL, error, "error reading config from lua");
@@ -40,6 +40,9 @@ error:
 }
 
 void conf_free(config_s *cfg) {
+  if (!cfg)
+    return;
+
   ALLOC_FREE(cfg->redis.host);
   ALLOC_FREE(cfg->redis.username);
   ALLOC_FREE(cfg->redis.password);
@@ -65,6 +68,9 @@ void conf_free(config_s *cfg) {
 }
 
 void config_to_log(config_s *cfg) {
+  if (!cfg)
+    return;
+
   info("Redis:");
   info("  Host: %s", cfg->redis.host);
   info("  Username: %s", cfg->redis.username);
@@ -104,10 +110,10 @@ void config_to_log(config_s *cfg) {
  * Reads lua config and fills the config_s structure into the global var
  */
 static config_s *conf_read_lua(lua_State *L) {
-  error_if(L == NULL, error, "lua object is null");
+  error_if(L == NULL, error, DBC_ERR_NULL_PTR);
 
   config_s *cfg = ALLOC_INIT(config_s, {.lua = L});
-  error_if(cfg == NULL, error, "not enough memory");
+  error_if(cfg == NULL, error, DBC_ERR_NOMEM);
 
   lua_getglobal(L, "Config");
   error_if(!lua_istable(L, -1), error, "Invalid LUA conf");
@@ -208,6 +214,25 @@ static void read_proxy_config(lua_State *L, conf_proxy_s *proxy) {
   GET_INT(proxy->remote_port, "remote_port");
   GET_STRING(proxy->db_name, "db_name");
   GET_STRING(proxy->db_version, "db_version");
+
+  if (strcasecmp("oracle", proxy->db_version) == 0) {
+    proxy->db = CDB_ORACLE;
+
+  } else if (strcasecmp("db2", proxy->db_version) == 0) {
+    proxy->db = CDB_DB2;
+
+  } else if (strcasecmp("mssql", proxy->db_version) == 0) {
+    proxy->db = CDB_MMSQL;
+
+  } else if (strcasecmp("mysql", proxy->db_version) == 0) {
+    proxy->db = CDB_MYSQL;
+
+  } else if (strcasecmp("pgsql", proxy->db_version) == 0) {
+    proxy->db = CDB_PGSQL;
+
+  } else {
+    proxy->db = CDB_DEBUG;
+  }
 }
 
 static void read_debug_config(lua_State *L, conf_debug_s *debug) {

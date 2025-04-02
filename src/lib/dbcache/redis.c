@@ -5,7 +5,7 @@
 redisContext *redis_new(const conf_redis_s *cfg) {
   redisContext *c = 0;
   int ret = 0;
-  error_if(cfg == NULL, error, "redis conf is empty");
+  error_if(cfg == NULL, error, DBC_ERR_NOMEM);
 
   struct timeval timeout = {cfg->connect_timeout, 0};
   c = redisConnectWithTimeout(cfg->host, cfg->port, timeout);

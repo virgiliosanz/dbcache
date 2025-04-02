@@ -5,6 +5,8 @@
 #include <core/macros.h>
 #include <core/memory.h>
 
+#include <dbcache/generics.h>
+
 #include <dbcache/cache.h>
 #include <dbcache/redis.h>
 
@@ -22,12 +24,12 @@ static bool key_exists(cache_s *cache, const char *key);
 cache_s *cache_new(const config_s *cfg, redisContext *redis) {
   cache_s *cache = 0;
 
-  error_if(cfg == NULL, error, "Config is empty");
-  error_if(redis == NULL, error, "redis instance is empty");
+  error_if(cfg == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(redis == NULL, error, DBC_ERR_NULL_PTR);
 
   cache =
       ALLOC_INIT(cache_s, {.prefix = cfg->redis.key_prefix, .redis = redis});
-  error_if(cache == NULL, error, "no memory");
+  error_if(cache == NULL, error, DBC_ERR_NOMEM);
 
   return cache;
 
@@ -44,9 +46,9 @@ void cache_free(cache_s *cache) {
 }
 
 bool cache_query_stored(cache_s *cache, const query_s *qi) {
-  error_if(cache == NULL, error, "cache object is null");
-  error_if(cache->redis == NULL, error, "redis instance is null");
-  error_if(qi == NULL, error, "query info is null");
+  error_if(cache == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(cache->redis == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
 
   KEY_QUERY(cache->key_query, cache->prefix, qi->key);
   return key_exists(cache, cache->key_query);
@@ -56,9 +58,9 @@ error:
 }
 
 bool cache_fingerprint_stored(cache_s *cache, const query_s *qi) {
-  error_if(cache == NULL, error, "cache object is null");
-  error_if(cache->redis == NULL, error, "redis instance is null");
-  error_if(qi == NULL, error, "query info is null");
+  error_if(cache == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(cache->redis == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
 
   KEY_FINGERPRINT(cache->key_fingerprint, cache->prefix, qi->fingerprint);
   return key_exists(cache, cache->key_fingerprint);
@@ -70,9 +72,9 @@ error:
 bool cache_load(cache_s *cache, const query_s *qi, dynamic_string_array_s *sa) {
   redisReply *r = 0;
 
-  error_if(cache == NULL, error, "cache object is empty");
-  error_if(cache->redis == NULL, error, "redis instance is null");
-  error_if(qi == NULL, error, "query info is empty");
+  error_if(cache == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(cache->redis == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
 
   KEY_QUERY(cache->key_query, cache->prefix, qi->key);
   debug("Key: %s SQL: \n%s", cache->key_query, qi->query);
@@ -108,10 +110,10 @@ void cache_store_query(cache_s *cache, const query_s *qi,
                        const double duration_millis, const size_t ttl) {
   redisReply *r = 0;
 
-  error_if(cache == NULL, error, "cache object is empty");
-  error_if(cache->redis == NULL, error, "redis instance is null");
-  error_if(qi == NULL, error, "query info is empty");
-  error_if(streams == NULL, error, "data streams are empty");
+  error_if(cache == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(cache->redis == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(streams == NULL, error, DBC_ERR_NULL_PTR);
 
   int i = 0;
   const char *s = 0;
@@ -157,9 +159,9 @@ error:
 void cache_store_fingerprint(cache_s *cache, const query_s *qi) {
   redisReply *r = 0;
 
-  error_if(cache == NULL, error, "cache object is empty");
-  error_if(cache->redis == NULL, error, "redis instance is null");
-  error_if(qi == NULL, error, "query info is empty");
+  error_if(cache == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(cache->redis == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
 
   size_t i = 0;
   const char *s = 0;
@@ -168,12 +170,12 @@ void cache_store_fingerprint(cache_s *cache, const query_s *qi) {
   //  Adding fingerprint hash (it may already exist)
   KEY_FINGERPRINT(cache->key_fingerprint, cache->prefix, qi->fingerprint);
   REDIS_RUNCHECK(r, cache->redis, "HSET %s type %s sql %s",
-                 cache->key_fingerprint, QUERY_TYPE_TO_STRING[qi->type],
+                 cache->key_fingerprint, query_type_str(qi->type),
                  qi->normalized);
   freeReplyObject(r);
 
   KEY_FINGERPRINTS_IN_TYPE(cache->key_fingerprints_in_type, cache->prefix,
-                           QUERY_TYPE_TO_STRING[qi->type]);
+                           query_type_str(qi->type));
   REDIS_RUNCHECK(r, cache->redis, "SADD %s %s", cache->key_fingerprints_in_type,
                  cache->key_fingerprint);
   freeReplyObject(r);
@@ -210,10 +212,10 @@ error:
 void cache_clean_for_table(cache_s *cache, const char *table_name) {
   redisReply *r = 0;
 
-  error_if(cache == NULL, error, "cache data is empty");
-  error_if(cache->redis == NULL, error, "redis is empty");
-  error_if(table_name == NULL, error, "table name is null");
-  error_if(table_name[0] == '\0', error, "table name is empty");
+  error_if(cache == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(cache->redis == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(table_name == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(table_name[0] == '\0', error, DBC_ERR_NULL_PTR);
 
   // Get fingerprints in table
   KEY_FINGERPRINTS_IN_TABLE(cache->key_fingerprints_in_table, cache->prefix,
@@ -252,10 +254,10 @@ void cache_clean_for_fingerprint(cache_s *cache, const char *key_fingerprint) {
   redisReply *r02 = 0;
   size_t i = 0;
 
-  error_if(cache == NULL, error, "cache data is empty");
-  error_if(cache->redis == NULL, error, "resdis is empty");
-  error_if(key_fingerprint == NULL, error, "fingerprint is null");
-  error_if(key_fingerprint[0] == '\0', error, "fingerprint is empty");
+  error_if(cache == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(cache->redis == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(key_fingerprint == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(key_fingerprint[0] == '\0', error, DBC_ERR_NULL_PTR);
 
   debug("\tFingerprint to delete: %s", key_fingerprint);
 
@@ -342,9 +344,9 @@ error:
 void cache_clean_query(cache_s *cache, const query_s *qi) {
   redisReply *r = 0;
 
-  error_if(cache == NULL, error, "cache data is empty");
-  error_if(cache->redis == NULL, error, "resdis pool is empty");
-  error_if(qi == NULL, error, "query info is empty");
+  error_if(cache == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(cache->redis == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
 
   // ------ Transaction for normalized key hash tag
   KEY_QUERY(cache->key_query, cache->prefix, qi->key);
@@ -374,6 +376,9 @@ static void cache_fill_data_from_redis(dynamic_string_array_s *sa,
   size_t n = 0;
   int j = 0;
 
+  error_if(sa == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(r == NULL, error, DBC_ERR_NULL_PTR);
+
   debug("\tfilling data - elements: %zu len: %zu", r->elements, r->len);
 
   // fill streams in order...
@@ -390,16 +395,18 @@ static void cache_fill_data_from_redis(dynamic_string_array_s *sa,
   for (size_t i = 0; i < n; i++) {
     dsa_push(sa, r->element[ids[i]]->str, r->element[ids[i]]->len);
   }
+
+error:
+  return;
 }
 
 static bool key_exists(cache_s *cache, const char *key) {
-
   redisReply *r = 0;
   bool cached = false;
 
-  error_if(!cache, error, "cache struct is empty");
-  error_if(cache->redis == NULL, error, "resdis pool is empty");
-  error_if(!key, error, "key to look for is empty");
+  error_if(!cache, error, DBC_ERR_NULL_PTR);
+  error_if(cache->redis == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(!key, error, DBC_ERR_NULL_PTR);
 
   REDIS_RUNCHECK(r, cache->redis, "EXISTS %s", key);
   if (r->integer > 0) {
