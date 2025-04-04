@@ -7,8 +7,8 @@
 #
 
 set(LIBEVENT_REPO "https://github.com/libevent/libevent.git")
-# set(LIBEVENT_TAG "release-2.1.12-stable")
-set(LIBEVENT_TAG "release-2.2.1-alpha")
+set(LIBEVENT_TAG "release-2.1.12-stable")
+# set(LIBEVENT_TAG "release-2.2.1-alpha")
 
 message(STATUS "Using libevent version ${LIBEVENT_TAG}")
 

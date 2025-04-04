@@ -10,13 +10,6 @@
 #include <dbcache/redis_keys.h>
 
 /**
- * Define the max number of streams that we can process
- * Using this limit, means that the maximun server response can be
- * about 4 Mb = 4096 * 1024
- */
-#define MAX_STREAMS (1024)
-
-/**
  * It is the basic cache data:
  * - prefix, lua and lua_callbacks comes from config
  *

@@ -39,7 +39,7 @@ void debug_client_req(db_s *db, const char *buff, size_t n) {
   debug(SEP_S, "FROM CLIENT");
   debug_hexdump((uint8_t *)buff, n, 16);
   debug(SEP_S, "-----------");
-  db_client_request(db, buff, n, NULL, NULL, true);
+  db_client_request(db, buff, n, NULL, NULL);
 }
 
 void debug_server_req(db_s *db, const char *buff, size_t n) {

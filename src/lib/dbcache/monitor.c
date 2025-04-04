@@ -18,17 +18,15 @@ typedef struct monitor {
 
 } monitor_s;
 
-#define MAX_STREAM_ENTRIES (1000)
-
 monitor_s *monitor_new(const config_s *cfg, redisContext *redis) {
   monitor_s *obs = 0;
 
-  error_if(cfg == NULL, error, "Config is empty");
-  error_if(redis == NULL, error, "redis instance is empty");
+  error_if(cfg == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(redis == NULL, error, DBC_ERR_NULL_PTR);
 
   obs =
       ALLOC_INIT(monitor_s, {.redis = redis, .prefix = cfg->redis.key_prefix});
-  error_if(obs == NULL, error, "no memory");
+  error_if(obs == NULL, error, DBC_ERR_NOMEM);
 
   return obs;
 
@@ -51,6 +49,8 @@ void monitor_free(monitor_s *mon) {
 void monitor_trace(monitor_s *mon, const query_s *qi, bool is_hit,
                    double duration) {
   redisReply *r = 0;
+  error_if(mon == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
 
   char *hit_or_miss = is_hit ? "hit" : "miss";
   size_t now_in_ms = time(NULL) * 1000L;
@@ -63,52 +63,61 @@ void monitor_trace(monitor_s *mon, const query_s *qi, bool is_hit,
       "TS.ADD %s %ld 1 RETENTION %ld DUPLICATE_POLICY SUM "
       "LABELS db %s type request hit_or_miss %s fingerprint %s sql %s",
       mon->key_metric, now_in_ms, ONE_DAY * 1000L, mon->prefix, hit_or_miss,
-      mon->key_fingerprint, QUERY_TYPE_TO_STRING[qi->type]);
+      mon->key_fingerprint, query_type_str(qi->type));
   freeReplyObject(r);
 
-  // Do not store 0 or near 0 times...
-  if (duration > 0.0001) {
-    KEY_LIVE_TIME_FINGERPRINT(mon->key_metric, mon->key_fingerprint);
-    REDIS_RUNCHECK(r, mon->redis,
-                   "TS.ADD %s %ld %f RETENTION %ld DUPLICATE_POLICY SUM "
-                   "LABELS db %s type timing hit_or_miss %s fingerprint %s "
-                   "sql %s",
-                   mon->key_metric, now_in_ms, duration, ONE_DAY * 1000L,
-                   mon->prefix, hit_or_miss, qi->fingerprint,
-                   QUERY_TYPE_TO_STRING[qi->type]);
-    freeReplyObject(r);
-  }
+  /* // Do not store 0 or near 0 times... */
+  /* if (duration > 0.0001) { */
+  KEY_LIVE_TIME_FINGERPRINT(mon->key_metric, mon->key_fingerprint);
+  REDIS_RUNCHECK(r, mon->redis,
+                 "TS.ADD %s %ld %f RETENTION %ld DUPLICATE_POLICY MAX "
+                 "LABELS db %s type timing hit_or_miss %s fingerprint %s "
+                 "sql %s",
+                 mon->key_metric, now_in_ms, duration, ONE_DAY * 1000L,
+                 mon->prefix, hit_or_miss, qi->fingerprint,
+                 query_type_str(qi->type));
+  freeReplyObject(r);
+  /* } */
 
+error:
   return;
 }
 
 void monitor_cached(monitor_s *mon, const query_s *qi) {
 
   redisReply *r = 0;
-
   size_t now_in_ms = time(NULL) * 1000L;
+
+  error_if(mon == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
+
   KEY_LIVE_ADD_CACHE(mon->key_metric, mon->prefix);
   REDIS_RUNCHECK(r, mon->redis,
                  "TS.ADD %s %ld 1 RETENTION %ld DUPLICATE_POLICY SUM "
-                 "LABELS db %s type cached_query fingerprint %s statment %s",
+                 "LABELS db %s type cached_query fingerprint %s sql %s",
                  mon->key_metric, now_in_ms, ONE_DAY * 1000L, mon->prefix,
-                 mon->key_fingerprint, QUERY_TYPE_TO_STRING[qi->type]);
+                 mon->key_fingerprint, query_type_str(qi->type));
   freeReplyObject(r);
 
   KEY_ADDED_QUERY_EV(mon->key_metric, mon->prefix);
   REDIS_RUNCHECK(r, mon->redis,
                  "XADD %s MAXLEN ~ %d * db %s type %s fingerprint %s query %s",
-                 mon->key_metric, MAX_STREAM_ENTRIES, mon->prefix,
-                 QUERY_TYPE_TO_STRING[qi->type], qi->fingerprint, qi->key);
+                 mon->key_metric, MAX_STREAMS, mon->prefix,
+                 query_type_str(qi->type), qi->fingerprint, qi->key);
   freeReplyObject(r);
 
+error:
   return;
 }
 
 void monitor_cleaned_by(monitor_s *mon, const char *by, const char *name) {
   redisReply *r = 0;
-
   size_t now_in_ms = time(NULL) * 1000L;
+
+  error_if(mon == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(by == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(name == NULL, error, DBC_ERR_NULL_PTR);
+
   KEY_LIVE_CLEAN_CACHE(mon->key_metric, mon->prefix);
   REDIS_RUNCHECK(r, mon->redis,
                  "TS.ADD %s %ld 1 RETENTION %ld DUPLICATE_POLICY SUM "
@@ -119,8 +128,9 @@ void monitor_cleaned_by(monitor_s *mon, const char *by, const char *name) {
 
   KEY_CACHE_DELETED_EV(mon->key_metric, mon->prefix);
   REDIS_RUNCHECK(r, mon->redis, "XADD %s MAXLEN ~ %d * db %s by %s name %s",
-                 mon->key_metric, MAX_STREAM_ENTRIES, mon->prefix, by, name);
+                 mon->key_metric, MAX_STREAMS, mon->prefix, by, name);
   freeReplyObject(r);
 
+error:
   return;
 }

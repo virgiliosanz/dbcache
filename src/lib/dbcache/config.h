@@ -4,7 +4,8 @@
 #include <time.h>
 
 #include <core/dbg.h>
-#include <dbcache/query.h>
+
+#include <dbcache/generics.h>
 
 typedef struct conf_redis {
         char *host;
@@ -25,6 +26,8 @@ typedef struct conf_proxy {
         int   remote_port;
         char *db_name;
         char *db_version;
+
+        database_type_e db;
 } conf_proxy_s;
 
 typedef struct conf_callback {

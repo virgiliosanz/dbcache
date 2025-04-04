@@ -62,4 +62,24 @@ test_queries_s test_queries[] = {
               "'ellismia@example.net', 'user_49') RETURNING users.id",
      .tables = {"users"}},
     {.query = "call proc2()", .tables = {0}},
+    {.query = "select pg_catalog.version()", .tables = {0}},
+    {.query  = "SELECT t.oid, typarray FROM pg_type t JOIN pg_namespace ns ON "
+               "typnamespace = ns.oid WHERE typname = 'hstore';",
+     .tables = {"pg_type", "pg_namespace"}},
+    {.query = "select current_schema()", .tables = {0}},
+    {.query =
+         "SELECT pg_catalog.pg_class.relname FROM pg_catalog.pg_class JOIN "
+         "pg_catalog.pg_namespace ON pg_catalog.pg_namespace.oid = "
+         "pg_catalog.pg_class.relnamespace WHERE pg_catalog.pg_class.relname = "
+         "'Stores' AND pg_catalog.pg_class.relkind = ANY (ARRAY['r', 'p', 'f', "
+         "'v', 'm']) AND "
+         "pg_catalog.pg_table_is_visible(pg_catalog.pg_class.oid) AND "
+         "pg_catalog.pg_namespace.nspname != 'pg_catalog'",
+     .tables = {"pg_catalog", "pg_namespace"}},
+    {.query =
+         "UPDATE \"ProductsStore\" SET \"Stock\"=(\"ProductsStore\".\"Stock\" "
+         "- 4) WHERE \"ProductsStore\".\"StoreID\" = "
+         "'01JQYM8YVCZXS845NR265BNJHC' AND \"ProductsStore\".\"ProductID\" = "
+         "'01JQYM9RWM46YW7K672D79D00M'",
+     .tables = {"\"productsstore\""}},
     {.query = 0, .tables = {0}}};

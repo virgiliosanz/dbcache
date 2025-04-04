@@ -50,7 +50,7 @@ char *test_cache(void) {
     }
     s[len] = 0;
 
-    streams = dsa_push(streams, s, len);
+    dsa_push(streams, s, len);
     mu_assert(streams, "error adding string to list");
   }
 
@@ -60,6 +60,13 @@ char *test_cache(void) {
           "===============================",
           i);
     query_parse(qi, test_queries[i].query, NULL);
+    if (dsa_len(qi->tables) < 1) {
+      debug("Queries with no tables aren't cacheable") continue;
+    }
+    if (qi->fingerprint[0] == 0 || qi->key[0] == 0) {
+      debug("Empty fingerprint or key queries can't be cached");
+      continue;
+    }
 
     ret = cache_query_stored(cache, qi);
     mu_assert(ret == false, "query should not be cached");

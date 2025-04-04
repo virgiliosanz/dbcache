@@ -24,7 +24,7 @@ char *test_dsa(void) {
   for (size_t i = 0; i < n; i++) {
     /* debug(FMT, i); */
     sprintf(s, FMT, i);
-    sa = dsa_push(sa, s, strlen(s));
+    dsa_push(sa, s, strlen(s));
   }
   mu_assert(dsa_len(sa) == n, "len should be %zu", n);
   dsa_debug(sa);
@@ -46,7 +46,7 @@ char *test_dsa(void) {
   for (size_t i = 0; i < n; i++) {
     /* debug(FMT, i); */
     sprintf(s, FMT, i);
-    sa = dsa_push(sa, s, strlen(s));
+    dsa_push(sa, s, strlen(s));
   }
   mu_assert(dsa_len(sa) == n, "len should be %zu", n);
   dsa_debug(sa);
@@ -67,7 +67,7 @@ char *test_dsa(void) {
   for (size_t i = 0; i < n; i++) {
     /* debug(FMT, i); */
     sprintf(s, FMT, i);
-    sa = dsa_push(sa, s, strlen(s));
+    dsa_push(sa, s, strlen(s));
   }
   mu_assert(dsa_len(sa) == n, "len should be %zu", n);
   dsa_debug(sa);
@@ -114,7 +114,7 @@ char *test_string_dup(void) {
   dynamic_string_array_s *sa2 = 0;
   mu_assert(sa, "Error initializing dsa");
 
-  sa2 = dsa_dup(sa2, sa);
+  dsa_dup(sa2, sa);
   mu_assert(sa2, "Error duplicating dsa");
   debug("Checking if the strings differ");
   for (size_t i = 0; i < dsa_len(sa); i++) {

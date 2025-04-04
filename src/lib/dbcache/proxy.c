@@ -35,7 +35,7 @@ void proxy_serve(const config_s *cfg) {
   struct evconnlistener *listener;
   struct event_base *base;
 
-  error_if(cfg == NULL, error, "Configuration is empty!!!");
+  error_if(cfg == NULL, error, DBC_ERR_NOMEM);
 
   proxy_s proxy = {.last_conn = -1, .live_conns = 0, .cfg = cfg};
 
@@ -79,7 +79,7 @@ static void accept_cb(struct evconnlistener *listener, evutil_socket_t fd,
   UNUSED(len);
 
   proxy_s *proxy = (proxy_s *)ptr;
-  error_if(proxy == NULL, error, "error getting proxy info");
+  error_if(proxy == NULL, error, DBC_ERR_NULL_PTR);
 
   // Buffer events for client and server socket
   struct event_base *base = evconnlistener_get_base(listener);

@@ -1,8 +1,7 @@
 #pragma once
 
+#include <dbcache/query.h>
 #include <dbcache/redis.h>
-
-#include <dbcache/config.h>
 
 /*
  * NOTE: First version won't have historic data. Use prometheus for that. We

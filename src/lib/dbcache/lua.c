@@ -33,25 +33,25 @@ static time_t modified_time_for_file(const char *filename);
 // race conditions. LUA scripts run in its own threat...
 //
 void lua_exec_callback(const conf_callback_s *cb, db_s *db) {
-  error_if(db == NULL, error, "LUA session info is empty");
-  error_if(cb == NULL, error, "No callback to call...");
+  error_if(db == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(cb == NULL, error, DBC_ERR_NULL_PTR);
 
   lua_session_s ls = {.cache = db->cache,
                       .mon = db->mon,
                       .duration = db_session_duration(db),
                       .qi = query_alloc(),
                       .streams = dsa_alloc(4, BEV_BUFFER_SIZE)};
-  error_if(NULL == ls.qi, error, "No Mem");
-  error_if(NULL == ls.streams, error, "No Mem");
+  error_if(NULL == ls.qi, error, DBC_ERR_NOMEM);
+  error_if(NULL == ls.streams, error, DBC_ERR_NOMEM);
 
   query_dup(ls.qi, db->session.qi);
   dsa_dup(ls.streams, db->session.streams);
 
   // Check the callback to call
-  info("Calling lua for: %s - (%s - %s)", cb->func_name, ls.qi->fingerprint,
-       ls.qi->key);
+  trace("Calling lua for: %s - (%s - %s)", cb->func_name, ls.qi->fingerprint,
+        ls.qi->key);
 
-  info("SQL from lua:\n%s", ls.qi->query);
+  trace("SQL from lua:\n%s", ls.qi->query);
 
   lua_getglobal(db->lua.L, cb->func_name);
   error_if(lua_isfunction(db->lua.L, -1) == 0, error,
@@ -81,7 +81,7 @@ error:
 // TODO: Reorganizar los tests con las nuevas funciones
 lua_State *lua_new_state(conf_callback_s cbs[QUERY_TYPES_N]) {
   lua_State *L = luaL_newstate();
-  error_if(L == NULL, error, "Cannot create lua state!!!");
+  error_if(L == NULL, error, DBC_ERR_NULL_PTR);
 
   luaL_openlibs(L);
 
@@ -119,7 +119,7 @@ void lua_reload_callbacks(lua_State *L, conf_callback_s cbs[QUERY_TYPES_N]) {
 // ===========================================================================
 static int l_store_query(lua_State *L) {
   lua_session_s *cdata = lua_touserdata(L, 1);
-  error_if(cdata == NULL, error, "data empty from lua");
+  error_if(cdata == NULL, error, DBC_ERR_NULL_PTR);
 
   size_t ttl = luaL_checkinteger(L, 2);
 
@@ -136,7 +136,7 @@ error:
 
 static int l_clean_for_table(lua_State *L) {
   lua_session_s *cdata = lua_touserdata(L, 1);
-  error_if(cdata == NULL, error, "data empty from lua");
+  error_if(cdata == NULL, error, DBC_ERR_NULL_PTR);
 
   error_if(!luaL_checkstring(L, 2), error, "table name is not comming");
   const char *table = luaL_checkstring(L, 2);
@@ -152,7 +152,7 @@ error:
 
 static int l_clean_for_type(lua_State *L) {
   lua_session_s *cdata = lua_touserdata(L, 1);
-  error_if(cdata == NULL, error, "data empty from lua");
+  error_if(cdata == NULL, error, DBC_ERR_NULL_PTR);
 
   cache_clean_for_fingerprint(cdata->cache, cdata->qi->fingerprint);
   monitor_cleaned_by(cdata->mon, "fingerprint", cdata->qi->fingerprint);
@@ -165,7 +165,7 @@ error:
 
 static int l_clean_query(lua_State *L) {
   lua_session_s *cdata = lua_touserdata(L, 1);
-  error_if(cdata == NULL, error, "data empty from lua");
+  error_if(cdata == NULL, error, DBC_ERR_NULL_PTR);
 
   cache_clean_query(cdata->cache, cdata->qi);
 

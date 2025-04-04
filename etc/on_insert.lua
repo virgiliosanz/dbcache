@@ -11,10 +11,11 @@ on_insert = function(query_info, session)
 
   Cache.log(
     string.format(
-      "INSERT - deleting cache for tables: '%s'  on query_key: %s fingerprint: %s",
+      "INSERT - deleting cache for tables: '%s' on query_key: %s fingerprint: %s query %70s...",
       table.concat(query_info.tables, ", "),
       query_info.key,
-      query_info.fingerprint
+      query_info.fingerprint,
+      query_info.normalized
     )
   )
   for _, v in pairs(query_info.tables) do

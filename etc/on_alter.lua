@@ -11,14 +11,14 @@ on_alter = function(query_info, session)
 
   -- In this case it may be worth analyze before deleting all the tables or
   -- only the queries/fingerprints tha are affected
-  Cache.log(
-    string.format(
-      "ALTER - deleting cache for tables: '%s'  on query_key: %s fingerprint: %s",
-      table.concat(query_info.tables, ", "),
-      query_info.Key,
-      query_info.fingerprint
-    )
-  )
+  -- Cache.log(
+  --   string.format(
+  --     "ALTER - deleting cache for tables: '%s'  on query_key: %s fingerprint: %s",
+  --     table.concat(query_info.tables, ", "),
+  --     query_info.Key,
+  --     query_info.fingerprint
+  --   )
+  -- )
   for _, v in pairs(query_info.tables) do
     Cache.clean_queries_using_table(session, v)
   end

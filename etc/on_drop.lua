@@ -9,14 +9,14 @@ on_drop = function(query_info, session)
   -- Cache.log(string.format("Normalized: %s", query_info.normalized))
   -- Cache.log(string.format("session: %s", session))
 
-  Cache.log(
-    string.format(
-      "DROP - deleting cache for tables: '%s'  on query_key: %s fingerprint: %s",
-      table.concat(query_info.tables, ", "),
-      query_info.Key,
-      query_info.fingerprint
-    )
-  )
+  -- Cache.log(
+  --   string.format(
+  --     "DROP - deleting cache for tables: '%s'  on query_key: %s fingerprint: %s",
+  --     table.concat(query_info.tables, ", "),
+  --     query_info.Key,
+  --     query_info.fingerprint
+  --   )
+  -- )
   for _, v in pairs(query_info.tables) do
     Cache.clean_queries_using_table(session, v)
   end
