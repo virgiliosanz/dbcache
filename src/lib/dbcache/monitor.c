@@ -49,12 +49,11 @@ void monitor_free(monitor_s *mon) {
 void monitor_trace(monitor_s *mon, const query_s *qi, bool is_hit,
                    double duration) {
   redisReply *r = 0;
+  error_if(mon == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
 
   char *hit_or_miss = is_hit ? "hit" : "miss";
   size_t now_in_ms = time(NULL) * 1000L;
-
-  error_if(mon == NULL, error, DBC_ERR_NULL_PTR);
-  error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
 
   KEY_FINGERPRINT(mon->key_fingerprint, mon->prefix, qi->fingerprint);
 
@@ -64,21 +63,21 @@ void monitor_trace(monitor_s *mon, const query_s *qi, bool is_hit,
       "TS.ADD %s %ld 1 RETENTION %ld DUPLICATE_POLICY SUM "
       "LABELS db %s type request hit_or_miss %s fingerprint %s sql %s",
       mon->key_metric, now_in_ms, ONE_DAY * 1000L, mon->prefix, hit_or_miss,
-      mon->key_fingerprint, QUERY_TYPE_TO_STRING[qi->type]);
+      mon->key_fingerprint, query_type_str(qi->type));
   freeReplyObject(r);
 
-  // Do not store 0 or near 0 times...
-  if (duration > 0.0001) {
-    KEY_LIVE_TIME_FINGERPRINT(mon->key_metric, mon->key_fingerprint);
-    REDIS_RUNCHECK(r, mon->redis,
-                   "TS.ADD %s %ld %f RETENTION %ld DUPLICATE_POLICY SUM "
-                   "LABELS db %s type timing hit_or_miss %s fingerprint %s "
-                   "sql %s",
-                   mon->key_metric, now_in_ms, duration, ONE_DAY * 1000L,
-                   mon->prefix, hit_or_miss, qi->fingerprint,
-                   QUERY_TYPE_TO_STRING[qi->type]);
-    freeReplyObject(r);
-  }
+  /* // Do not store 0 or near 0 times... */
+  /* if (duration > 0.0001) { */
+  KEY_LIVE_TIME_FINGERPRINT(mon->key_metric, mon->key_fingerprint);
+  REDIS_RUNCHECK(r, mon->redis,
+                 "TS.ADD %s %ld %f RETENTION %ld DUPLICATE_POLICY MAX "
+                 "LABELS db %s type timing hit_or_miss %s fingerprint %s "
+                 "sql %s",
+                 mon->key_metric, now_in_ms, duration, ONE_DAY * 1000L,
+                 mon->prefix, hit_or_miss, qi->fingerprint,
+                 query_type_str(qi->type));
+  freeReplyObject(r);
+  /* } */
 
 error:
   return;
@@ -95,16 +94,16 @@ void monitor_cached(monitor_s *mon, const query_s *qi) {
   KEY_LIVE_ADD_CACHE(mon->key_metric, mon->prefix);
   REDIS_RUNCHECK(r, mon->redis,
                  "TS.ADD %s %ld 1 RETENTION %ld DUPLICATE_POLICY SUM "
-                 "LABELS db %s type cached_query fingerprint %s statment %s",
+                 "LABELS db %s type cached_query fingerprint %s sql %s",
                  mon->key_metric, now_in_ms, ONE_DAY * 1000L, mon->prefix,
-                 mon->key_fingerprint, QUERY_TYPE_TO_STRING[qi->type]);
+                 mon->key_fingerprint, query_type_str(qi->type));
   freeReplyObject(r);
 
   KEY_ADDED_QUERY_EV(mon->key_metric, mon->prefix);
   REDIS_RUNCHECK(r, mon->redis,
                  "XADD %s MAXLEN ~ %d * db %s type %s fingerprint %s query %s",
                  mon->key_metric, MAX_STREAMS, mon->prefix,
-                 QUERY_TYPE_TO_STRING[qi->type], qi->fingerprint, qi->key);
+                 query_type_str(qi->type), qi->fingerprint, qi->key);
   freeReplyObject(r);
 
 error:

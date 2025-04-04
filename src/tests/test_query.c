@@ -1,5 +1,6 @@
 #undef NDEBUG
 
+#include <ctype.h>
 #include <pg_query.h>
 #include <string.h>
 
@@ -7,14 +8,92 @@
 
 #include <dbcache/query.h>
 
-#include "sql_queries.h"
+/* #include "sql_queries.h" */
+#include "config_tests.h"
 
+static int find_sql(const char *buff, size_t len) {
+  error_if(!buff, error, DBC_ERR_NULL_PTR);
+  const char SQLS[7][7] = {{'s', 'e', 'l', 'e', 'c', 't', ' '},
+                           {'i', 'n', 's', 'e', 'r', 't', ' '},
+                           {'u', 'p', 'd', 'a', 't', 'e', ' '},
+                           {'d', 'e', 'l', 'e', 't', 'e', ' '},
+                           {'c', 'r', 'e', 'a', 't', 'e', ' '},
+                           {'a', 'l', 't', 'e', 'r', ' '},
+                           {'d', 'r', 'o', 'p', ' '}};
+
+  int i = 0;
+  int j = -1;
+
+  int new_j;
+  char c;
+  for (size_t pos = 0; pos < len; pos++) {
+    new_j = j + 1;
+    c = tolower(buff[pos]);
+
+    // debug("i: %d j: %d pos: %c", i, j, c);
+
+    if (new_j == 0) {
+      // At the beggining look for the first letter
+      switch (c) {
+      case 's': // select
+        i = 0;
+        j = new_j;
+        break;
+      case 'i': // insert
+        i = 1;
+        j = new_j;
+        break;
+      case 'u': // update
+        i = 2;
+        j = new_j;
+        break;
+      case 'd': // delete / drop
+        i = 3;
+        j = new_j;
+        break;
+      case 'c': // create
+        i = 4;
+        j = new_j;
+        break;
+      case 'a': // alter
+        i = 5;
+        j = new_j;
+        break;
+      }
+    } else {
+      // manage the case for drop/delete
+      if (i == 3 && j == 0 && (c == 'r')) {
+        i = 6;
+        j = 1;
+      } else {
+        // If we are in a particular stmt look for next
+        if (c == SQLS[i][new_j]) {
+          // If found update position
+          j = new_j;
+        } else {
+          // If not reset
+          i = 0;
+          j = -1;
+        }
+
+        // If there is an space we have finished
+        if (j != -1 && SQLS[i][j] == ' ') {
+          /* return i; */
+          return pos - j;
+        }
+      }
+    }
+  }
+
+error:
+  return -1;
+}
 void print_query_info(const query_s *qi) {
   /*
          trace("QUERY: \n%s", qi->query);
          trace("NORMALIZED: \n%s", qi->normalized);
   */
-  trace("Type: (%d) %s", qi->type, QUERY_TYPE_TO_STRING[qi->type]);
+  trace("Type: (%d) %s", qi->type, query_type_str(qi->type));
   trace("key: %s", qi->key);
   trace("fingerprint: %s", qi->fingerprint);
   trace("tables num %zu:", dsa_len(qi->tables));
@@ -94,25 +173,25 @@ char *test_index(void) {
 
   for (size_t i = 0; test_queries[i].query != NULL; i++) {
     q = test_queries[i].query;
-    found = query_find_sql(q, strlen(q));
+    found = find_sql(q, strlen(q));
 
     debug("%zu -> pos: %d %c", i, found, found != -1 ? q[found] : '-');
   }
 
   const char *test = "Aquí no hay ni una sóla query....";
-  found = query_find_sql(test, strlen(test));
+  found = find_sql(test, strlen(test));
   debug("pos: %d for: '%s': %c", found, test, found != -1 ? test[found] : '-');
   mu_assert(found < 0, "No debería encontrar nada: %d", found);
 
   const char *test2 = "Aquí no hay un select y un insert query....";
-  found = query_find_sql(test2, strlen(test2));
+  found = find_sql(test2, strlen(test2));
   debug("pos: %d for: '%s': %c", found, test2,
         found != -1 ? test2[found] : '-');
   mu_assert(found == 16, "Debería encontrar el select en la pos 15 : %d",
             found);
 
   const char *test3 = "Aquí no hay un selecty, pero si un insert query....";
-  found = query_find_sql(test3, strlen(test2));
+  found = find_sql(test3, strlen(test2));
   debug("pos: %d for: '%s': %c", found, test3,
         found != -1 ? test3[found] : '-');
   mu_assert(found == 36, "Debería encontrar el insert en la pos 36 : %d",
@@ -120,9 +199,16 @@ char *test_index(void) {
 
   const char *test4 =
       "Aquí no hay selectni insertuna updatesóla deletequery....";
-  found = query_find_sql(test4, strlen(test4));
+  found = find_sql(test4, strlen(test4));
   debug("pos: %d for: '%s': %c", found, test4,
         found != -1 ? test4[found] : '-');
+  mu_assert(found < 0, "No debería encontrar nada: %d", found);
+
+  const char *test5 = "UPDATE \"Orders\" SET \"TotalAmount\"=557.24 WHERE "
+                      "\"Orders\".\"OrderID\" = '01JQYMC0Y2HZ0314YY79M233AS'";
+  found = find_sql(test5, strlen(test5));
+  debug("pos: %d for: '%s': %c", found, test5,
+        found != -1 ? test5[found] : '-');
   mu_assert(found < 0, "No debería encontrar nada: %d", found);
 
   return 0;

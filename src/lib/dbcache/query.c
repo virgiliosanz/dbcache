@@ -1,4 +1,3 @@
-#include <ctype.h>
 #include <string.h>
 
 #include <pg_query.h>
@@ -13,14 +12,18 @@
 
 #include <dbcache/query.h>
 
-static const char SQLS[7][7] = {{'s', 'e', 'l', 'e', 'c', 't', ' '},
-                                {'i', 'n', 's', 'e', 'r', 't', ' '},
-                                {'u', 'p', 'd', 'a', 't', 'e', ' '},
-                                {'d', 'e', 'l', 'e', 't', 'e', ' '},
-                                {'c', 'r', 'e', 'a', 't', 'e', ' '},
-                                {'a', 'l', 't', 'e', 'r', ' '},
-                                {'d', 'r', 'o', 'p', ' '}};
+/*
+strlenatic const char *INTERNAL_TABLES[] = {
 
+    "",                     // CDB_DEBUG
+    "pg_type pg_namespace", // CDB_PGSQL
+    "",                     // CDB_MYSQL
+    "",                     // CDB_DB2
+    "",                     // CDB_MMSQL
+    ""                      // CDB_ORACLE
+
+};
+*/
 static void hash_query(query_s *qi);
 static void fingerprint_query(query_s *qi);
 static void normalize_query(query_s *qi);
@@ -36,6 +39,43 @@ static void fill_delete_tables(query_s *qi, PgQuery__ScanResult *sc);
 static void fill_create_tables(query_s *qi, PgQuery__ScanResult *sc);
 static void fill_alter_tables(query_s *qi, PgQuery__ScanResult *sc);
 static void fill_drop_tables(query_s *qi, PgQuery__ScanResult *sc);
+
+// TODO: Tener en cuenta la base datos con las queries
+query_s *query_alloc(void) {
+  query_s *qi = ALLOC_INIT(
+      query_s,
+      {
+          .type = QT_UNKNOWN,
+          .query = calloc(QUERY_INIT_STRING_LEN + 1, sizeof(char *)),
+          .query_len = QUERY_INIT_STRING_LEN,
+          .normalized = calloc(QUERY_INIT_STRING_LEN + 1, sizeof(char *)),
+          .normalized_len = QUERY_INIT_STRING_LEN,
+          .key[0] = 0,
+          .fingerprint[0] = 0,
+          .is_db_internal = false,
+          .tables =
+              dsa_alloc(QUERY_TABLES_INITIAL_LEN, QUERY_TABLE_INITIAL_STR_LEN),
+      });
+  error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(qi->key == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(qi->normalized == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(qi->tables == NULL, error, DBC_ERR_NULL_PTR);
+
+  return qi;
+
+error:
+  query_free(qi);
+  return NULL;
+}
+
+void query_free(query_s *qi) {
+  if (!qi)
+    return;
+  ALLOC_FREE(qi->query);
+  ALLOC_FREE(qi->normalized);
+  dsa_free(qi->tables);
+  ALLOC_FREE(qi);
+}
 
 void query_parse(query_s *qi, const char *query, const char *params) {
   error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
@@ -56,38 +96,12 @@ error:
   return;
 }
 
-// TODO: Tener en cuenta la base datos con las queries
-query_s *query_alloc(void) {
-  query_s *qi = ALLOC_INIT(
-      query_s,
-      {
-          .type = QT_UNKNOWN,
-          .query = calloc(QUERY_INIT_STRING_LEN + 1, sizeof(char *)),
-          .query_len = QUERY_INIT_STRING_LEN,
-          .normalized = calloc(QUERY_INIT_STRING_LEN + 1, sizeof(char *)),
-          .normalized_len = QUERY_INIT_STRING_LEN,
-          .key[0] = 0,
-          .fingerprint[0] = 0,
-          .tables =
-              dsa_alloc(QUERY_TABLES_INITIAL_LEN, QUERY_TABLE_INITIAL_STR_LEN),
-      });
-  error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
-  error_if(qi->key == NULL, error, DBC_ERR_NULL_PTR);
-  error_if(qi->normalized == NULL, error, DBC_ERR_NULL_PTR);
-  error_if(qi->tables == NULL, error, DBC_ERR_NULL_PTR);
-
-  return qi;
-
-error:
-  query_free(qi);
-  return NULL;
-}
-
 void query_dup(query_s *to, const query_s *from) {
   error_if(!to, error, DBC_ERR_NULL_PTR);
   error_if(!from, error, DBC_ERR_NULL_PTR);
 
   to->type = from->type;
+  to->is_db_internal = from->is_db_internal;
   query_str_cpy(to, from->query);
   normalized_str_cpy(to, from->normalized);
   dsa_dup(to->tables, from->tables);
@@ -110,86 +124,6 @@ error:
   return to;
 }
 
-void query_free(query_s *qi) {
-  if (!qi)
-    return;
-  ALLOC_FREE(qi->query);
-  ALLOC_FREE(qi->normalized);
-  dsa_free(qi->tables);
-  ALLOC_FREE(qi);
-}
-
-int query_find_sql(const char *buff, size_t len) {
-  error_if(!buff, error, DBC_ERR_NULL_PTR);
-
-  int i = 0;
-  int j = -1;
-
-  int new_j;
-  char c;
-  for (size_t pos = 0; pos < len; pos++) {
-    new_j = j + 1;
-    c = tolower(buff[pos]);
-
-    // debug("i: %d j: %d pos: %c", i, j, c);
-
-    if (new_j == 0) {
-      // At the beggining look for the first letter
-      switch (c) {
-      case 's': // select
-        i = 0;
-        j = new_j;
-        break;
-      case 'i': // insert
-        i = 1;
-        j = new_j;
-        break;
-      case 'u': // update
-        i = 2;
-        j = new_j;
-        break;
-      case 'd': // delete / drop
-        i = 3;
-        j = new_j;
-        break;
-      case 'c': // create
-        i = 4;
-        j = new_j;
-        break;
-      case 'a': // alter
-        i = 5;
-        j = new_j;
-        break;
-      }
-    } else {
-      // manage the case for drop/delete
-      if (i == 3 && j == 0 && (c == 'r')) {
-        i = 6;
-        j = 1;
-      } else {
-        // If we are in a particular stmt look for next
-        if (c == SQLS[i][new_j]) {
-          // If found update position
-          j = new_j;
-        } else {
-          // If not reset
-          i = 0;
-          j = -1;
-        }
-
-        // If there is an space we have finished
-        if (j != -1 && SQLS[i][j] == ' ') {
-          /* return i; */
-          return pos - j;
-        }
-      }
-    }
-  }
-
-error:
-  return -1;
-}
-
 /*************************************
  * helper functions
  */
@@ -202,6 +136,7 @@ static void query_reset(query_s *qi) {
   qi->fingerprint[0] = 0;
   qi->query[0] = 0;
   qi->normalized[0] = 0;
+  qi->is_db_internal = false;
   dsa_reset(qi->tables);
 
 error:
@@ -336,7 +271,7 @@ static void fill_select_tables(query_s *qi, PgQuery__ScanResult *sc) {
   const ProtobufCEnumValue *kind;
   int prev_kind = 0;
 
-  for (size_t i = 1; i < sc->n_tokens; i++) {
+  for (size_t i = 0; i < sc->n_tokens; i++) {
 
     token = sc->tokens[i];
     kind = protobuf_c_enum_descriptor_get_value(&pg_query__token__descriptor,
@@ -358,7 +293,7 @@ static void fill_insert_tables(query_s *qi, PgQuery__ScanResult *sc) {
   const ProtobufCEnumValue *kind;
   int prev_kind = 0;
 
-  for (size_t i = 1; i < sc->n_tokens; i++) {
+  for (size_t i = 0; i < sc->n_tokens; i++) {
 
     token = sc->tokens[i];
     kind = protobuf_c_enum_descriptor_get_value(&pg_query__token__descriptor,
@@ -381,7 +316,7 @@ static void fill_update_tables(query_s *qi, PgQuery__ScanResult *sc) {
   const ProtobufCEnumValue *kind;
   int prev_kind = 0;
 
-  for (size_t i = 1; i < sc->n_tokens; i++) {
+  for (size_t i = 0; i < sc->n_tokens; i++) {
 
     token = sc->tokens[i];
     kind = protobuf_c_enum_descriptor_get_value(&pg_query__token__descriptor,
@@ -403,7 +338,7 @@ static void fill_delete_tables(query_s *qi, PgQuery__ScanResult *sc) {
   const ProtobufCEnumValue *kind;
   int prev_kind = 0;
 
-  for (size_t i = 1; i < sc->n_tokens; i++) {
+  for (size_t i = 0; i < sc->n_tokens; i++) {
 
     token = sc->tokens[i];
     kind = protobuf_c_enum_descriptor_get_value(&pg_query__token__descriptor,
@@ -426,7 +361,7 @@ static void fill_create_tables(query_s *qi, PgQuery__ScanResult *sc) {
   const ProtobufCEnumValue *kind;
   int prev_kind = 0;
 
-  for (size_t i = 1; i < sc->n_tokens; i++) {
+  for (size_t i = 0; i < sc->n_tokens; i++) {
 
     token = sc->tokens[i];
     kind = protobuf_c_enum_descriptor_get_value(&pg_query__token__descriptor,
@@ -448,7 +383,7 @@ static void fill_alter_tables(query_s *qi, PgQuery__ScanResult *sc) {
   const ProtobufCEnumValue *kind;
   int prev_kind = 0;
 
-  for (size_t i = 1; i < sc->n_tokens; i++) {
+  for (size_t i = 0; i < sc->n_tokens; i++) {
 
     token = sc->tokens[i];
     kind = protobuf_c_enum_descriptor_get_value(&pg_query__token__descriptor,
@@ -470,7 +405,7 @@ static void fill_drop_tables(query_s *qi, PgQuery__ScanResult *sc) {
   const ProtobufCEnumValue *kind;
   int prev_kind = 0;
 
-  for (size_t i = 1; i < sc->n_tokens; i++) {
+  for (size_t i = 0; i < sc->n_tokens; i++) {
 
     token = sc->tokens[i];
     kind = protobuf_c_enum_descriptor_get_value(&pg_query__token__descriptor,

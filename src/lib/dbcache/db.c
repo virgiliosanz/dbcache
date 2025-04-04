@@ -1,3 +1,4 @@
+#include "generics.h"
 #include <stdint.h>
 #include <string.h>
 #include <sys/time.h>
@@ -44,11 +45,12 @@ db_s *db_new(size_t conn_id, proxy_s *proxy, struct bufferevent *client_bev,
                                  .client_bev = client_bev,
                                  .server_bev = server_bev},
                          .impl = {.db_data = 0},
-                         .session = {.cached = false, .is_internal = true}});
+                         .session = {.cached = false}});
   error_if(db == NULL, error, "not memory");
 
   db->session.qi = query_alloc();
   error_if(db->session.qi == NULL, error, "not memory");
+  db->session.qi->is_db_internal = true;
 
   db->session.streams = dsa_alloc(10, BEV_BUFFER_SIZE);
   error_if(db->session.streams == NULL, error, "not memory");
@@ -101,28 +103,18 @@ void db_free(db_s *db) {
  */
 void db_client_request(db_s *db, const char *stream, const size_t n,
                        const bool sql_found, const query_s *qi) {
+
+  db->session.cached = false;
   if (sql_found) {
     db_end_session(db);
     db->session.cached = db_new_session(db, qi);
   }
 
-  if (db->session.cached) {
-    trace("Data in cache -> key: %s fingerprint: %s data from cache: %zu",
-          db->session.qi->key, db->session.qi->fingerprint,
-          dsa_len(db->session.from_cache));
-
-    for (size_t i = 0; i < dsa_len(db->session.from_cache); i++) {
-      bufferevent_write(db->net.client_bev,
-                        dsa_string_get(db->session.from_cache, i),
-                        dsa_string_len(db->session.from_cache, i));
-    }
-    monitor_trace(db->mon, db->session.qi, true, db_session_duration(db));
-    dsa_reset(db->session.from_cache);
-
-    db_end_session(db);
-
-  } else {
+  // Si no se ha servido de cache enviar al server
+  if (!db->session.cached) {
     bufferevent_write(db->net.server_bev, stream, n);
+    trace("key: %s fingerprint: %s - MISS!!", db->session.qi->key,
+          db->session.qi->fingerprint);
   }
 
   return;
@@ -132,8 +124,8 @@ void db_client_request(db_s *db, const char *stream, const size_t n,
  * This functions is called from db implementation server_req.
  */
 void db_server_request(db_s *db, const char *stream, const size_t n) {
-  if (db_is_cacheable(db, db->session.qi)) {
-    db->session.streams = dsa_push(db->session.streams, stream, n);
+  if (!db->session.qi->is_db_internal && db_is_cacheable(db, db->session.qi)) {
+    dsa_push(db->session.streams, stream, n);
   }
   bufferevent_write(db->net.client_bev, stream, n);
 }
@@ -147,19 +139,20 @@ double db_session_duration(db_s *db) {
  ************************************/
 static bool db_new_session(db_s *db, const query_s *qi) {
 
-  trace(SEP, "NEW SESSION");
-
+  db->session.start = clock();
+  dsa_reset(db->session.streams);
   query_dup(db->session.qi, qi);
-  trace("New query key: %s fingerprint: %s type: %s\n%s", qi->key,
-        qi->fingerprint, QUERY_TYPE_TO_STRING[qi->type], qi->query);
 
-  if (!db_is_cacheable(db, qi))
-    goto emptycache;
-
-  db->session.is_internal = db->impl.is_internal(qi);
-  if (db->session.is_internal) {
+  if (db->session.qi->is_db_internal) {
+    /* db->session.qi->type = QT_UNKNOWN; */
     goto emptycache;
   }
+
+  trace(SEP, "NEW SESSION");
+  trace("New query key: %s fingerprint: %s type: %s\n%s", qi->key,
+        qi->fingerprint, query_type_str(qi->type), qi->query);
+  if (!db_is_cacheable(db, db->session.qi))
+    goto emptycache;
 
   // check if we can reply from cache
   bool has_cache_data =
@@ -171,27 +164,30 @@ static bool db_new_session(db_s *db, const query_s *qi) {
   if (dsa_len(db->session.from_cache) < 1)
     goto emptycache;
 
-  // reset session daa
-  dsa_reset(db->session.streams);
-  db->session.start = clock();
-  trace("key: %s fingerprint: %s - HIT!!", db->session.qi->key,
-        db->session.qi->fingerprint);
+  // Serve from cache
+  for (size_t i = 0; i < dsa_len(db->session.from_cache); i++) {
+    bufferevent_write(db->net.client_bev,
+                      dsa_string_get(db->session.from_cache, i),
+                      dsa_string_len(db->session.from_cache, i));
+  }
+  dsa_reset(db->session.from_cache);
+  db_end_session(db);
+
+  trace("key: %s fingerprint: %s - HIT!!: %70s", db->session.qi->key,
+        db->session.qi->fingerprint, db->session.qi->normalized);
+  monitor_trace(db->mon, db->session.qi, true, db_session_duration(db));
 
   return true;
 
 emptycache:
-  trace("key: %s fingerprint: %s - MISS!!", db->session.qi->key,
-        db->session.qi->fingerprint);
   return false;
 }
 
 static void db_end_session(db_s *db) {
-  // Work on the new session -> cache or not
-  if (!db->session.is_internal && !db->session.cached) {
+  if (!db->session.cached && !db->session.qi->is_db_internal) {
     if (!cache_fingerprint_stored(db->cache, db->session.qi)) {
       cache_store_fingerprint(db->cache, db->session.qi);
     }
-
     lua_exec_callback(&db->lua.cbs[db->session.qi->type], db);
     db->session.end = clock();
     monitor_trace(db->mon, db->session.qi, false, db_session_duration(db));
@@ -199,7 +195,6 @@ static void db_end_session(db_s *db) {
 
   // reset sesion data
   db->session.cached = false;
-  db->session.is_internal = false;
   dsa_reset(db->session.from_cache);
   dsa_reset(db->session.streams);
   db->session.end = clock();
@@ -262,10 +257,16 @@ static void db_callbacks_free(conf_callback_s *cbs) {
 
 static bool db_is_cacheable(db_s *db, const query_s *qi) {
   UNUSED(db);
-  /* if (qi->type != QT_SELECT && qi->type != QT_PROCEDURE) */
+  // Only select can be cached
   if (qi->type != QT_SELECT)
     return false;
 
+  // If fingerprint or key are empty do not cache
+  if (qi->fingerprint[0] == 0 || qi->key[0] == 0) {
+    return false;
+  }
+
+  // If there is no tables it might be an internal query or an error query...
   if (dsa_len(qi->tables) == 0)
     return false;
 

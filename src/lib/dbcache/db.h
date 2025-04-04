@@ -39,7 +39,6 @@ typedef struct db_session {
 
         // if last request from client was replied from cache
         bool                    cached;
-        bool                    is_internal;
         dynamic_string_array_s *from_cache;
 
 } db_session_s;
@@ -51,7 +50,6 @@ typedef struct db_impl {
         void *db_data;
         void (*client_req)(db_s *db, const char *buff, size_t n);
         void (*server_req)(db_s *db, const char *buff, size_t n);
-        bool (*is_internal)(const query_s *qi);
         void (*free_db_data)(db_s *dp);
 
 } db_impl_s;

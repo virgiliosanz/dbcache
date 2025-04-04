@@ -35,7 +35,7 @@ test_queries_s test_queries[] = {
                "    SUM(o.total_amount) > 500\n"
                " ORDER BY\n"
                "    total_spent_in_2024 DESC;",
-     .tables = {"Order_Items", "Products", "Orders", "Customers", 0}},
+     .tables = {"order_items", "products", "orders", "customers", 0}},
     {.query  = "insert into users (user_id, username, email) values (45, "
                "'vsanz', 'virgilio.sanz@redis.com')",
      .tables = {"users", 0}},
@@ -45,10 +45,10 @@ test_queries_s test_queries[] = {
     {.query = "delete from users where user_id=45", .tables = {"users", 0}},
     {.query  = "CREATE TABLE Companies ( id int, name varchar(50), address "
                "text, email varchar(50), phone varchar(10));",
-     .tables = {"Companies"}},
+     .tables = {"companies"}},
     {.query  = "ALTER TABLE Customers ADD phone varchar(10);",
-     .tables = {"Customers", 0}},
-    {.query = "DroP TABLE Companies", .tables = {"Companies"}},
+     .tables = {"customers", 0}},
+    {.query = "DroP TABLE Companies", .tables = {"companies"}},
     {.query = "DROP TABLE users", .tables = {"users"}},
     {.query = "DROP TABLE likes", .tables = {"likes"}},
     {.query  = "CREATE TABLE users (\n"
@@ -76,4 +76,10 @@ test_queries_s test_queries[] = {
          "pg_catalog.pg_table_is_visible(pg_catalog.pg_class.oid) AND "
          "pg_catalog.pg_namespace.nspname != 'pg_catalog'",
      .tables = {"pg_catalog", "pg_namespace"}},
+    {.query =
+         "UPDATE \"ProductsStore\" SET \"Stock\"=(\"ProductsStore\".\"Stock\" "
+         "- 4) WHERE \"ProductsStore\".\"StoreID\" = "
+         "'01JQYM8YVCZXS845NR265BNJHC' AND \"ProductsStore\".\"ProductID\" = "
+         "'01JQYM9RWM46YW7K672D79D00M'",
+     .tables = {"\"productsstore\""}},
     {.query = 0, .tables = {0}}};

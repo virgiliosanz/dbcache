@@ -16,7 +16,7 @@ if(CMAKE_COMPILER_IS_GNUCC)
   # Enable debug mode if not release is comming
   if(CMAKE_BUILD_TYPE MATCHES release)
     # add_definitions(-Ofast)
-    add_compile_options(-Ofast)
+    add_compile_options(-O3)
   else()
     # add_definitions(-O0 -ggdb)
     add_compile_options(-O0 -ggdb3)

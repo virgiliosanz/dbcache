@@ -48,10 +48,10 @@ void lua_exec_callback(const conf_callback_s *cb, db_s *db) {
   dsa_dup(ls.streams, db->session.streams);
 
   // Check the callback to call
-  info("Calling lua for: %s - (%s - %s)", cb->func_name, ls.qi->fingerprint,
-       ls.qi->key);
+  trace("Calling lua for: %s - (%s - %s)", cb->func_name, ls.qi->fingerprint,
+        ls.qi->key);
 
-  info("SQL from lua:\n%s", ls.qi->query);
+  trace("SQL from lua:\n%s", ls.qi->query);
 
   lua_getglobal(db->lua.L, cb->func_name);
   error_if(lua_isfunction(db->lua.L, -1) == 0, error,

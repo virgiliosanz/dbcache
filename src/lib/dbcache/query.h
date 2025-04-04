@@ -20,14 +20,8 @@ typedef struct query {
         dynamic_string_array_s *tables;
 } query_s;
 
-void     query_parse(query_s *qi, const char *query, const char *params);
 query_s *query_alloc(void);
+void     query_free(query_s *qi);
+void     query_parse(query_s *qi, const char *query, const char *params);
 void     query_dup(query_s *to, const query_s *from);
 query_s *query_copy(const query_s *qi);
-void     query_free(query_s *qi);
-/**
- * Look fo sql staments in network buffer
- * it looks for: select, insert, update, delete, create, alter and drop
- * returns position on buffer or -1 if nothing found.
- */
-int query_find_sql(const char *buff, size_t len);

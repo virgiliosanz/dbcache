@@ -66,8 +66,7 @@ void dsa_free(dynamic_string_array_s *sa) {
   ALLOC_FREE(sa);
 }
 
-dynamic_string_array_s *dsa_push(dynamic_string_array_s *sa, const char *s,
-                                 size_t len) {
+void dsa_push(dynamic_string_array_s *sa, const char *s, size_t len) {
   error_if(!sa, error, "string stack empty");
   error_if(!s, error, "string to push is empty");
 
@@ -89,7 +88,7 @@ dynamic_string_array_s *dsa_push(dynamic_string_array_s *sa, const char *s,
   sa->n++;
 
 error:
-  return sa;
+  return;
 }
 
 void dsa_reset(dynamic_string_array_s *sa) { sa->n = 0; }
@@ -101,8 +100,7 @@ size_t dsa_string_len(const dynamic_string_array_s *sa, size_t i) {
   return sa->strs[i].n;
 }
 
-dynamic_string_array_s *dsa_dup(dynamic_string_array_s *to,
-                                const dynamic_string_array_s *from) {
+void dsa_dup(dynamic_string_array_s *to, const dynamic_string_array_s *from) {
   error_if(!from, error, "string array to copy from is empty");
 
   if (!to) {
@@ -117,7 +115,7 @@ dynamic_string_array_s *dsa_dup(dynamic_string_array_s *to,
   }
 
 error:
-  return to;
+  return;
 }
 
 char *dsa_join(const dynamic_string_array_s *sa, const char *sep) {

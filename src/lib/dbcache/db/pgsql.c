@@ -1,5 +1,5 @@
 
-#define _GNU_SOURCE
+#include <ctype.h>
 #include <string.h>
 
 #include <core/dbg.h>
@@ -10,6 +10,7 @@
 #include <dbcache/db/pgsql.h>
 
 // https://www.postgresql.org/docs/current/catalogs-overview.html
+/*
 static const char *PG_TABLES =
     "pg_aggregate "    // aggregate functions
     "pg_am "           // relation access methods
@@ -79,12 +80,24 @@ static const char *PG_TABLES =
     "pg_ts_template "           // text search templates
     "pg_type "                  // data types
     "pg_user_mapping";          // mappings of users to foreign servers
+*/
 
+static const char *PG_TABLES = "pg_type"
+                               "pg_namespace"
+                               "pg_catalog";
 #define SEP_S "--------------------------- %s --------------------------"
 
 typedef struct pgsql_data {
   query_s *qi;
 } pg_data_s;
+
+/**
+ * Look fo sql staments in network buffer
+ * it looks for: select, insert, update, delete, create, alter and drop
+ * returns position on buffer or -1 if nothing found.
+ */
+static int pgsql_find_sql(const char *buff, size_t len);
+static bool pgsql_is_internal(const query_s *qi);
 
 // ======================= Interface implementation =====================
 /**
@@ -105,7 +118,6 @@ bool pgsql_alloc(db_s *db) {
   db->impl.free_db_data = pgsql_free;
   db->impl.client_req = pgsql_client_req;
   db->impl.server_req = pgsql_server_req;
-  db->impl.is_internal = pgsql_is_internal;
 
   return true;
 
@@ -137,10 +149,12 @@ void pgsql_client_req(db_s *db, const char *buff, size_t n) {
   debug(SEP_S, "-----------");
 
   // Look for sql in the network stream
-  int found = query_find_sql(buff, n);
+  int found = pgsql_find_sql(buff, n);
   if (found != -1) {
     strcpy(sql, &buff[found]);
     query_parse(pg->qi, sql, NULL);
+    pg->qi->is_db_internal = pgsql_is_internal(pg->qi);
+    trace("SQL (%s): %s", pg->qi->is_db_internal ? "Y" : "N", sql);
   }
 
   db_client_request(db, buff, n, (found != -1), pg->qi);
@@ -154,16 +168,98 @@ void pgsql_server_req(db_s *db, const char *buff, size_t n) {
   db_server_request(db, buff, n);
 }
 
-bool pgsql_is_internal(const query_s *qi) {
+//--------------------------------------------------------
+// Helper functions
+//--------------------------------------------------------
+static bool pgsql_is_internal(const query_s *qi) {
+
   size_t n = dsa_len(qi->tables);
   // if no tables are comming it is an internal call... most probably
   if (n == 0)
     return true;
 
-  for (size_t i = 0; i < dsa_len(qi->tables); i++) {
+  for (size_t i = 0; i < n; i++) {
     if (strstr(PG_TABLES, dsa_string_get(qi->tables, i)) != NULL) {
       return true;
     }
   }
   return false;
+}
+
+static int pgsql_find_sql(const char *buff, size_t len) {
+  error_if(!buff, error, DBC_ERR_NULL_PTR);
+  const char SQLS[7][7] = {{'s', 'e', 'l', 'e', 'c', 't', ' '},
+                           {'i', 'n', 's', 'e', 'r', 't', ' '},
+                           {'u', 'p', 'd', 'a', 't', 'e', ' '},
+                           {'d', 'e', 'l', 'e', 't', 'e', ' '},
+                           {'c', 'r', 'e', 'a', 't', 'e', ' '},
+                           {'a', 'l', 't', 'e', 'r', ' '},
+                           {'d', 'r', 'o', 'p', ' '}};
+
+  int i = 0;
+  int j = -1;
+
+  int new_j;
+  char c;
+  for (size_t pos = 0; pos < len; pos++) {
+    new_j = j + 1;
+    c = tolower(buff[pos]);
+
+    // debug("i: %d j: %d pos: %c", i, j, c);
+
+    if (new_j == 0) {
+      // At the beggining look for the first letter
+      switch (c) {
+      case 's': // select
+        i = 0;
+        j = new_j;
+        break;
+      case 'i': // insert
+        i = 1;
+        j = new_j;
+        break;
+      case 'u': // update
+        i = 2;
+        j = new_j;
+        break;
+      case 'd': // delete / drop
+        i = 3;
+        j = new_j;
+        break;
+      case 'c': // create
+        i = 4;
+        j = new_j;
+        break;
+      case 'a': // alter
+        i = 5;
+        j = new_j;
+        break;
+      }
+    } else {
+      // manage the case for drop/delete
+      if (i == 3 && j == 0 && (c == 'r')) {
+        i = 6;
+        j = 1;
+      } else {
+        // If we are in a particular stmt look for next
+        if (c == SQLS[i][new_j]) {
+          // If found update position
+          j = new_j;
+        } else {
+          // If not reset
+          i = 0;
+          j = -1;
+        }
+
+        // If there is an space we have finished
+        if (j != -1 && SQLS[i][j] == ' ') {
+          /* return i; */
+          return pos - j;
+        }
+      }
+    }
+  }
+
+error:
+  return -1;
 }

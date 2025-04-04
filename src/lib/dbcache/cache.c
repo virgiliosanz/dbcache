@@ -224,7 +224,7 @@ void cache_clean_for_table(cache_s *cache, const char *table_name) {
   /* Do not do it, otherewise only delete SELECT staments
   // Only delete (invalidate cache) of select staments....
   KEY_FINGERPRINTS_IN_TYPE(cache->key_fingerprints_in_type, cache->prefix,
-                           QUERY_TYPE_TO_STRING[QT_SELECT]);
+                           query_type_str(QT_SELECT);
     REDIS_RUNCHECK(r, cache->redis, "SINTER %s %s",
                    cache->key_fingerprints_in_type,
                    cache->key_fingerprints_in_table);
@@ -297,7 +297,7 @@ void cache_clean_for_fingerprint(cache_s *cache, const char *key_fingerprint) {
   // Only SELECTs are deleted
   KEY_FINGERPRINTS_IN_TYPE(cache->key_fingerprints_in_type,
                            cache->prefix,
-                           QUERY_TYPE_TO_STRING[QT_SELECT]);
+                           query_type_str(QT_SELECT));
   REDIS_RUNCHECK(r01,
                  sock,
                  cache->inst,

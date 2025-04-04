@@ -29,21 +29,23 @@
 #define KEY_LIVE_TIME_FINGERPRINT(buff, key_fingerprint)                       \
         snprintf_nowarn(buff, KEY_MAX_SIZE, "%s:time", key_fingerprint)
 
-// TS: clean cache queries cleaned
-#define KEY_LIVE_CLEAN_CACHE(buff, prefix)                                     \
-        snprintf_nowarn(buff, KEY_MAX_SIZE, "{%s:metrics}:clean", prefix)
-
 // TS:new query added to cache
 #define KEY_LIVE_ADD_CACHE(buff, prefix)                                       \
-        snprintf_nowarn(buff, KEY_MAX_SIZE, "{%s:metrics}:queries", prefix)
+        snprintf_nowarn(                                                       \
+            buff, KEY_MAX_SIZE, "{%s:metrics}:queries_cached", prefix)
 
 // Stream: new query added to cache
 #define KEY_ADDED_QUERY_EV(buff, prefix)                                       \
-        snprintf_nowarn(buff, KEY_MAX_SIZE, "{%s:events}:queries", prefix)
+        snprintf_nowarn(                                                       \
+            buff, KEY_MAX_SIZE, "{%s:events}:queries_cached", prefix)
+
+// TS: clean cache queries cleane
+#define KEY_LIVE_CLEAN_CACHE(buff, prefix)                                     \
+        snprintf_nowarn(buff, KEY_MAX_SIZE, "{%s:metrics}:cache_cleans", prefix)
 
 // Stream: Key for cache cleaned data: by fingerprint, by table
 #define KEY_CACHE_DELETED_EV(buff, prefix)                                     \
-        snprintf_nowarn(buff, KEY_MAX_SIZE, "{%s:events}:clean", prefix)
+        snprintf_nowarn(buff, KEY_MAX_SIZE, "{%s:events}:cache_cleans", prefix)
 
 // ============================================================
 // CACHE KEYS MACROS
