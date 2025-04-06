@@ -77,6 +77,41 @@ services:
     volumes:
       - redis-volume:/data
 
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml
+
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - grafana-volume:/var/lib/grafana
+
+  postgres_exporter:
+    # image: quay.io/prometheus-community/postgres-exporter
+    image: wrouesnel/postgres_exporter
+    environment:
+      DATA_SOURCE_NAME: postgresql://dbcache:Db.Cache.12345@postgresql:5432/dbcache?sslmode=disable
+    ports:
+      - "9187:9187"
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:latest
+    ports:
+      - "8080:8080"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+
 volumes:
   my-volume: {}
   pg-volume: {}
@@ -84,3 +119,4 @@ volumes:
   oraclexe-volume: {}
   ibmdb2-volume: {}
   redis-volume: {}
+  grafana-volume: {}

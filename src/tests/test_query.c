@@ -209,7 +209,7 @@ char *test_index(void) {
   found = find_sql(test5, strlen(test5));
   debug("pos: %d for: '%s': %c", found, test5,
         found != -1 ? test5[found] : '-');
-  mu_assert(found < 0, "No debería encontrar nada: %d", found);
+  mu_assert(found == 0, "debería encontrar update in pos 0 -> %d", found);
 
   return 0;
 }

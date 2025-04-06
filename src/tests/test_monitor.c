@@ -37,7 +37,7 @@ char *test_start(void) {
 
 char *test_add_events(void) {
   query_s *qi;
-  monitor_s *mon = monitor_new(cfg, redis);
+  monitor_s *mon = monitor_new(cfg->redis.key_prefix, redis);
   test_queries_s *test_query = test_queries;
 
   qi = query_alloc();

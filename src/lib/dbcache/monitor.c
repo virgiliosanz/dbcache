@@ -18,20 +18,19 @@ typedef struct monitor {
 
 } monitor_s;
 
-monitor_s *monitor_new(const config_s *cfg, redisContext *redis) {
-  monitor_s *obs = 0;
+monitor_s *monitor_new(const char *prefix, redisContext *redis) {
+  monitor_s *mon = 0;
 
-  error_if(cfg == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(prefix == NULL, error, DBC_ERR_NULL_PTR);
   error_if(redis == NULL, error, DBC_ERR_NULL_PTR);
 
-  obs =
-      ALLOC_INIT(monitor_s, {.redis = redis, .prefix = cfg->redis.key_prefix});
-  error_if(obs == NULL, error, DBC_ERR_NOMEM);
+  mon = ALLOC_INIT(monitor_s, {.redis = redis, .prefix = prefix});
+  error_if(mon == NULL, error, DBC_ERR_NOMEM);
 
-  return obs;
+  return mon;
 
 error:
-  monitor_free(obs);
+  monitor_free(mon);
   return NULL;
 }
 

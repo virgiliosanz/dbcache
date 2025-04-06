@@ -111,11 +111,11 @@ char *test_string_dup(void) {
   }
 
   // dsa_s *sa2 = dsa_alloc(5, 10);
-  dynamic_string_array_s *sa2 = 0;
+  dynamic_string_array_s *sa2 = dsa_alloc(5, 10);
   mu_assert(sa, "Error initializing dsa");
 
   dsa_dup(sa2, sa);
-  mu_assert(sa2, "Error duplicating dsa");
+
   debug("Checking if the strings differ");
   for (size_t i = 0; i < dsa_len(sa); i++) {
     debug("test %zu", i);

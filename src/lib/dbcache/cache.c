@@ -21,14 +21,13 @@ static bool key_exists(cache_s *cache, const char *key);
 // =================================================================
 // exported functions in .h
 //
-cache_s *cache_new(const config_s *cfg, redisContext *redis) {
+cache_s *cache_new(const char *prefix, redisContext *redis) {
   cache_s *cache = 0;
 
-  error_if(cfg == NULL, error, DBC_ERR_NULL_PTR);
+  error_if(prefix == NULL, error, DBC_ERR_NULL_PTR);
   error_if(redis == NULL, error, DBC_ERR_NULL_PTR);
 
-  cache =
-      ALLOC_INIT(cache_s, {.prefix = cfg->redis.key_prefix, .redis = redis});
+  cache = ALLOC_INIT(cache_s, {.prefix = prefix, .redis = redis});
   error_if(cache == NULL, error, DBC_ERR_NOMEM);
 
   return cache;

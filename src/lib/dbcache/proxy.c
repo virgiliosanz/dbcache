@@ -28,7 +28,7 @@ static void signal_cb(evutil_socket_t sig, short events, void *user_data);
 static void get_ip_and_port(struct sockaddr *sa, char *ip_str, int *port);
 static void free_dbp(void *ctx);
 
-void proxy_serve(const config_s *cfg) {
+void proxy_serve(config_s *cfg) {
   struct sockaddr_in sin;
   struct event *se_sigint;
   struct event *se_sigterm;

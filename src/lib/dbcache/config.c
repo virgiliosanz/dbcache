@@ -57,7 +57,7 @@ void conf_free(config_s *cfg) {
 
   ALLOC_FREE(cfg->web.listen_addr);
   ALLOC_FREE(cfg->web.docroot);
-  ALLOC_FREE(cfg->web.lua_entry);
+  ALLOC_FREE(cfg->web.lua_index);
 
   for (size_t i = 0; i < QUERY_TYPES_N; i++) {
     ALLOC_FREE(cfg->callbacks[i].lua_file);
@@ -100,7 +100,7 @@ void config_to_log(config_s *cfg) {
   info("  Listen Addr: %s", cfg->web.listen_addr);
   info("  Port: %d", cfg->web.port);
   info("  Doc Root: %s", cfg->web.docroot);
-  info("  LUA Entry: %s", cfg->web.lua_entry);
+  info("  LUA Entry Script: %s func: index", cfg->web.lua_index);
 }
 
 /******************************************
@@ -244,7 +244,7 @@ static void read_web_config(lua_State *L, conf_web_s *web) {
   GET_INT(web->port, "port");
   GET_STRING(web->listen_addr, "listen_addr");
   GET_STRING(web->docroot, "docroot");
-  GET_STRING(web->lua_entry, "lua_entry");
+  GET_STRING(web->lua_index, "lua_index");
 }
 
 // Función para leer las referencias de "callbacks"

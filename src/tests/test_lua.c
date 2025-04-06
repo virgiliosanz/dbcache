@@ -201,8 +201,9 @@ char *test_callbacks(void) {
   config_s *cfg = conf_load(CFG_DB_FILE);
   mu_assert(cfg, "Config is empty");
 
-  lua_State *L = lua_new_state(cfg->callbacks);
+  lua_State *L = lua_new_state();
   mu_assert(L, "Cannot allocate lua state");
+  lua_load_callbacks(L, cfg->callbacks);
 
   qi = query_alloc();
   mu_assert(qi, "Cannot allocate Query Info");

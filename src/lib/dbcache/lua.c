@@ -1,6 +1,8 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#include <event2/buffer.h>
+#include <event2/http.h>
 #include <lauxlib.h>
 
 #include <core/dbg.h>
@@ -13,16 +15,24 @@
 #include <dbcache/lua.h>
 #include <dbcache/monitor.h>
 #include <dbcache/query.h>
+#include <dbcache/web.h>
 
-typedef struct lua_session {
+typedef struct lua_db_session {
   cache_s *cache;
   monitor_s *mon;
   query_s *qi;
   dynamic_string_array_s *streams;
   double duration;
-} lua_session_s;
+} lua_db_session_s;
 
-static void lua_load_callbacks(lua_State *L, conf_callback_s cb[QUERY_TYPES_N]);
+typedef struct lua_web_session {
+  cache_s *cache;
+  monitor_s *mon;
+  struct evhttp_request *req;
+} lua_web_session_s;
+
+static const char *LUA_WEB_INDEX_FUNC = "index";
+
 static void load_lua_callback(lua_State *L, conf_callback_s *cb);
 static void lua_register_functions(lua_State *L);
 static void push_query_info(lua_State *L, const query_s *qi);
@@ -32,15 +42,15 @@ static time_t modified_time_for_file(const char *filename);
 // Remmeber to make copies of query info and streams to lua_session_s to avoid
 // race conditions. LUA scripts run in its own threat...
 //
-void lua_exec_callback(const conf_callback_s *cb, db_s *db) {
+void lua_exec_callback(conf_callback_s *cb, db_s *db) {
   error_if(db == NULL, error, DBC_ERR_NULL_PTR);
   error_if(cb == NULL, error, DBC_ERR_NULL_PTR);
 
-  lua_session_s ls = {.cache = db->cache,
-                      .mon = db->mon,
-                      .duration = db_session_duration(db),
-                      .qi = query_alloc(),
-                      .streams = dsa_alloc(4, BEV_BUFFER_SIZE)};
+  lua_db_session_s ls = {.cache = db->cache,
+                         .mon = db->mon,
+                         .duration = db_session_duration(db),
+                         .qi = query_alloc(),
+                         .streams = dsa_alloc(4, BEV_BUFFER_SIZE)};
   error_if(NULL == ls.qi, error, DBC_ERR_NOMEM);
   error_if(NULL == ls.streams, error, DBC_ERR_NOMEM);
 
@@ -48,10 +58,8 @@ void lua_exec_callback(const conf_callback_s *cb, db_s *db) {
   dsa_dup(ls.streams, db->session.streams);
 
   // Check the callback to call
-  trace("Calling lua for: %s - (%s - %s)", cb->func_name, ls.qi->fingerprint,
-        ls.qi->key);
-
-  trace("SQL from lua:\n%s", ls.qi->query);
+  trace("Calling lua for %s - (%s - %s): '%80s..'", cb->func_name,
+        ls.qi->fingerprint, ls.qi->key, ls.qi->query);
 
   lua_getglobal(db->lua.L, cb->func_name);
   error_if(lua_isfunction(db->lua.L, -1) == 0, error,
@@ -77,22 +85,24 @@ error:
   return;
 }
 
-// TODO: crear una conexión a redis en db.s y dejar de usar hiredispool
-// TODO: Reorganizar los tests con las nuevas funciones
-lua_State *lua_new_state(conf_callback_s cbs[QUERY_TYPES_N]) {
+lua_State *lua_new_state(void) {
   lua_State *L = luaL_newstate();
   error_if(L == NULL, error, DBC_ERR_NULL_PTR);
 
   luaL_openlibs(L);
-
   lua_register_functions(L);
-  lua_load_callbacks(L, cbs);
 
   return L;
 
 error:
   lua_pop(L, 1);
   return NULL;
+}
+
+void lua_load_callbacks(lua_State *L, conf_callback_s cbs[QUERY_TYPES_N]) {
+  for (size_t i = 0; i < QUERY_TYPES_N; i++) {
+    load_lua_callback(L, &cbs[i]);
+  }
 }
 
 void lua_reload_callbacks(lua_State *L, conf_callback_s cbs[QUERY_TYPES_N]) {
@@ -114,11 +124,72 @@ void lua_reload_callbacks(lua_State *L, conf_callback_s cbs[QUERY_TYPES_N]) {
   }
 }
 
+void lua_load_webentry(lua_State *L, const char *lua_script) {
+  error_if(NULL == L, noparams, DBC_ERR_NULL_PTR);
+  error_if(NULL == lua_script, noparams, DBC_ERR_NULL_PTR);
+
+  int s = luaL_dofile(L, lua_script);
+  error_if(s != LUA_OK, error, "Error loading '%s': %s\n", lua_script,
+           lua_tostring(L, -1));
+
+  lua_getglobal(L, LUA_WEB_INDEX_FUNC);
+  error_if(!lua_isfunction(L, -1), error,
+           "'%s is not a valid Lua function in '%s'\n", LUA_WEB_INDEX_FUNC,
+           lua_script);
+
+error:
+  lua_pop(L, 1); // Remove function from stack
+  return;
+
+noparams:
+  return;
+}
+
+bool lua_http_request(web_s *web, struct evhttp_request *req,
+                      const char *method, const char *path) {
+  error_if(NULL == web, error, DBC_ERR_NULL_PTR);
+  error_if(NULL == req, error, DBC_ERR_NULL_PTR);
+  error_if(NULL == path, error, DBC_ERR_NULL_PTR);
+  error_if(NULL == method, error, DBC_ERR_NULL_PTR);
+
+  lua_State *L = web->lua;
+  lua_getglobal(L, LUA_WEB_INDEX_FUNC);
+  error_if(lua_isfunction(L, -1) == 0, error,
+           "'%s' is not a valid lua function", LUA_WEB_INDEX_FUNC);
+
+  trace("calling lua for method: %s and path: %s", method, path);
+  // call lua:
+  // - 2 params sess and path
+  // - 1 return value: true if everything went well false on other error
+  lua_web_session_s sess = {.mon = web->mon, .cache = web->cache, .req = req};
+
+  lua_pushlightuserdata(L, &sess);
+  lua_pushstring(L, method);
+  lua_pushstring(L, path);
+
+  int s = lua_pcall(L, 3, 1, 0);
+  if (s != LUA_OK) {
+    warn("Error calling Lua function %s: %s\n", LUA_WEB_INDEX_FUNC,
+         lua_tostring(L, -1));
+    lua_pop(L, 1);
+    goto error;
+  }
+  trace("After calling lua_pcall");
+
+  bool ret = lua_isboolean(L, -1) ? lua_toboolean(L, -1) : false;
+  lua_pop(L, 1);
+
+  return ret;
+
+error:
+  return false;
+}
+
 // ===========================================================================
-// Exported functions
+// Exported functions to lua scripts
 // ===========================================================================
 static int l_store_query(lua_State *L) {
-  lua_session_s *cdata = lua_touserdata(L, 1);
+  lua_db_session_s *cdata = lua_touserdata(L, 1);
   error_if(cdata == NULL, error, DBC_ERR_NULL_PTR);
 
   size_t ttl = luaL_checkinteger(L, 2);
@@ -135,7 +206,7 @@ error:
 }
 
 static int l_clean_for_table(lua_State *L) {
-  lua_session_s *cdata = lua_touserdata(L, 1);
+  lua_db_session_s *cdata = lua_touserdata(L, 1);
   error_if(cdata == NULL, error, DBC_ERR_NULL_PTR);
 
   error_if(!luaL_checkstring(L, 2), error, "table name is not comming");
@@ -151,7 +222,7 @@ error:
 }
 
 static int l_clean_for_type(lua_State *L) {
-  lua_session_s *cdata = lua_touserdata(L, 1);
+  lua_db_session_s *cdata = lua_touserdata(L, 1);
   error_if(cdata == NULL, error, DBC_ERR_NULL_PTR);
 
   cache_clean_for_fingerprint(cdata->cache, cdata->qi->fingerprint);
@@ -164,7 +235,7 @@ error:
 }
 
 static int l_clean_query(lua_State *L) {
-  lua_session_s *cdata = lua_touserdata(L, 1);
+  lua_db_session_s *cdata = lua_touserdata(L, 1);
   error_if(cdata == NULL, error, DBC_ERR_NULL_PTR);
 
   cache_clean_query(cdata->cache, cdata->qi);
@@ -180,19 +251,66 @@ static int l_log(lua_State *L) {
   return 0;
 }
 
-// ===========================================================================
-// Helper functions
-// ===========================================================================
+static int l_send_http_response(lua_State *L) {
+  lua_web_session_s *sess = 0;
+  struct evbuffer *evb = 0;
+  error_if(!L, error, DBC_ERR_NULL_PTR);
+
+  sess = lua_touserdata(L, 1);
+  error_if(sess == NULL, error, DBC_ERR_NULL_PTR);
+
+  // Tabla con las cabeceras
+  error_if(!lua_istable(L, 2), error, "No headers. (Content-Type at least)");
+
+  // Load headers LUA table
+  lua_pushnil(L); // first key
+  struct evkeyvalq *headers = evhttp_request_get_output_headers(sess->req);
+  while (lua_next(L, 2) != 0) {
+    // Key in -2, value in -1
+    const char *header = lua_tostring(L, -2);
+    const char *value = lua_tostring(L, -1);
+    evhttp_add_header(headers, header, value);
+
+    trace("Header: %s, value: %s", header, value);
+    lua_pop(L, 1); // Eliminar el valor, dejar la clave para lua_next
+  }
+
+  const char *body = luaL_checkstring(L, 3);
+  error_if(!body, error, "body is not comming");
+  trace("body: %s", body);
+
+  evb = evbuffer_new();
+  evbuffer_add_printf(evb, "%s", body);
+
+  evhttp_send_reply(sess->req, 200, "OK", evb);
+  evbuffer_free(evb);
+
+  // Response a boolean to the lua caller
+  lua_pushboolean(L, true);
+  return 1; // numero de resultados
+
+error:
+  if (evb)
+    evbuffer_free(evb);
+
+  lua_pushboolean(L, false);
+  return 1;
+}
+
 static void lua_register_functions(lua_State *L) {
   lua_register(L, "dbc_store_query", l_store_query);
   lua_register(L, "dbc_clean_queries_in_table", l_clean_for_table);
   lua_register(L, "dbc_clean_queries_of_type", l_clean_for_type);
   lua_register(L, "dbc_clean_query", l_clean_query);
   lua_register(L, "dbc_log", l_log);
+  lua_register(L, "dbc_send_http_response", l_send_http_response);
 
   return;
 }
 
+// ===========================================================================
+// Helper functions
+// ===========================================================================
 static void push_query_info(lua_State *L, const query_s *qi) {
   lua_newtable(L);
 
@@ -225,13 +343,6 @@ static time_t modified_time_for_file(const char *filename) {
     return attr.st_mtime;
   }
   return 0;
-}
-
-static void lua_load_callbacks(lua_State *L,
-                               conf_callback_s cbs[QUERY_TYPES_N]) {
-  for (size_t i = 0; i < QUERY_TYPES_N; i++) {
-    load_lua_callback(L, &cbs[i]);
-  }
 }
 
 static void load_lua_callback(lua_State *L, conf_callback_s *cb) {

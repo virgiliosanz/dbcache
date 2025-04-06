@@ -32,12 +32,14 @@ Config = {
     on_procedure = "etc/on_procedure.lua",
   },
   debug = {
-    verbosity = 2, -- 1: warn, 2: info, 3: trace, 4: verbose debug
+    verbosity = 4, -- 1: warn, 2: info, 3: trace, 4: verbose debug
   },
   web = {
     listen_addr = "0.0.0.0",
-    port = "8080",
+    port = 9999,
     docroot = "web/www",
-    lua_entry = "web/lua/index.lua",
+    -- this file should have 1 function:
+    -- - index: get the requests and send to server...
+    lua_index = "web/lua/index.lua",
   },
 }

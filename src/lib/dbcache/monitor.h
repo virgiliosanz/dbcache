@@ -45,7 +45,7 @@
 
 typedef struct monitor monitor_s;
 
-monitor_s *monitor_new(const config_s *cfg, redisContext *redis);
+monitor_s *monitor_new(const char *prefix, redisContext *redis);
 void       monitor_free(monitor_s *mon);
 
 // monitoring

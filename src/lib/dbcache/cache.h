@@ -33,7 +33,7 @@ typedef struct cache {
 
 } cache_s;
 
-cache_s *cache_new(const config_s *cfg, redisContext *redis);
+cache_s *cache_new(const char *prefix, redisContext *redis);
 void     cache_free(cache_s *cache);
 
 // Expects a list of tables in a string....

@@ -25,7 +25,7 @@ char *test_init(void) {
   redis = redis_new(&cfg->redis);
   mu_assert(redis, "creating redis pool");
 
-  cache = cache_new(cfg, redis);
+  cache = cache_new(cfg->redis.key_prefix, redis);
   mu_assert(cache, "creating cache");
 
   redisReply *r = redisCommand(redis, "flushdb");

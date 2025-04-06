@@ -44,7 +44,7 @@ typedef struct conf_web {
         char *listen_addr;
         int   port;
         char *docroot;
-        char *lua_entry;
+        char *lua_index; // There should be a lua func called index...
 } conf_web_s;
 
 typedef struct config {

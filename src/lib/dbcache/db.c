@@ -34,7 +34,7 @@ db_s *db_new(size_t conn_id, proxy_s *proxy, struct bufferevent *client_bev,
 
 {
   db_s *db = 0;
-  const config_s *cfg = 0;
+  config_s *cfg = 0;
 
   warn_if(proxy == NULL, DBC_ERR_NULL_PTR);
   warn_if(proxy->cfg == NULL, DBC_ERR_NULL_PTR);
@@ -58,10 +58,10 @@ db_s *db_new(size_t conn_id, proxy_s *proxy, struct bufferevent *client_bev,
   db->redis = redis_new(&cfg->redis);
   error_if(db->redis == NULL, error, "Cannot connect to redis...");
 
-  db->cache = cache_new(cfg, db->redis);
+  db->cache = cache_new(cfg->redis.key_prefix, db->redis);
   error_if(db->cache == NULL, error, "not memory");
 
-  db->mon = monitor_new(cfg, db->redis);
+  db->mon = monitor_new(cfg->redis.key_prefix, db->redis);
   error_if(db->mon == NULL, error, "not memory");
 
   db->session.from_cache = dsa_alloc(INIT_CACHE_LEN, BEV_BUFFER_SIZE);
@@ -70,8 +70,9 @@ db_s *db_new(size_t conn_id, proxy_s *proxy, struct bufferevent *client_bev,
   db_implementation_alloc(db, cfg);
 
   db_callbacks_cp(db->lua.cbs, cfg->callbacks);
-  db->lua.L = lua_new_state(db->lua.cbs);
+  db->lua.L = lua_new_state();
   error_if(db->lua.L == NULL, error, "not memory");
+  lua_load_callbacks(db->lua.L, cfg->callbacks);
 
   return db;
 

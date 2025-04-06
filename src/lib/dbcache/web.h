@@ -1,0 +1,28 @@
+#pragma once
+
+#include <stdbool.h>
+
+#include <event2/http.h>
+#include <hiredis.h>
+#include <lua.h>
+
+// Forward declaration to avoid circular includes
+typedef struct config   config_s;
+typedef struct conf_web conf_web_s;
+typedef struct monitor  monitor_s;
+typedef struct cache    cache_s;
+
+#define MAX_URL_PATH (4096)
+#define BUFFER_INITIAL_SIZE (4096)
+
+typedef struct web {
+        const conf_web_s *web_cfg;
+        lua_State        *lua;
+        redisContext     *redis;
+        monitor_s        *mon;
+        cache_s          *cache;
+} web_s;
+
+web_s *web_new(const config_s *cfg);
+void   web_free(web_s *web);
+bool   web_request(web_s *web, const char *path, struct evhttp_request *req);

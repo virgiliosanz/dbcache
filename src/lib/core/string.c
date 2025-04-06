@@ -102,12 +102,7 @@ size_t dsa_string_len(const dynamic_string_array_s *sa, size_t i) {
 
 void dsa_dup(dynamic_string_array_s *to, const dynamic_string_array_s *from) {
   error_if(!from, error, "string array to copy from is empty");
-
-  if (!to) {
-    debug("target string stack not initized. So, I do it!");
-    to = dsa_alloc(from->n, from->str_len_init);
-    error_if(!to, error, "No memory");
-  }
+  error_if(!to, error, "string array to copy to is empty");
 
   dsa_reset(to);
   for (size_t i = 0; i < from->n; i++) {
