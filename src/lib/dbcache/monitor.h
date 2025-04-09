@@ -1,7 +1,7 @@
 #pragma once
 
-#include <dbcache/query.h>
-#include <dbcache/redis.h>
+#include <hiredis.h>
+#include <stdbool.h>
 
 /*
  * NOTE: First version won't have historic data. Use prometheus for that. We
@@ -43,19 +43,18 @@
  *  - delete cache
  */
 
+typedef struct query query_s;
 typedef struct monitor monitor_s;
 
 monitor_s *monitor_new(const char *prefix, redisContext *redis);
-void       monitor_free(monitor_s *mon);
+void monitor_free(monitor_s *mon);
 
 // monitoring
-void monitor_trace(monitor_s     *mon,
-                   const query_s *qi,
-                   bool           is_hit,
-                   double         duration);
+void monitor_trace(monitor_s *mon, const query_s *qi, bool is_hit,
+                   double duration);
 
 void monitor_cached(monitor_s *mon, const query_s *qi);
 
-void monitor_cleaned_by(monitor_s  *mon,
+void monitor_cleaned_by(monitor_s *mon,
                         const char *by, // table or fingerprint
                         const char *name);

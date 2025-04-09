@@ -6,8 +6,26 @@
 #include <dbcache/config.h>
 
 // Forward struct definition to avoid circular inclusion
-typedef struct db  db_s;
+typedef struct db db_s;
 typedef struct web web_s;
+typedef struct cache cache_s;
+typedef struct monitor monitor_s;
+typedef struct query query_s;
+typedef struct dynamic_string dynamic_string_s;
+
+typedef struct lua_db_session {
+        cache_s *cache;
+        monitor_s *mon;
+        query_s *qi;
+        dynamic_string_s *stream;
+        double duration;
+} lua_db_session_s;
+
+typedef struct lua_web_session {
+        cache_s *cache;
+        monitor_s *mon;
+        struct evhttp_request *req;
+} lua_web_session_s;
 
 /**
  * execute a the callback for db
@@ -20,6 +38,12 @@ void lua_exec_callback(conf_callback_s *cb, db_s *db);
  */
 lua_State *lua_new_state(void);
 
+lua_db_session_s *lua_db_session_alloc(cache_s *cache, monitor_s *mon);
+void lua_db_session_free(lua_db_session_s *session);
+
+lua_web_session_s *lua_web_session_alloc(cache_s *cache, monitor_s *mon);
+void lua_web_session_free(lua_web_session_s *sess);
+
 void lua_load_callbacks(lua_State *L, conf_callback_s cb[QUERY_TYPES_N]);
 /**
  * Reload the callbacks, useful when we allow to change then life
@@ -30,7 +54,5 @@ void lua_reload_callbacks(lua_State *L, conf_callback_s cbs[QUERY_TYPES_N]);
 
 // Functions to be used inthe web interface
 void lua_load_webentry(lua_State *L, const char *lua_script);
-bool lua_http_request(web_s                 *web,
-                      struct evhttp_request *req,
-                      const char            *method,
-                      const char            *path);
+bool lua_http_request(web_s *web, struct evhttp_request *req,
+                      const char *method, const char *path);

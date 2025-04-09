@@ -9,9 +9,6 @@
 
 #define SEP_S "--------------------------- %s --------------------------"
 
-// defined at libevent to 4096
-#define BEV_BUFFER_SIZE (4096)
-
 /**
  * check if table list is not empty and does not contan reserved tables by
  * postgres

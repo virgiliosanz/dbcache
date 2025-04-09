@@ -8,27 +8,29 @@
 #include <dbcache/lua.h>
 #include <dbcache/redis.h>
 
-int main(int argc, char *argv[]) {
-  config_s *cfg = 0;
+int main(int argc, char *argv[])
+{
+	config_s *cfg = 0;
 
-  char *config_file = "etc/pgsql.lua";
-  /* check( */
-  /*     argc == 2, "No lua configuration. Usage: %s config_file.lua",
-   * argv[0]); */
-  if (argc == 2) {
-    config_file = argv[1];
-  }
+	char *config_file = "etc/pgsql.lua";
+	/*
+	error_if(argc == 2, error,
+		 "No lua configuration. Usage: %s config_file.lua", argv[0]);
+  */
+	if (argc == 2) {
+		config_file = argv[1];
+	}
 
-  cfg = conf_load(config_file);
-  error_if(cfg == NULL, error, "reading config from '%s'", config_file);
+	cfg = conf_load(config_file);
+	error_if(cfg == NULL, error, "reading config from '%s'", config_file);
 
-  httpd_serve(cfg);
+	httpd_serve(cfg);
 
-  conf_free(cfg);
+	conf_free(cfg);
 
-  return EXIT_SUCCESS;
+	return EXIT_SUCCESS;
 
 error:
-  conf_free(cfg);
-  return EXIT_FAILURE;
+	conf_free(cfg);
+	return EXIT_FAILURE;
 }

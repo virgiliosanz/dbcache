@@ -4,8 +4,8 @@
 // ---------------------- Global Defines -----------------------
 //
 
-// defined at libevent to 4096
-#define BEV_BUFFER_SIZE (4096)
+// Definimos un límite muy grande para facilitar la lectura completa del socket
+#define BEV_BUFFER_SIZE (65536)
 
 // have a look at libevent: buffer.c define EVBUFFER_MAX_READ_DEFAULT
 #define PROXY_BUFFER_SIZE BEV_BUFFER_SIZE
@@ -39,7 +39,7 @@
 // ---------------------- Global Enums  -----------------------
 //
 typedef enum database_type {
-        CDB_DEBUG,
+        CDB_DEBUG = 0,
 
         CDB_PGSQL,
         CDB_MYSQL,
@@ -52,6 +52,7 @@ extern const char *DBC_DB_TO_STRING[];
 
 typedef enum query_type {
         QT_UNKNOWN = 0,
+
         QT_SELECT,
         QT_INSERT,
         QT_UPDATE,
