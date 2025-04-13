@@ -1,4 +1,5 @@
 #undef NDEBUG
+#define DEBUG_HERE
 
 #include <ctype.h>
 #include <pg_query.h>
@@ -14,24 +15,24 @@
 static int find_sql(const char *buff, size_t len)
 {
         error_if(!buff, error, DBC_ERR_NULL_PTR);
-        const char SQLS[7][7] = {{'s', 'e', 'l', 'e', 'c', 't', ' '},
-                                 {'i', 'n', 's', 'e', 'r', 't', ' '},
-                                 {'u', 'p', 'd', 'a', 't', 'e', ' '},
-                                 {'d', 'e', 'l', 'e', 't', 'e', ' '},
-                                 {'c', 'r', 'e', 'a', 't', 'e', ' '},
-                                 {'a', 'l', 't', 'e', 'r', ' '},
-                                 {'d', 'r', 'o', 'p', ' '}};
+        const char SQLS[7][7] = { { 's', 'e', 'l', 'e', 'c', 't', ' ' },
+                                  { 'i', 'n', 's', 'e', 'r', 't', ' ' },
+                                  { 'u', 'p', 'd', 'a', 't', 'e', ' ' },
+                                  { 'd', 'e', 'l', 'e', 't', 'e', ' ' },
+                                  { 'c', 'r', 'e', 'a', 't', 'e', ' ' },
+                                  { 'a', 'l', 't', 'e', 'r', ' ' },
+                                  { 'd', 'r', 'o', 'p', ' ' } };
 
         int i = 0;
         int j = -1;
 
-        int new_j;
+        int  new_j;
         char c;
         for (size_t pos = 0; pos < len; pos++) {
                 new_j = j + 1;
-                c = tolower(buff[pos]);
+                c     = tolower(buff[pos]);
 
-                // debug("i: %d j: %d pos: %c", i, j, c);
+                // trace("i: %d j: %d pos: %c", i, j, c);
 
                 if (new_j == 0) {
                         // At the beggining look for the first letter
@@ -106,19 +107,19 @@ void print_query_info(const query_s *qi)
 
 char *test_query(void)
 {
-        ssize_t found = 0;
+        ssize_t         found      = 0;
         test_queries_s *test_query = test_queries;
 
-        query_s *qi = query_alloc();
+        query_s *qi  = query_alloc();
         query_s *qi2 = query_alloc();
 
         for (size_t k = 0; test_queries[k].query; k++) {
-                debug("========================================= TEST %zu "
+                trace("========================================= TEST %zu "
                       "===================================",
                       k);
                 test_query = &test_queries[k];
-                debug("%s", test_query->query);
-                debug("--------------------------------------------------------"
+                trace("%s", test_query->query);
+                trace("--------------------------------------------------------"
                       "------");
                 query_parse(qi, test_query->query, NULL);
                 print_query_info(qi);
@@ -127,7 +128,8 @@ char *test_query(void)
                         info("\t %zu: %s", i, dsa_string_get(qi->tables, i));
                         for (int j = 0; test_query->tables[j] != 0; j++) {
                                 if (0 == strcmp(dsa_string_get(qi->tables, i),
-                                                test_query->tables[j])) {
+                                                test_query->tables[j]))
+                                {
                                         found++;
                                         break;
                                 }
@@ -154,10 +156,10 @@ char *test_query(void)
                           "fingerprints differ");
 
                 for (ssize_t i = 0; i < dsa_len(qi->tables); i++) {
-                        debug("checking %zu", i);
-                        debug("checking qi table %s",
+                        trace("checking %zu", i);
+                        trace("checking qi table %s",
                               dsa_string_get(qi->tables, i));
-                        debug("checking qi2 table %s",
+                        trace("checking qi2 table %s",
                               dsa_string_get(qi2->tables, i));
                         mu_assert(strcmp(dsa_string_get(qi->tables, i),
                                          dsa_string_get(qi2->tables, i)) == 0,
@@ -176,50 +178,50 @@ char *test_query(void)
 
 char *test_index(void)
 {
-        int found;
+        int         found;
         const char *q;
 
         for (size_t i = 0; test_queries[i].query != NULL; i++) {
-                q = test_queries[i].query;
+                q     = test_queries[i].query;
                 found = find_sql(q, strlen(q));
 
-                debug("%zu -> pos: %d %c", i, found,
+                trace("%zu -> pos: %d %c", i, found,
                       found != -1 ? q[found] : '-');
         }
 
         const char *test = "Aquí no hay ni una sóla query....";
-        found = find_sql(test, strlen(test));
-        debug("pos: %d for: '%s': %c", found, test,
+        found            = find_sql(test, strlen(test));
+        trace("pos: %d for: '%s': %c", found, test,
               found != -1 ? test[found] : '-');
         mu_assert(found < 0, "No debería encontrar nada: %d", found);
 
         const char *test2 = "Aquí no hay un select y un insert query....";
-        found = find_sql(test2, strlen(test2));
-        debug("pos: %d for: '%s': %c", found, test2,
+        found             = find_sql(test2, strlen(test2));
+        trace("pos: %d for: '%s': %c", found, test2,
               found != -1 ? test2[found] : '-');
         mu_assert(found == 16, "Debería encontrar el select en la pos 15 : %d",
                   found);
 
         const char *test3 =
-            "Aquí no hay un selecty, pero si un insert query....";
+                "Aquí no hay un selecty, pero si un insert query....";
         found = find_sql(test3, strlen(test2));
-        debug("pos: %d for: '%s': %c", found, test3,
+        trace("pos: %d for: '%s': %c", found, test3,
               found != -1 ? test3[found] : '-');
         mu_assert(found == 36, "Debería encontrar el insert en la pos 36 : %d",
                   found);
 
         const char *test4 =
-            "Aquí no hay selectni insertuna updatesóla deletequery....";
+                "Aquí no hay selectni insertuna updatesóla deletequery....";
         found = find_sql(test4, strlen(test4));
-        debug("pos: %d for: '%s': %c", found, test4,
+        trace("pos: %d for: '%s': %c", found, test4,
               found != -1 ? test4[found] : '-');
         mu_assert(found < 0, "No debería encontrar nada: %d", found);
 
         const char *test5 =
-            "UPDATE \"Orders\" SET \"TotalAmount\"=557.24 WHERE "
-            "\"Orders\".\"OrderID\" = '01JQYMC0Y2HZ0314YY79M233AS'";
+                "UPDATE \"Orders\" SET \"TotalAmount\"=557.24 WHERE "
+                "\"Orders\".\"OrderID\" = '01JQYMC0Y2HZ0314YY79M233AS'";
         found = find_sql(test5, strlen(test5));
-        debug("pos: %d for: '%s': %c", found, test5,
+        trace("pos: %d for: '%s': %c", found, test5,
               found != -1 ? test5[found] : '-');
         mu_assert(found == 0, "debería encontrar update in pos 0 -> %d", found);
 

@@ -1,3 +1,6 @@
+#define DEBUG_HERE
+
+#include <async.h>
 #include <hiredis.h>
 #include <string.h>
 
@@ -5,31 +8,45 @@
 #include <core/macros.h>
 #include <core/memory.h>
 
-#include <dbcache/cache.h>
 #include <dbcache/generics.h>
 #include <dbcache/query.h>
 #include <dbcache/redis.h>
 #include <dbcache/redis_keys.h>
 
+#include <dbcache/cache.h>
 // -----------------------------------------------------------------
-// Helper functions definition
-/*
-static void cache_fill_data_from_redis(dynamic_string_array_s *sa,
-                                       const redisReply *r);
-*/
-static bool key_exists(cache_s *cache, const char *key);
+// Helper functions
+// -----------------------------------------------------------------
+static void clean_fingerprints_cb(redisAsyncContext *c, void *r, void *d);
+static void clean_queries_cb(redisAsyncContext *c, void *r, void *d);
 
-// =================================================================
-// exported functions in .h
-//
-cache_s *cache_new(const char *prefix, redisContext *redis)
+#ifndef DEBUG_HERE
+#define cache_redis_cb NULL
+#else
+#define cache_redis_cb debug_commands_cb
+static void debug_commands_cb(redisAsyncContext *c, void *r, void *d)
+{
+        (void)d;
+        redisReply *reply = r;
+        if (!reply) {
+                error("errstr: %s", c->errstr);
+                return;
+        }
+        trace("[REDIS ASYC] callback reply: %s", reply->str);
+}
+#endif
+
+// -----------------------------------------------------------------
+// Implementtion functions
+// -----------------------------------------------------------------
+cache_s *cache_new(const char *prefix, redisAsyncContext *redis)
 {
         cache_s *cache = 0;
 
         error_if(prefix == NULL, error, DBC_ERR_NULL_PTR);
         error_if(redis == NULL, error, DBC_ERR_NULL_PTR);
 
-        cache = ALLOC_INIT(cache_s, {.prefix = prefix, .redis = redis});
+        cache = ALLOC_INIT(cache_s, { .prefix = prefix, .redis = redis });
         error_if(cache == NULL, error, DBC_ERR_NOMEM);
 
         return cache;
@@ -41,87 +58,15 @@ error:
 
 void cache_free(cache_s *cache)
 {
-        if (!cache)
-                return;
+        if (!cache) return;
 
         ALLOC_FREE(cache);
-}
-
-/**
- * Returns whether a query is in the cache
- */
-bool cache_query_stored(cache_s *cache, const query_s *qi)
-{
-        error_if(cache == NULL, error, DBC_ERR_NULL_PTR);
-        error_if(cache->redis == NULL, error, DBC_ERR_NULL_PTR);
-        error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
-
-        KEY_FINGERPRINT(cache->key_fingerprint, cache->prefix, qi->fingerprint);
-        KEY_QUERY(cache->key_query, cache->key_fingerprint, qi->key);
-        return key_exists(cache, cache->key_query);
-
-error:
-        return false;
-}
-
-/**
- * Returns whether a fingerrint is in the cache. Even if there is no cached
- * queries stored...
- */
-bool cache_fingerprint_stored(cache_s *cache, const query_s *qi)
-{
-        error_if(cache == NULL, error, DBC_ERR_NULL_PTR);
-        error_if(cache->redis == NULL, error, DBC_ERR_NULL_PTR);
-        error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
-
-        KEY_FINGERPRINT(cache->key_fingerprint, cache->prefix, qi->fingerprint);
-        return key_exists(cache, cache->key_fingerprint);
-
-error:
-        return false;
-}
-
-/**
- * Load query cached data from redis. It returns only the "binary" data of the
- * query in a valid already created dynamic_string_array_s struct. It resets it
- * before...
- */
-bool cache_load(cache_s *cache, const query_s *qi, dynamic_string_s *s)
-{
-        redisReply *r = 0;
-
-        error_if(cache == NULL, error, DBC_ERR_NULL_PTR);
-        error_if(cache->redis == NULL, error, DBC_ERR_NULL_PTR);
-        error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
-        error_if(s == NULL, error, DBC_ERR_NULL_PTR);
-
-        KEY_FINGERPRINT(cache->key_fingerprint, cache->prefix, qi->fingerprint);
-        KEY_QUERY(cache->key_query, cache->key_fingerprint, qi->key);
-        REDIS_RUNCHECK(r, cache->redis, "HGET %s cache_data", cache->key_query);
-
-        if (0 == r->len) {
-                goto notcached;
-        }
-
-        ds_strncpy(s, r->str, r->len);
-
-        freeReplyObject(r);
-
-        return true;
-
-notcached:
-        freeReplyObject(r);
-
-error:
-        return false;
 }
 
 void cache_store_query(cache_s *cache, const query_s *qi,
                        const dynamic_string_s *stream,
                        const double duration_millis, const size_t ttl)
 {
-        redisReply *r = 0;
-
         error_if(cache == NULL, error, DBC_ERR_NULL_PTR);
         error_if(cache->redis == NULL, error, DBC_ERR_NULL_PTR);
         error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
@@ -132,65 +77,54 @@ void cache_store_query(cache_s *cache, const query_s *qi,
         KEY_FINGERPRINT(cache->key_fingerprint, cache->prefix, qi->fingerprint);
         KEY_QUERY(cache->key_query, cache->key_fingerprint, qi->key);
 
-        trace(
-            "[REDIS] HSET %s fingerprint %s duration %f sql %20s... cache_data "
-            "(binary data)",
-            cache->key_query, cache->key_fingerprint, duration_millis,
-            qi->query);
+        trace("[REDIS] HSET %s fingerprint %s duration %f sql %20s... cache_data "
+              "(binary data)",
+              cache->key_query, cache->key_fingerprint, duration_millis,
+              qi->query);
 
-        r = redisCommand(
-            cache->redis,
-            "HSET %s fingerprint %s duration %f sql %s cache_data %b",
-            cache->key_query, cache->key_fingerprint, duration_millis,
-            qi->query, ds_str(stream), ds_len(stream));
-        warn_if(r == NULL || r->type == REDIS_REPLY_ERROR,
-                "hset '%s' cache_data: %s", cache->key_query,
-                cache->redis->errstr);
-        freeReplyObject(r);
+        redisAsyncCommand(
+                cache->redis, cache_redis_cb, NULL,
+                "HSET %s fingerprint %s duration %f sql %s cache_data %b",
+                cache->key_query, cache->key_fingerprint, duration_millis,
+                qi->query, ds_str(stream), ds_len(stream));
 
         if (ttl > 0) {
-                REDIS_RUNCHECK(r, cache->redis, "EXPIRE %s %ld",
-                               cache->key_query, ttl);
-                freeReplyObject(r);
+                REDIS_ASYNC_RUNCHECK(cache->redis, cache_redis_cb, NULL,
+                                     "EXPIRE %s %ld", cache->key_query, ttl);
         }
 
         // Add query to list of query type
         KEY_QUERIES_IN_FINGERPRINT(cache->key_queries_in_fingerprint,
                                    cache->key_fingerprint);
-        REDIS_RUNCHECK(r, cache->redis, "SADD %s %s",
-                       cache->key_queries_in_fingerprint, cache->key_query);
-
-        debug("cache data saved....");
+        REDIS_ASYNC_RUNCHECK(cache->redis, cache_redis_cb, NULL, "SADD %s %s",
+                             cache->key_queries_in_fingerprint,
+                             cache->key_query);
 
 error:
-        freeReplyObject(r);
         return;
 }
 
 void cache_store_fingerprint(cache_s *cache, const query_s *qi)
 {
-        redisReply *r = 0;
-
         error_if(cache == NULL, error, DBC_ERR_NULL_PTR);
         error_if(cache->redis == NULL, error, DBC_ERR_NULL_PTR);
         error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
 
-        ssize_t i = 0;
+        ssize_t     i = 0;
         const char *s = 0;
 
         //  ------ Transaction for fingerprint key hash tag
         //  Adding fingerprint hash (it may already exist)
         KEY_FINGERPRINT(cache->key_fingerprint, cache->prefix, qi->fingerprint);
-        REDIS_RUNCHECK(r, cache->redis, "HSET %s type %s sql %s",
-                       cache->key_fingerprint, query_type_str(qi->type),
-                       qi->normalized);
-        freeReplyObject(r);
+        REDIS_ASYNC_RUNCHECK(cache->redis, cache_redis_cb, NULL,
+                             "HSET %s type %s sql %s", cache->key_fingerprint,
+                             query_type_str(qi->type), qi->normalized);
 
         KEY_FINGERPRINTS_IN_TYPE(cache->key_fingerprints_in_type, cache->prefix,
                                  query_type_str(qi->type));
-        REDIS_RUNCHECK(r, cache->redis, "SADD %s %s",
-                       cache->key_fingerprints_in_type, cache->key_fingerprint);
-        freeReplyObject(r);
+        REDIS_ASYNC_RUNCHECK(cache->redis, cache_redis_cb, NULL, "SADD %s %s",
+                             cache->key_fingerprints_in_type,
+                             cache->key_fingerprint);
 
         // if there is no table in the query we don't save anything
         if (dsa_len(qi->tables) > 0) {
@@ -198,36 +132,35 @@ void cache_store_fingerprint(cache_s *cache, const query_s *qi)
                 for (i = 0; i < dsa_len(qi->tables); i++) {
                         s = dsa_string_get(qi->tables, i);
                         KEY_FINGERPRINTS_IN_TABLE(
-                            cache->key_fingerprints_in_table, cache->prefix, s);
-                        REDIS_RUNCHECK(r, cache->redis, "SADD %s %s",
-                                       cache->key_fingerprints_in_table,
-                                       cache->key_fingerprint);
-                        freeReplyObject(r);
+                                cache->key_fingerprints_in_table, cache->prefix,
+                                s);
+                        REDIS_ASYNC_RUNCHECK(cache->redis, cache_redis_cb, NULL,
+                                             "SADD %s %s",
+                                             cache->key_fingerprints_in_table,
+                                             cache->key_fingerprint);
 
                         KEY_TABLES_LIST(cache->key_tables_list, cache->prefix);
-                        REDIS_RUNCHECK(r, cache->redis, "SADD %s %s",
-                                       cache->key_tables_list, s);
-                        freeReplyObject(r);
+                        REDIS_ASYNC_RUNCHECK(cache->redis, cache_redis_cb, NULL,
+                                             "SADD %s %s",
+                                             cache->key_tables_list, s);
 
                         KEY_TABLES_IN_FINGERPRINT(
-                            cache->key_tables_in_fingerprint,
-                            cache->key_fingerprint);
-                        REDIS_RUNCHECK(r, cache->redis, "SADD %s %s",
-                                       cache->key_tables_in_fingerprint, s);
-                        freeReplyObject(r);
+                                cache->key_tables_in_fingerprint,
+                                cache->key_fingerprint);
+                        REDIS_ASYNC_RUNCHECK(cache->redis, cache_redis_cb, NULL,
+                                             "SADD %s %s",
+                                             cache->key_tables_in_fingerprint,
+                                             s);
                 }
         }
 
 error:
-
         return;
 }
 
 // TODO: Añadir fingerprint "exception" list
 void cache_clean_for_table(cache_s *cache, const char *table_name)
 {
-        redisReply *r = 0;
-
         error_if(cache == NULL, error, DBC_ERR_NULL_PTR);
         error_if(cache->redis == NULL, error, DBC_ERR_NULL_PTR);
         error_if(table_name == NULL, error, DBC_ERR_NULL_PTR);
@@ -237,27 +170,8 @@ void cache_clean_for_table(cache_s *cache, const char *table_name)
         KEY_FINGERPRINTS_IN_TABLE(cache->key_fingerprints_in_table,
                                   cache->prefix, table_name);
 
-        /* Do not do it, otherewise only delete SELECT staments
-          // Only delete (invalidate cache) of select staments....
-          KEY_FINGERPRINTS_IN_TYPE(cache->key_fingerprints_in_type,
-          cache->prefix, query_type_str(QT_SELECT); REDIS_RUNCHECK(r,
-          cache->redis, "SINTER %s %s", cache->key_fingerprints_in_type,
-          cache->key_fingerprints_in_table);
-        */
-        // Delete all the queries of the fingerprint
-        REDIS_RUNCHECK(r, cache->redis, "SMEMBERS %s",
-                       cache->key_fingerprints_in_table);
-        if (r->elements == 0) {
-                trace("No fingerprint for table %s",
-                      cache->key_fingerprints_in_table);
-                freeReplyObject(r);
-                goto error;
-        }
-
-        for (size_t i = 0; i < r->elements; i++) {
-                cache_clean_for_fingerprint(cache, r->element[i]->str);
-        }
-        freeReplyObject(r);
+        REDIS_ASYNC_RUNCHECK(cache->redis, clean_fingerprints_cb, cache,
+                             "SMEMBERS %s", cache->key_fingerprints_in_table);
 
 error:
         return;
@@ -267,95 +181,98 @@ error:
 // limpiador cada X tiempo
 void cache_clean_for_fingerprint(cache_s *cache, const char *key_fingerprint)
 {
-        redisReply *r01 = 0;
-        redisReply *r02 = 0;
-        size_t i = 0;
-
         error_if(cache == NULL, error, DBC_ERR_NULL_PTR);
         error_if(cache->redis == NULL, error, DBC_ERR_NULL_PTR);
         error_if(key_fingerprint == NULL, error, DBC_ERR_NULL_PTR);
         error_if(key_fingerprint[0] == '\0', error, DBC_ERR_NULL_PTR);
 
-        debug("\tFingerprint to delete: %s", key_fingerprint);
+        trace("\tFingerprint to delete: %s", key_fingerprint);
 
         // get fingerprint
         /* KEY_FINGERPRINT(cache->key_fingerprint, cache->prefix,
          * key_fingerprint); */
         // get queries en fingerprint
         KEY_QUERIES_IN_FINGERPRINT(cache->key_queries_in_fingerprint,
-                                   cache->key_fingerprint);
-        REDIS_RUNCHECK(r01, cache->redis, "SMEMBERS %s",
-                       cache->key_queries_in_fingerprint);
-        if (r01->type != REDIS_REPLY_ARRAY && r01->elements == 0) {
-                warn("no queries saved for fingerprint %s (%s)",
-                     key_fingerprint, cache->key_queries_in_fingerprint);
-                freeReplyObject(r01);
-                goto out;
-        }
+                                   key_fingerprint);
+        REDIS_ASYNC_RUNCHECK(cache->redis, clean_queries_cb, cache,
+                             "SMEMBERS %s", cache->key_queries_in_fingerprint);
 
-        // delete queries
-        debug("going to delete %zu queries", r01->elements);
-        for (i = 0; i < r01->elements; i++) {
-                REDIS_RUNCHECK(r02, cache->redis, "DEL %s",
-                               r01->element[i]->str);
-                freeReplyObject(r02);
-        }
-        freeReplyObject(r01);
+        REDIS_ASYNC_RUNCHECK(cache->redis, cache_redis_cb, NULL, "DEL %s",
+                             cache->key_queries_in_fingerprint);
 
-        // delete fingerprint queries list
-        REDIS_RUNCHECK(r01, cache->redis, "DEL %s",
-                       cache->key_queries_in_fingerprint);
-        freeReplyObject(r01);
-
-out:
 error:
         return;
 }
 
 void cache_clean_query(cache_s *cache, const query_s *qi)
 {
-        redisReply *r = 0;
-
         error_if(cache == NULL, error, DBC_ERR_NULL_PTR);
         error_if(cache->redis == NULL, error, DBC_ERR_NULL_PTR);
         error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
 
         // ------ Transaction for normalized key hash tag
         KEY_FINGERPRINT(cache->key_fingerprint, cache->prefix, qi->fingerprint);
-        KEY_QUERY(cache->key_query, cache->key_fingerprint, qi->key);
 
-        REDIS_RUNCHECK(r, cache->redis, "DEL %s", cache->key_query);
-        freeReplyObject(r);
+        KEY_QUERY(cache->key_query, cache->key_fingerprint, qi->key);
+        REDIS_ASYNC_RUNCHECK(cache->redis, cache_redis_cb, NULL, "DEL %s",
+                             cache->key_query);
 
         // fingerprint list
         KEY_QUERIES_IN_FINGERPRINT(cache->key_queries_in_fingerprint,
                                    cache->key_fingerprint);
-        REDIS_RUNCHECK(r, cache->redis, "SREM %s %s",
-                       cache->key_queries_in_fingerprint, cache->key_query);
-        freeReplyObject(r);
+        REDIS_ASYNC_RUNCHECK(cache->redis, cache_redis_cb, NULL, "SREM %s %s",
+                             cache->key_queries_in_fingerprint,
+                             cache->key_query);
 
 error:
         return;
 }
 
-static bool key_exists(cache_s *cache, const char *key)
+// -----------------------------------------------------------------
+// Helper functions
+// -----------------------------------------------------------------
+static void clean_fingerprints_cb(redisAsyncContext *c, void *reply,
+                                  void *privdata)
 {
-        redisReply *r = 0;
-        bool cached = false;
-
-        error_if(!cache, error, DBC_ERR_NULL_PTR);
-        error_if(cache->redis == NULL, error, DBC_ERR_NULL_PTR);
-        error_if(!key, error, DBC_ERR_NULL_PTR);
-
-        REDIS_RUNCHECK(r, cache->redis, "EXISTS %s", key);
-        if (r->integer > 0) {
-                cached = true;
+        cache_s    *cache = privdata;
+        redisReply *r     = reply;
+        if (r == NULL) {
+                const char *msg = c->errstr ? c->errstr : "Unknown error";
+                error("cleanning fingerprint: %s", msg);
+                return;
         }
 
-        freeReplyObject(r);
+        if (r->elements == 0) {
+                debug("No fingerprints for table %s",
+                      cache->key_fingerprints_in_table);
+                return;
+        }
 
-        return cached;
+        for (size_t i = 0; i < r->elements; i++) {
+                cache_clean_for_fingerprint(cache, r->element[i]->str);
+        }
+}
 
-error:
-        return false;
+static void clean_queries_cb(redisAsyncContext *c, void *reply, void *privdata)
+{
+        cache_s    *cache = privdata;
+        redisReply *r     = reply;
+        if (r == NULL) {
+                const char *msg = c->errstr ? c->errstr : "Unknown error";
+                error("cleanning queries for fingerprint: %s", msg);
+                return;
+        }
+
+        if (r->elements == 0) {
+                debug("No queries for fingerprint %s",
+                      cache->key_fingerprints_in_table);
+                return;
+        }
+
+        debug("fingerprint: %s will delete %zu queries", cache->key_fingerprint,
+              r->elements);
+        for (size_t i = 0; i < r->elements; i++) {
+                REDIS_ASYNC_RUNCHECK(cache->redis, cache_redis_cb, NULL,
+                                     "DEL %s", r->element[i]->str);
+        }
 }

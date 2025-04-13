@@ -1,3 +1,5 @@
+//#define DEBUG_HERE
+
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <signal.h>
@@ -17,8 +19,6 @@
 #include <dbcache/proxy.h>
 #include <dbcache/redis.h>
 
-// TODO: Modificar toda esta lógica para hacerlo asíncrono!!
-
 static void accept_cb(struct evconnlistener *listener, evutil_socket_t fd,
                       struct sockaddr *addr, int len, void *ptr);
 static void client_read_cb(struct bufferevent *bev, void *ctx);
@@ -32,32 +32,33 @@ static void free_dbp(void *ctx);
 
 void proxy_serve(config_s *cfg)
 {
-        struct sockaddr_in sin;
-        struct event *se_sigint;
-        struct event *se_sigterm;
+        struct sockaddr_in     sin;
+        struct event          *se_sigint;
+        struct event          *se_sigterm;
         struct evconnlistener *listener;
-        struct event_base *base;
+        struct event_base     *base;
 
         error_if(cfg == NULL, error, DBC_ERR_NOMEM);
-
-        proxy_s proxy = {.last_conn = -1, .live_conns = 0, .cfg = cfg};
 
         base = event_base_new();
         error_if(base == NULL, error, "cannot create event base");
 
-        memset(&sin, 0, sizeof(sin));
-        sin.sin_family = AF_INET;
-        sin.sin_addr.s_addr = htonl(INADDR_ANY);
-        sin.sin_port = htons(cfg->proxy.listen_port);
+        proxy_s proxy = {
+                .last_conn = -1, .live_conns = 0, .cfg = cfg, .evbase = base
+        };
 
-        listener =
-            evconnlistener_new_bind(base, accept_cb, (void *)&proxy,
-                                    LEV_OPT_CLOSE_ON_FREE | LEV_OPT_REUSEABLE,
-                                    -1, (struct sockaddr *)&sin, sizeof(sin));
+        memset(&sin, 0, sizeof(sin));
+        sin.sin_family      = AF_INET;
+        sin.sin_addr.s_addr = htonl(INADDR_ANY);
+        sin.sin_port        = htons(cfg->proxy.listen_port);
+
+        listener = evconnlistener_new_bind(
+                base, accept_cb, (void *)&proxy,
+                LEV_OPT_CLOSE_ON_FREE | LEV_OPT_REUSEABLE, -1,
+                (struct sockaddr *)&sin, sizeof(sin));
         error_if(listener == NULL, error, "Cannot bind callback to event");
 
-        // TODO: Crear otro listener en otro puerto para gestión.. reload conf
-        // (por ejemplo)
+        // TODO: Crear otro listener en otro puerto para reload callbacks
 
         //  Add signals to die gracefully
         se_sigint = evsignal_new(base, SIGINT, signal_cb, (void *)base);
@@ -96,12 +97,12 @@ static void accept_cb(struct evconnlistener *listener, evutil_socket_t fd,
         struct event_base *base = evconnlistener_get_base(listener);
 
         struct bufferevent *client_bev =
-            bufferevent_socket_new(base, fd, BEV_OPT_CLOSE_ON_FREE);
+                bufferevent_socket_new(base, fd, BEV_OPT_CLOSE_ON_FREE);
         error_if(client_bev == NULL, error,
                  "Cannot create client buffer event");
 
         struct bufferevent *server_bev =
-            bufferevent_socket_new(base, -1, BEV_OPT_CLOSE_ON_FREE);
+                bufferevent_socket_new(base, -1, BEV_OPT_CLOSE_ON_FREE);
         error_if(server_bev == NULL, error,
                  "Cannot create server buffer event");
 
@@ -122,14 +123,14 @@ static void accept_cb(struct evconnlistener *listener, evutil_socket_t fd,
         // Connecting to server
         struct sockaddr_in server_addr;
         memset(&server_addr, 0, sizeof(server_addr));
-        server_addr.sin_family = AF_INET;
+        server_addr.sin_family      = AF_INET;
         server_addr.sin_addr.s_addr = inet_addr(proxy->cfg->proxy.remote_host);
-        server_addr.sin_port = htons(proxy->cfg->proxy.remote_port);
+        server_addr.sin_port        = htons(proxy->cfg->proxy.remote_port);
         bufferevent_socket_connect(server_bev, (struct sockaddr *)&server_addr,
                                    sizeof(server_addr));
 
         // All done
-        debug("New connection %d created!", db->net.conn_id);
+        trace("New connection %d created!", db->net.conn_id);
 
 error:
         return;
@@ -137,8 +138,8 @@ error:
 
 static void client_read_cb(struct bufferevent *bev, void *ctx)
 {
-        db_s *db = ctx;
-        char buffer[PROXY_BUFFER_SIZE + 1];
+        db_s  *db = ctx;
+        char   buffer[PROXY_BUFFER_SIZE + 1];
         size_t n;
 
         while ((n = bufferevent_read(bev, buffer, PROXY_BUFFER_SIZE)) > 0) {
@@ -163,7 +164,7 @@ static void client_event_cb(struct bufferevent *bev, short events, void *ctx)
                 bufferevent_free(bev);
 
         } else if (events & BEV_EVENT_EOF) {
-                debug("Closing connection to client");
+                trace("Closing connection to client");
                 free_dbp(ctx);
 
                 // Free the bufferevent structures
@@ -175,8 +176,8 @@ static void client_event_cb(struct bufferevent *bev, short events, void *ctx)
 
 static void server_read_cb(struct bufferevent *bev, void *ctx)
 {
-        db_s *db = ctx;
-        char buffer[PROXY_BUFFER_SIZE + 1];
+        db_s  *db = ctx;
+        char   buffer[PROXY_BUFFER_SIZE + 1];
         size_t n;
         while ((n = bufferevent_read(bev, buffer, PROXY_BUFFER_SIZE)) > 0) {
                 debug("conn_id %d: reading %zu bytes from client",
@@ -199,7 +200,7 @@ static void server_event_cb(struct bufferevent *bev, short events, void *ctx)
                 bufferevent_free(bev);
 
         } else if (events & BEV_EVENT_EOF) {
-                debug("Closing connection to server");
+                trace("Closing connection to server");
                 // There is no way to fint if it was released, so....
                 // free_dbp(ctx);
 
@@ -215,9 +216,9 @@ void signal_cb(evutil_socket_t sig, short events, void *user_data)
         UNUSED(sig);
         UNUSED(events);
 
-        int seconds = 1;
-        struct event_base *base = user_data;
-        struct timeval delay = {seconds, 0};
+        int                seconds = 1;
+        struct event_base *base    = user_data;
+        struct timeval     delay   = { seconds, 0 };
 
         info("Caught an interrupt signal; exiting cleanly in %d seconds.",
              seconds);

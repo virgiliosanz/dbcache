@@ -1,3 +1,5 @@
+#define DEBUG_HERE
+
 #include <fcntl.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -18,19 +20,19 @@
 #include <dbcache/web.h>
 
 static const char *methods[] = {
-    "GET",     "POST",  "HEAD",    "PUT",   "DELETE",
-    "OPTIONS", "TRACE", "CONNECT", "PATCH", "Unknown",
+        "GET",     "POST",  "HEAD",    "PUT",   "DELETE",
+        "OPTIONS", "TRACE", "CONNECT", "PATCH", "Unknown",
 };
 
 static const struct table_entry {
         const char *extension;
         const char *content_type;
 } content_type_table[] = {
-    {"js", "text/javascript"},  {"css", "text/css"},
-    {"png", "image/png"},       {"jpeg", "image/jpeg"},
-    {"gif", "image/gif"},       {"jpg", "image/jpeg"},
-    {"html", "text/html"},      {"txt", "text/plain"},
-    {"pdf", "application/pdf"}, {NULL, NULL},
+        { "js", "text/javascript" },  { "css", "text/css" },
+        { "png", "image/png" },       { "jpeg", "image/jpeg" },
+        { "gif", "image/gif" },       { "jpg", "image/jpeg" },
+        { "html", "text/html" },      { "txt", "text/plain" },
+        { "pdf", "application/pdf" }, { NULL, NULL },
 };
 
 // -------------------------------------------------------------
@@ -38,36 +40,30 @@ static const struct table_entry {
 // -------------------------------------------------------------
 static const char *content_type(const char *path);
 static const char *get_method(const enum evhttp_cmd_type type);
-static bool http_sendfile(web_s *web, const char *path,
-                          struct evhttp_request *req);
+static bool        http_sendfile(web_s *web, const char *path,
+                                 struct evhttp_request *req);
 
 // ------------------------------------------------------------
 // Implementation functions
 // ------------------------------------------------------------
 web_s *web_new(const config_s *cfg)
 {
-        web_s *web = 0;
+        web_s        *web   = 0;
         redisContext *redis = 0;
         error_if(NULL == cfg, error, DBC_ERR_NULL_PTR);
 
         redis = redis_new(&cfg->redis);
         error_if(NULL == redis, error, DBC_ERR_NOMEM);
 
-        web = ALLOC_INIT(web_s,
-                         {.web_cfg = &cfg->web,
-                          .redis = redis,
-                          .mon = monitor_new(cfg->redis.key_prefix, redis),
-                          .cache = cache_new(cfg->redis.key_prefix, redis)});
-        error_if(!web->mon, error, DBC_ERR_NOMEM);
-        error_if(!web->cache, error, DBC_ERR_NOMEM);
+        web = ALLOC_INIT(web_s, { .web_cfg = &cfg->web, .redis = redis });
 
-        web->lua->session = lua_web_session_alloc(web->cache, web->mon);
+        web->lua->session = lua_web_session_alloc();
         error_if(!web->lua->session, error, DBC_ERR_NOMEM);
 
         // If we are in debug mode reload scripts on each request....
         // If not just once...
 #ifdef NDEBUG
-        lua_load_webentry(web->lua, cfg->web.lua_index);
+        lua_load_webentry(web->lua->L, cfg->web.lua_index);
 #endif
 
         return web;
@@ -84,8 +80,6 @@ void web_free(web_s *web)
         redisFree(web->redis);
         lua_close(web->lua->L);
 
-        monitor_free(web->mon);
-        cache_free(web->cache);
         lua_web_session_free(web->lua->session);
 
         ALLOC_FREE(web);
@@ -96,7 +90,6 @@ error:
 
 bool web_request(web_s *web, const char *path, struct evhttp_request *req)
 {
-
         error_if(NULL == web, error, DBC_ERR_NULL_PTR);
         error_if(NULL == path, error, DBC_ERR_NULL_PTR);
         error_if(NULL == req, error, DBC_ERR_NULL_PTR);
@@ -109,6 +102,7 @@ bool web_request(web_s *web, const char *path, struct evhttp_request *req)
                 return true;
         }
 
+        trace("calling lua index...");
         lua_load_webentry(web->lua->L, web->web_cfg->lua_index);
 
         return lua_http_request(web, req, get_method(type), path);
@@ -123,11 +117,10 @@ error:
 static bool http_sendfile(web_s *web, const char *path,
                           struct evhttp_request *req)
 {
-
-        struct evbuffer *evb = 0;
-        char whole_path[MAX_URL_PATH] = {0};
-        struct stat st;
-        int fd = -1;
+        struct evbuffer *evb                      = 0;
+        char             whole_path[MAX_URL_PATH] = { 0 };
+        struct stat      st;
+        int              fd = -1;
 
         /* This holds the content we're sending. */
         evb = evbuffer_new();
@@ -135,7 +128,7 @@ static bool http_sendfile(web_s *web, const char *path,
         /* len = strlen(decoded_path) + strlen(h->web_cfg->docroot) + 2; */
         evutil_snprintf(whole_path, MAX_URL_PATH, "%s/%s",
                         web->web_cfg->docroot, path);
-        debug("whole path: %s", whole_path);
+        trace("whole path: %s", whole_path);
 
         if (stat(whole_path, &st) < 0) {
                 return 0;
@@ -168,18 +161,16 @@ static bool http_sendfile(web_s *web, const char *path,
         return true;
 
 error:
-        if (fd >= 0)
-                close(fd);
+        if (fd >= 0) close(fd);
 
-        if (evb)
-                evbuffer_free(evb);
+        if (evb) evbuffer_free(evb);
 
         return false;
 }
 
 static const char *content_type(const char *path)
 {
-        const char *last_period, *extension;
+        const char               *last_period, *extension;
         const struct table_entry *ent;
 
         last_period = strrchr(path, '.');

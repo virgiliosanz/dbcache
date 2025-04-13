@@ -1,3 +1,4 @@
+//#define DEBUG_HERE
 
 #include <ctype.h>
 #include <string.h>
@@ -88,7 +89,7 @@ static const char *PG_TABLES = "pg_type"
 #define SEP_S "--------------------------- %s --------------------------"
 
 typedef struct pgsql_data {
-  query_s *qi;
+        query_s *qi;
 } pg_data_s;
 
 /**
@@ -96,7 +97,7 @@ typedef struct pgsql_data {
  * it looks for: select, insert, update, delete, create, alter and drop
  * returns position on buffer or -1 if nothing found.
  */
-static int pgsql_find_sql(const char *buff, size_t len);
+static int  pgsql_find_sql(const char *buff, size_t len);
 static bool pgsql_is_internal(const query_s *qi);
 
 // ======================= Interface implementation =====================
@@ -104,162 +105,166 @@ static bool pgsql_is_internal(const query_s *qi);
  * check if table list is not empty and does not contan reserved tables by
  * postgres
  */
-bool pgsql_alloc(db_s *db) {
-  pg_data_s *pg = 0;
+bool pgsql_alloc(db_s *db)
+{
+        pg_data_s *pg = 0;
 
-  error_if(db == NULL, error, "protocol struct is empty");
-  error_if(db->cache == NULL, error, "no cache object created");
+        error_if(db == NULL, error, "protocol struct is empty");
+        error_if(db->cache == NULL, error, "no cache object created");
 
-  pg = ALLOC_INIT(pg_data_s, {.qi = query_alloc()});
-  error_if(pg == NULL, error, "No memory");
-  error_if(pg->qi == NULL, error, "No memory");
+        pg = ALLOC_INIT(pg_data_s, { .qi = query_alloc() });
+        error_if(pg == NULL, error, "No memory");
+        error_if(pg->qi == NULL, error, "No memory");
 
-  db->impl.db_data = pg;
-  db->impl.free_db_data = pgsql_free;
-  db->impl.client_req = pgsql_client_req;
-  db->impl.server_req = pgsql_server_req;
+        db->impl.db_data      = pg;
+        db->impl.free_db_data = pgsql_free;
+        db->impl.client_req   = pgsql_client_req;
+        db->impl.server_req   = pgsql_server_req;
 
-  return true;
-
-error:
-  if (pg)
-    free(pg);
-  return false;
-}
-
-void pgsql_free(db_s *db) {
-  error_if(db == NULL, error, "dbp is empty");
-  error_if(db->impl.db_data == NULL, error, "db data is empty");
-
-  pg_data_s *pg = db->impl.db_data;
-  query_free(pg->qi);
-
-  ALLOC_FREE(pg);
+        return true;
 
 error:
-  return;
+        if (pg) free(pg);
+        return false;
 }
 
-void pgsql_client_req(db_s *db, const char *buff, size_t n) {
-  pg_data_s *pg = db->impl.db_data;
-  char sql[BEV_BUFFER_SIZE] = {0};
+void pgsql_free(db_s *db)
+{
+        error_if(db == NULL, error, "dbp is empty");
+        error_if(db->impl.db_data == NULL, error, "db data is empty");
 
-  debug(SEP_S, "FROM CLIENT");
-  debug_hexdump((uint8_t *)buff, n, 16);
-  debug(SEP_S, "-----------");
+        pg_data_s *pg = db->impl.db_data;
+        query_free(pg->qi);
 
-  // Look for sql in the network stream
-  int found = pgsql_find_sql(buff, n);
-  if (found != -1) {
-    strcpy(sql, &buff[found]);
-    query_parse(pg->qi, sql, NULL);
-    pg->qi->is_db_internal = pgsql_is_internal(pg->qi);
-    trace("SQL (%s): %s", pg->qi->is_db_internal ? "Y" : "N", sql);
-  }
+        ALLOC_FREE(pg);
 
-  db_client_request(db, buff, n, (found != -1), pg->qi);
+error:
+        return;
 }
 
-void pgsql_server_req(db_s *db, const char *buff, size_t n) {
-  debug(SEP_S, "FROM SERVER");
-  debug_hexdump((uint8_t *)buff, n, 16);
-  debug(SEP_S, "-----------");
+void pgsql_client_req(db_s *db, const char *buff, size_t n)
+{
+        pg_data_s *pg                   = db->impl.db_data;
+        char       sql[BEV_BUFFER_SIZE] = { 0 };
 
-  db_server_request(db, buff, n);
+        debug(SEP_S, "FROM CLIENT");
+        debug_hexdump((uint8_t *)buff, n, 16);
+        debug(SEP_S, "-----------");
+
+        // Look for sql in the network stream
+        int found = pgsql_find_sql(buff, n);
+        if (found != -1) {
+                strcpy(sql, &buff[found]);
+                query_parse(pg->qi, sql, NULL);
+                pg->qi->is_db_internal = pgsql_is_internal(pg->qi);
+                trace("Internal: %s: %s", pg->qi->is_db_internal ? "Y" : "N",
+                      sql);
+        }
+
+        db_client_request(db, buff, n, (found != -1), pg->qi);
+}
+
+void pgsql_server_req(db_s *db, const char *buff, size_t n)
+{
+        debug(SEP_S, "FROM SERVER");
+        debug_hexdump((uint8_t *)buff, n, 16);
+        debug(SEP_S, "-----------");
+
+        db_server_request(db, buff, n);
 }
 
 //--------------------------------------------------------
 // Helper functions
 //--------------------------------------------------------
-static bool pgsql_is_internal(const query_s *qi) {
+static bool pgsql_is_internal(const query_s *qi)
+{
+        size_t n = dsa_len(qi->tables);
+        // if no tables are comming it is an internal call... most probably
+        if (n == 0) return true;
 
-  size_t n = dsa_len(qi->tables);
-  // if no tables are comming it is an internal call... most probably
-  if (n == 0)
-    return true;
-
-  for (size_t i = 0; i < n; i++) {
-    if (strstr(PG_TABLES, dsa_string_get(qi->tables, i)) != NULL) {
-      return true;
-    }
-  }
-  return false;
+        for (size_t i = 0; i < n; i++) {
+                if (strstr(PG_TABLES, dsa_string_get(qi->tables, i)) != NULL) {
+                        return true;
+                }
+        }
+        return false;
 }
 
-static int pgsql_find_sql(const char *buff, size_t len) {
-  error_if(!buff, error, DBC_ERR_NULL_PTR);
-  const char SQLS[7][7] = {{'s', 'e', 'l', 'e', 'c', 't', ' '},
-                           {'i', 'n', 's', 'e', 'r', 't', ' '},
-                           {'u', 'p', 'd', 'a', 't', 'e', ' '},
-                           {'d', 'e', 'l', 'e', 't', 'e', ' '},
-                           {'c', 'r', 'e', 'a', 't', 'e', ' '},
-                           {'a', 'l', 't', 'e', 'r', ' '},
-                           {'d', 'r', 'o', 'p', ' '}};
+static int pgsql_find_sql(const char *buff, size_t len)
+{
+        error_if(!buff, error, DBC_ERR_NULL_PTR);
+        const char SQLS[7][7] = { { 's', 'e', 'l', 'e', 'c', 't', ' ' },
+                                  { 'i', 'n', 's', 'e', 'r', 't', ' ' },
+                                  { 'u', 'p', 'd', 'a', 't', 'e', ' ' },
+                                  { 'd', 'e', 'l', 'e', 't', 'e', ' ' },
+                                  { 'c', 'r', 'e', 'a', 't', 'e', ' ' },
+                                  { 'a', 'l', 't', 'e', 'r', ' ' },
+                                  { 'd', 'r', 'o', 'p', ' ' } };
 
-  int i = 0;
-  int j = -1;
+        int i = 0;
+        int j = -1;
 
-  int new_j;
-  char c;
-  for (size_t pos = 0; pos < len; pos++) {
-    new_j = j + 1;
-    c = tolower(buff[pos]);
+        int  new_j;
+        char c;
+        for (size_t pos = 0; pos < len; pos++) {
+                new_j = j + 1;
+                c     = tolower(buff[pos]);
 
-    // debug("i: %d j: %d pos: %c", i, j, c);
+                debug("i: %d j: %d pos: %c", i, j, c);
 
-    if (new_j == 0) {
-      // At the beggining look for the first letter
-      switch (c) {
-      case 's': // select
-        i = 0;
-        j = new_j;
-        break;
-      case 'i': // insert
-        i = 1;
-        j = new_j;
-        break;
-      case 'u': // update
-        i = 2;
-        j = new_j;
-        break;
-      case 'd': // delete / drop
-        i = 3;
-        j = new_j;
-        break;
-      case 'c': // create
-        i = 4;
-        j = new_j;
-        break;
-      case 'a': // alter
-        i = 5;
-        j = new_j;
-        break;
-      }
-    } else {
-      // manage the case for drop/delete
-      if (i == 3 && j == 0 && (c == 'r')) {
-        i = 6;
-        j = 1;
-      } else {
-        // If we are in a particular stmt look for next
-        if (c == SQLS[i][new_j]) {
-          // If found update position
-          j = new_j;
-        } else {
-          // If not reset
-          i = 0;
-          j = -1;
+                if (new_j == 0) {
+                        // At the beggining look for the first letter
+                        switch (c) {
+                        case 's': // select
+                                i = 0;
+                                j = new_j;
+                                break;
+                        case 'i': // insert
+                                i = 1;
+                                j = new_j;
+                                break;
+                        case 'u': // update
+                                i = 2;
+                                j = new_j;
+                                break;
+                        case 'd': // delete / drop
+                                i = 3;
+                                j = new_j;
+                                break;
+                        case 'c': // create
+                                i = 4;
+                                j = new_j;
+                                break;
+                        case 'a': // alter
+                                i = 5;
+                                j = new_j;
+                                break;
+                        }
+                } else {
+                        // manage the case for drop/delete
+                        if (i == 3 && j == 0 && (c == 'r')) {
+                                i = 6;
+                                j = 1;
+                        } else {
+                                // If we are in a particular stmt look for next
+                                if (c == SQLS[i][new_j]) {
+                                        // If found update position
+                                        j = new_j;
+                                } else {
+                                        // If not reset
+                                        i = 0;
+                                        j = -1;
+                                }
+
+                                // If there is an space we have finished
+                                if (j != -1 && SQLS[i][j] == ' ') {
+                                        /* return i; */
+                                        return pos - j;
+                                }
+                        }
+                }
         }
-
-        // If there is an space we have finished
-        if (j != -1 && SQLS[i][j] == ' ') {
-          /* return i; */
-          return pos - j;
-        }
-      }
-    }
-  }
 
 error:
-  return -1;
+        return -1;
 }

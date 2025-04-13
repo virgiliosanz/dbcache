@@ -1,3 +1,5 @@
+//#define DEBUG_HERE
+
 #include <dirent.h>
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -23,7 +25,7 @@
 
 typedef struct httd {
         struct event_base *base;
-        web_s *web;
+        web_s             *web;
 } http_s;
 
 // -------------------------------------------------------------
@@ -37,14 +39,13 @@ static void http_handler_cb(struct evhttp_request *req, void *arg);
 // -------------------------------------------------------------
 void httpd_serve(const config_s *cfg)
 {
-
-        struct event_config *evcfg = 0;
-        struct event_base *base = 0;
-        struct evhttp *evhttp = 0;
+        struct event_config        *evcfg  = 0;
+        struct event_base          *base   = 0;
+        struct evhttp              *evhttp = 0;
         struct evhttp_bound_socket *handle = 0;
-        struct event *term = 0;
-        web_s *web = 0;
-        int ret = 0;
+        struct event               *term   = 0;
+        web_s                      *web    = 0;
+        int                         ret    = 0;
 
         error_if(signal(SIGPIPE, SIG_IGN) == SIG_ERR, error,
                  "creating signals....");
@@ -52,7 +53,7 @@ void httpd_serve(const config_s *cfg)
         setbuf(stderr, NULL);
 
         evcfg = event_config_new();
-        base = event_base_new_with_config(evcfg);
+        base  = event_base_new_with_config(evcfg);
         error_if(!base, error, "cannot create an event_base...");
 
         event_config_free(evcfg);
@@ -63,8 +64,8 @@ void httpd_serve(const config_s *cfg)
 
         // Valid methods: GET & POST
         evhttp_set_allowed_methods(evhttp, EVHTTP_REQ_GET | EVHTTP_REQ_POST |
-                                               EVHTTP_REQ_PUT |
-                                               EVHTTP_REQ_DELETE);
+                                                   EVHTTP_REQ_PUT |
+                                                   EVHTTP_REQ_DELETE);
 
         web = web_new(cfg);
         error_if(NULL == web, error, DBC_ERR_NOMEM);
@@ -79,8 +80,8 @@ void httpd_serve(const config_s *cfg)
         error_if(!handle, error, "caould not bind %s:%d...",
                  cfg->web.listen_addr, cfg->web.port);
 
-        http_s http = {.base = base, .web = web};
-        term = evsignal_new(base, SIGINT, do_term, &http);
+        http_s http = { .base = base, .web = web };
+        term        = evsignal_new(base, SIGINT, do_term, &http);
         error_if(!term, error, "creating term signal...");
 
         ret = event_add(term, NULL);
@@ -89,16 +90,11 @@ void httpd_serve(const config_s *cfg)
         event_base_dispatch(base);
 
 error:
-        if (evcfg)
-                event_config_free(evcfg);
-        if (evhttp)
-                evhttp_free(evhttp);
-        if (term)
-                event_free(term);
-        if (base)
-                event_base_free(base);
-        if (web)
-                web_free(web);
+        if (evcfg) event_config_free(evcfg);
+        if (evhttp) evhttp_free(evhttp);
+        if (term) event_free(term);
+        if (base) event_base_free(base);
+        if (web) web_free(web);
 
         libevent_global_shutdown();
         return;
@@ -124,19 +120,19 @@ static void do_term(int sig, short events, void *arg)
 static void http_handler_cb(struct evhttp_request *req, void *arg)
 {
         struct evhttp_uri *decoded = NULL;
-        const char *path;
-        char *decoded_path = 0;
-        web_s *web = arg;
+        const char        *path;
+        char              *decoded_path = 0;
+        web_s             *web          = arg;
 
         const char *uri = evhttp_request_get_uri(req);
         /* size_t len = 0; */
 
-        trace("Got a request for <%s>\n", uri);
+        debug("Got a request for <%s>\n", uri);
 
         /* Decode the URI */
         decoded = evhttp_uri_parse(uri);
         if (!decoded) {
-                trace("It's not a good URI. Sending BADREQUEST\n");
+                debug("It's not a good URI. Sending BADREQUEST\n");
                 evhttp_send_error(req, HTTP_BADREQUEST, 0);
                 return;
         }
@@ -169,9 +165,7 @@ error:
         evhttp_send_error(req, HTTP_NOTFOUND, NULL);
 
 done:
-        if (decoded)
-                evhttp_uri_free(decoded);
+        if (decoded) evhttp_uri_free(decoded);
 
-        if (decoded_path)
-                free(decoded_path);
+        if (decoded_path) free(decoded_path);
 }

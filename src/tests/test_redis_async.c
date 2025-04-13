@@ -1,4 +1,6 @@
 #undef NDEBUG
+#define DEBUG_HERE
+
 #include <signal.h>
 #include <stdio.h>
 
@@ -18,7 +20,7 @@ static void getCallback(redisAsyncContext *c, void *r, void *privdata)
                 error("errstr: %s\n", c->errstr);
                 return;
         }
-        debug("argv[%s]: %s\n", (char *)privdata, reply->str);
+        trace("argv[%s]: %s\n", (char *)privdata, reply->str);
 }
 
 static void closeConnectionCallback(redisAsyncContext *c, void *r,
@@ -31,7 +33,7 @@ static void closeConnectionCallback(redisAsyncContext *c, void *r,
                 error("errstr: %s\n", c->errstr);
                 return;
         }
-        debug("reply: %s\n", reply->str);
+        trace("reply: %s\n", reply->str);
 
         redisAsyncDisconnect(c);
 }
@@ -42,7 +44,7 @@ static void connectCallback(const redisAsyncContext *c, int status)
                 printf("Error: %s\n", c->errstr);
                 return;
         }
-        debug("Connected...\n");
+        trace("Connected...\n");
 }
 
 static void disconnectCallback(const redisAsyncContext *c, int status)
@@ -51,18 +53,27 @@ static void disconnectCallback(const redisAsyncContext *c, int status)
                 printf("Error: %s\n", c->errstr);
                 return;
         }
-        debug("Disconnected...\n");
+        trace("Disconnected...\n");
+}
+static void checkLocalVars(redisAsyncContext *c, void *r, void *privdata)
+{
+        redisReply *reply = r;
+        if (!reply) {
+                error("errstr: %s\n", c->errstr);
+                return;
+        }
+        trace("get key: %s local var: %s", reply->str, (char *)privdata);
 }
 
 char *test_newconnection(void)
 {
         signal(SIGPIPE, SIG_IGN);
 
-        struct event_base *base = event_base_new();
-        redisOptions options = {0};
+        struct event_base *base    = event_base_new();
+        redisOptions       options = { 0 };
         REDIS_OPTIONS_SET_TCP(&options, "127.0.0.1", 6379);
-        struct timeval tv = {0};
-        tv.tv_sec = 1;
+        struct timeval tv       = { 0 };
+        tv.tv_sec               = 1;
         options.connect_timeout = &tv;
 
         c = redisAsyncConnectWithOptions(&options);
@@ -71,11 +82,17 @@ char *test_newconnection(void)
         redisLibeventAttach(c, base);
         redisAsyncSetConnectCallback(c, connectCallback);
         redisAsyncSetDisconnectCallback(c, disconnectCallback);
+
         redisAsyncCommand(c, NULL, NULL, "SET key %s", "hola");
         redisAsyncCommand(c, getCallback, (char *)"end-1", "GET key");
 
-        redisAsyncCommand(c, closeConnectionCallback, 0, "ping");
+        char prueba[50] = { 0 };
+        for (int i = 0; i < 1000; i++) {
+                sprintf(prueba, "Hola Amigo %d!", i);
+                redisAsyncCommand(c, checkLocalVars, prueba, "GET key");
+        }
 
+        redisAsyncCommand(c, closeConnectionCallback, 0, "ping");
         event_base_dispatch(base);
         event_base_free(base);
 

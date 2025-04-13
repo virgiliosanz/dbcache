@@ -1,4 +1,5 @@
-#include "generics.h"
+//#define DEBUG_HERE
+
 #include <string.h>
 #include <sys/stat.h>
 
@@ -13,6 +14,7 @@
 #include <dbcache/cache.h>
 #include <dbcache/config.h>
 #include <dbcache/db.h>
+#include <dbcache/generics.h>
 #include <dbcache/lua.h>
 #include <dbcache/monitor.h>
 #include <dbcache/query.h>
@@ -20,9 +22,9 @@
 
 static const char *LUA_WEB_INDEX_FUNC = "index";
 
-static void load_lua_callback(lua_State *L, conf_callback_s *cb);
-static void lua_register_functions(lua_State *L);
-static void push_query_info(lua_State *L, const query_s *qi);
+static void   load_lua_callback(lua_State *L, conf_callback_s *cb);
+static void   lua_register_functions(lua_State *L);
+static void   push_query_info(lua_State *L, const query_s *qi);
 static time_t modified_time_for_file(const char *filename);
 
 lua_State *lua_new_state(void)
@@ -42,12 +44,12 @@ error:
 
 lua_db_session_s *lua_db_session_alloc(cache_s *cache, monitor_s *monitor)
 {
-        lua_db_session_s *session =
-            ALLOC_INIT(lua_db_session_s, {.cache = cache,
-                                          .mon = monitor,
-                                          .qi = query_alloc(),
-                                          .stream = ds_alloc(BEV_BUFFER_SIZE),
-                                          .duration = 0});
+        lua_db_session_s *session = ALLOC_INIT(
+                lua_db_session_s, { .cache    = cache,
+                                    .mon      = monitor,
+                                    .qi       = query_alloc(),
+                                    .stream   = ds_alloc(BEV_BUFFER_SIZE),
+                                    .duration = 0 });
         error_if(!session, error, DBC_ERR_NOMEM);
         error_if(!session->qi, error, DBC_ERR_NOMEM);
         error_if(!session->stream, error, DBC_ERR_NOMEM);
@@ -60,8 +62,7 @@ error:
 }
 void lua_db_session_free(lua_db_session_s *session)
 {
-        if (!session)
-                return;
+        if (!session) return;
 
         query_free(session->qi);
         ds_free(session->stream);
@@ -69,10 +70,9 @@ void lua_db_session_free(lua_db_session_s *session)
         ALLOC_FREE(session);
 }
 
-lua_web_session_s *lua_web_session_alloc(cache_s *cache, monitor_s *monitor)
+lua_web_session_s *lua_web_session_alloc(void)
 {
-        lua_web_session_s *session =
-            ALLOC_INIT(lua_web_session_s, {.cache = cache, .mon = monitor});
+        lua_web_session_s *session = ALLOC_INIT(lua_web_session_s, { 0 });
         error_if(!session, error, DBC_ERR_NOMEM);
 
         return session;
@@ -82,8 +82,7 @@ error:
 
 void lua_web_session_free(lua_web_session_s *session)
 {
-        if (!session)
-                return;
+        if (!session) return;
         ALLOC_FREE(session);
 }
 
@@ -114,7 +113,6 @@ void lua_exec_callback(conf_callback_s *cb, db_s *db)
 
         // call lua!
         int s = lua_pcall(db->lua.L, 2, 0, 0);
-        debug("After lua call....");
         error_if(s != LUA_OK, error, "Error calling Lua function %s: %s\n",
                  cb->func_name, lua_tostring(db->lua.L, -1));
 
@@ -138,10 +136,8 @@ void lua_reload_callbacks(lua_State *L, conf_callback_s cbs[QUERY_TYPES_N])
 
         info("Reload callbacks");
         for (size_t i = 0; i < QUERY_TYPES_N; i++) {
-                if (!cbs[i].lua_file)
-                        continue;
-                if (strlen(cbs[i].lua_file) == 0)
-                        continue;
+                if (!cbs[i].lua_file) continue;
+                if (strlen(cbs[i].lua_file) == 0) continue;
 
                 mtime = modified_time_for_file(cbs[i].lua_file);
                 if (cbs[i].last_modified < mtime) {
@@ -192,7 +188,7 @@ bool lua_http_request(web_s *web, struct evhttp_request *req,
         // - 2 params sess and path
         // - 1 return value: true if everything went well false on other error
         lua_web_session_s *sess = web->lua->session;
-        sess->req = req;
+        sess->req               = req;
 
         lua_pushlightuserdata(L, &sess);
         lua_pushstring(L, method);
@@ -205,7 +201,7 @@ bool lua_http_request(web_s *web, struct evhttp_request *req,
                 lua_pop(L, 1);
                 goto error;
         }
-        trace("After calling lua_pcall");
+        debug("After calling lua_pcall");
 
         bool ret = lua_isboolean(L, -1) ? lua_toboolean(L, -1) : false;
         lua_pop(L, 1);
@@ -283,14 +279,14 @@ error:
 
 static int l_log(lua_State *L)
 {
-        fprintf(stderr, "[LUA] %s - %s\n", dbg_time(), luaL_checkstring(L, 1));
+        fprintf(stderr, "[LUA] - %s\n", luaL_checkstring(L, 1));
         return 0;
 }
 
 static int l_send_http_response(lua_State *L)
 {
         lua_web_session_s *sess = 0;
-        struct evbuffer *evb = 0;
+        struct evbuffer   *evb  = 0;
         error_if(!L, error, DBC_ERR_NULL_PTR);
 
         sess = lua_touserdata(L, 1);
@@ -303,21 +299,21 @@ static int l_send_http_response(lua_State *L)
         // Load headers LUA table
         lua_pushnil(L); // first key
         struct evkeyvalq *headers =
-            evhttp_request_get_output_headers(sess->req);
+                evhttp_request_get_output_headers(sess->req);
         while (lua_next(L, 2) != 0) {
                 // Key in -2, value in -1
                 const char *header = lua_tostring(L, -2);
-                const char *value = lua_tostring(L, -1);
+                const char *value  = lua_tostring(L, -1);
                 evhttp_add_header(headers, header, value);
 
-                trace("Header: %s, value: %s", header, value);
+                debug("Header: %s, value: %s", header, value);
                 lua_pop(L,
                         1); // Eliminar el valor, dejar la clave para lua_next
         }
 
         const char *body = luaL_checkstring(L, 3);
         error_if(!body, error, "body is not comming");
-        trace("body: %s", body);
+        debug("body: %s", body);
 
         evb = evbuffer_new();
         evbuffer_add_printf(evb, "%s", body);
@@ -330,8 +326,7 @@ static int l_send_http_response(lua_State *L)
         return 1; // numero de resultados
 
 error:
-        if (evb)
-                evbuffer_free(evb);
+        if (evb) evbuffer_free(evb);
 
         lua_pushboolean(L, false);
         return 1;
@@ -391,10 +386,8 @@ static time_t modified_time_for_file(const char *filename)
 static void load_lua_callback(lua_State *L, conf_callback_s *cb)
 {
         // No callback file to be read....
-        if (!cb->lua_file)
-                return;
-        if (strlen(cb->lua_file) == 0)
-                return;
+        if (!cb->lua_file) return;
+        if (strlen(cb->lua_file) == 0) return;
 
         int s = luaL_dofile(L, cb->lua_file);
         error_if(s != LUA_OK, error, "Error loading '%s': %s\n", cb->lua_file,

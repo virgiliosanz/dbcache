@@ -36,10 +36,6 @@ typedef struct conf_callback {
         time_t last_modified;
 } conf_callback_s;
 
-typedef struct conf_debug {
-        dbg_level_s verbosity;
-} conf_debug_s;
-
 typedef struct conf_web {
         char *listen_addr;
         int   port;
@@ -52,7 +48,6 @@ typedef struct config {
         conf_redis_s    redis;
         conf_proxy_s    proxy;
         conf_callback_s callbacks[QUERY_TYPES_N];
-        conf_debug_s    debug;
         conf_web_s      web;
 } config_s;
 

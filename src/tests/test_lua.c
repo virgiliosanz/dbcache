@@ -1,4 +1,5 @@
 #undef NDEBUG
+#define DEBUG_HERE
 
 #include <stdint.h>
 #include <sys/stat.h>
@@ -22,8 +23,8 @@
 
 static lua_State *L = 0;
 
-static const char *CFG_FILE = "etc/test/config.lua";
-static const char *FUNC_FILE = "etc/test/function.lua";
+static const char *CFG_FILE    = "etc/test/config.lua";
+static const char *FUNC_FILE   = "etc/test/function.lua";
 static const char *CFG_DB_FILE = "etc/test/test_db.lua";
 
 char *test_load_config_file(void)
@@ -89,7 +90,7 @@ char *test_get_config(void)
 }
 
 typedef struct {
-        int id;
+        int         id;
         const char *name;
 } MyStruct;
 
@@ -126,7 +127,7 @@ int processMyStruct(lua_State *L)
         MyStruct input = getMyStruct(L, 1);
         trace("Lua called processMyStruct with id: %d, name: %s", input.id,
               input.name);
-        MyStruct output = {input.id + 1, "Processed"};
+        MyStruct output = { input.id + 1, "Processed" };
         pushMyStruct(L, &output);
         return 1; // Number of return values
 }
@@ -139,7 +140,7 @@ char *test_run_lua_func(void)
                   lua_tostring(L, -1));
 
         // Prepare the input struct
-        MyStruct input = {1, "Test"};
+        MyStruct input = { 1, "Test" };
         pushMyStruct(L, &input);
 
         // Call the Lua function
@@ -185,15 +186,15 @@ static void push_query_info(lua_State *L, const query_s *qi)
 
 void change_mtime(const char *filename)
 {
-        struct stat foo;
+        struct stat    foo;
         struct utimbuf new_times;
-        int r = 0;
+        int            r = 0;
 
         r = stat(filename, &foo);
         warn_if(r != 0, "Error stating: %s", filename);
 
-        new_times.actime = foo.st_atime; /* keep atime unchanged */
-        new_times.modtime = time(NULL);  /* set mtime to current time */
+        new_times.actime  = foo.st_atime; /* keep atime unchanged */
+        new_times.modtime = time(NULL); /* set mtime to current time */
 
         r = utime(filename, &new_times);
         warn_if(r != 0, "Error calling utime: %s", filename);
@@ -203,9 +204,9 @@ void change_mtime(const char *filename)
 
 char *test_callbacks(void)
 {
-        query_s *qi;
+        query_s        *qi;
         test_queries_s *test_query = test_queries;
-        int s = 0;
+        int             s          = 0;
 
         config_s *cfg = conf_load(CFG_DB_FILE);
         mu_assert(cfg, "Config is empty");

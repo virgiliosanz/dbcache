@@ -1,29 +1,29 @@
 #pragma once
 
+#include <stdbool.h>
+
 #include <event2/http.h>
 #include <lualib.h>
 
 #include <dbcache/config.h>
 
 // Forward struct definition to avoid circular inclusion
-typedef struct db db_s;
-typedef struct web web_s;
-typedef struct cache cache_s;
-typedef struct monitor monitor_s;
-typedef struct query query_s;
+typedef struct db             db_s;
+typedef struct web            web_s;
+typedef struct cache          cache_s;
+typedef struct monitor        monitor_s;
+typedef struct query          query_s;
 typedef struct dynamic_string dynamic_string_s;
 
 typedef struct lua_db_session {
-        cache_s *cache;
-        monitor_s *mon;
-        query_s *qi;
+        cache_s          *cache;
+        monitor_s        *mon;
+        query_s          *qi;
         dynamic_string_s *stream;
-        double duration;
+        double            duration;
 } lua_db_session_s;
 
 typedef struct lua_web_session {
-        cache_s *cache;
-        monitor_s *mon;
         struct evhttp_request *req;
 } lua_web_session_s;
 
@@ -39,10 +39,10 @@ void lua_exec_callback(conf_callback_s *cb, db_s *db);
 lua_State *lua_new_state(void);
 
 lua_db_session_s *lua_db_session_alloc(cache_s *cache, monitor_s *mon);
-void lua_db_session_free(lua_db_session_s *session);
+void              lua_db_session_free(lua_db_session_s *session);
 
-lua_web_session_s *lua_web_session_alloc(cache_s *cache, monitor_s *mon);
-void lua_web_session_free(lua_web_session_s *sess);
+lua_web_session_s *lua_web_session_alloc(void);
+void               lua_web_session_free(lua_web_session_s *sess);
 
 void lua_load_callbacks(lua_State *L, conf_callback_s cb[QUERY_TYPES_N]);
 /**

@@ -28,30 +28,16 @@
  *
  *
  * @see http://www.learncodethehardway.com/
+ *
+ *
+ *
+ * - trace methods will only work if compiling in debug mode
+ * - debug methods will only work if DEBUG_HERE is defined in the file
+ *         use it only at .c level!!
  */
-#include <stdbool.h>
+#include <errno.h>
 #include <stdio.h>
-
-typedef enum dbg_level {
-        dbg_level_error = 0,
-        dbg_level_warn,
-        dbg_level_info,
-        dbg_level_trace,
-        dbg_level_debug,
-        dbg_level_all
-} dbg_level_s;
-
-extern const char *DBG_LEVEL_TO_S[];
-extern dbg_level_s DBG_LEVEL;
-
-/**
- * Sets debug level.. You might chaning everywhere in your code. For example,
- * you want to debug just one method
- */
-#define dbg_level_set(level) DBG_LEVEL = (level)
-#define dbg_level_get() DBG_LEVEL
-#define dbg_level_is_visible(level) (level) <= DBG_LEVEL
-const char *dbg_time(void);
+#include <string.h>
 
 // __FILENAME__ is defined in CMakelist.txt and passed to compiler
 #ifndef __FILENAME__
@@ -62,60 +48,69 @@ const char *dbg_time(void);
 #endif
 #endif
 
+#define clean_errno() (errno == 0 ? "None" : strerror(errno))
+
 /**
  * Generic Macro. Do not use it directly...
  */
-#define print_log(level, ...)                                                  \
-        if (dbg_level_is_visible(level)) {                                     \
-                fprintf(stderr,                                                \
-                        "[%-5s] %s - [%s %d] %s(): ",                          \
-                        DBG_LEVEL_TO_S[level],                                 \
-                        dbg_time(),                                            \
-                        __FILENAME__,                                          \
-                        __LINE__,                                              \
-                        __func__);                                             \
-                fprintf(stderr, __VA_ARGS__);                                  \
-                fprintf(stderr, "\n");                                         \
-        }
+#define print_log(level, ...)                                            \
+        fprintf(stderr, "[%-5s] - [%s %d] %s(): ", #level, __FILENAME__, \
+                __LINE__, __func__);                                     \
+        fprintf(stderr, __VA_ARGS__);                                    \
+        fprintf(stderr, "\n");
+
+#define print_error(level, ...)                                        \
+        fprintf(stderr, "[%-5s] - [%s %d] %s() errstr='%s': ", #level, \
+                __FILENAME__, __LINE__, __func__, clean_errno());      \
+        fprintf(stderr, __VA_ARGS__);                                  \
+        fprintf(stderr, "\n");
 
 /**
  * Info debug level. Use it for information on running, like normal activity
  * information
  */
 
-#define error(...) print_log(dbg_level_error, __VA_ARGS__)
-#define error_if(A, label, ...)                                                \
-        if (A) {                                                               \
-                error("assert failed: " #A " - " __VA_ARGS__);                 \
-                goto label;                                                    \
+#define error(...) print_error(ERROR, __VA_ARGS__)
+#define error_if(A, label, ...)              \
+        if (A) {                             \
+                error(#A " - " __VA_ARGS__); \
+                goto label;                  \
         }
 
-#define warn(...) print_log(dbg_level_warn, __VA_ARGS__)
-#define warn_if(A, ...)                                                        \
-        if (A) {                                                               \
-                warn("assert failed: " #A " - " __VA_ARGS__);                  \
-        }
-/** alias for info */
-#define info(...) print_log(dbg_level_info, __VA_ARGS__)
-#define info_if(A, ...)                                                        \
-        if (A) {                                                               \
-                info("assert failed: " #A " - " __VA_ARGS__);                  \
+#define warn(...) print_error(WARN, __VA_ARGS__)
+#define warn_if(A, ...)                     \
+        if (A) {                            \
+                warn(#A " - " __VA_ARGS__); \
         }
 
-#define trace(...) print_log(dbg_level_trace, __VA_ARGS__)
-#define trace_if(A, ...)                                                       \
-        if (A) {                                                               \
-                trace("assert failed: " #A " - " __VA_ARGS__);                 \
+#define info(...) print_log(INFO, __VA_ARGS__)
+#define info_if(A, ...)                     \
+        if (A) {                            \
+                info(#A " - " __VA_ARGS__); \
         }
 
-#define debug(...) print_log(dbg_level_debug, __VA_ARGS__)
-#define debug_if(A, ...)                                                       \
-        if (A) {                                                               \
-                debug("assert failed: " #A " - " __VA_ARGS__);                 \
+#ifdef NDEBUG
+#define trace(...)
+#define trace_if(...)
+#else
+#define trace(...) print_log(TRACE, __VA_ARGS__)
+#define trace_if(A, ...)                     \
+        if (A) {                             \
+                trace(#A " - " __VA_ARGS__); \
         }
+#endif
 
-#define debug_hexdump(buffer, n, width)                                        \
-        if (dbg_level_is_visible(dbg_level_debug)) {                           \
-                print_log(dbg_level_info, "\n");                               \
-                hexdump(stderr, buffer, n, width);                             \
+#ifndef DEBUG_HERE
+#define debug(...)
+#define debug_if(...)
+#define debug_hexdump(buffer, n, width)
+#else
+#define debug(...) print_log(DEBUG, __VA_ARGS__)
+#define debug_if(A, ...)                     \
+        if (A) {                             \
+                debug(#A " - " __VA_ARGS__); \
         }
+#define debug_hexdump(buffer, n, width) \
+        print_log(DEBUG, "\n");         \
+        hexdump(stderr, buffer, n, width);
+#endif

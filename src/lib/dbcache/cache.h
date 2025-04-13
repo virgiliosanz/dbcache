@@ -1,7 +1,8 @@
 #pragma once
 
 #include <event2/bufferevent.h>
-#include <hiredis.h>
+
+typedef struct redisAsyncContext redisAsyncContext;
 
 #include <core/string.h>
 
@@ -20,8 +21,8 @@ typedef struct query query_s;
  * cache_has_internal_tables...
  */
 typedef struct cache {
-        redisContext *redis;
-        const char *prefix; // redis prefix for this "proxy"
+        redisAsyncContext *redis;
+        const char        *prefix; // redis prefix for this "proxy"
 
         // define the keys here so we can reuse and delete all at once
         char key_query[KEY_MAX_SIZE];
@@ -34,14 +35,20 @@ typedef struct cache {
 
 } cache_s;
 
-cache_s *cache_new(const char *prefix, redisContext *redis);
-void cache_free(cache_s *cache);
+cache_s *cache_new(const char *prefix, redisAsyncContext *redis);
+void     cache_free(cache_s *cache);
 
-// Expects a list of tables in a string....
-bool cache_query_stored(cache_s *cache, const query_s *qi);
-bool cache_fingerprint_stored(cache_s *cache, const query_s *qi);
-
-bool cache_load(cache_s *cache, const query_s *qi, dynamic_string_s *stream);
+/**
+ * Load query cached data from redis. It returns only the "binary" data of the
+ * query in a valid already created dynamic_string_array_s struct. It resets it
+ * before...
+ */
+#define cache_load(cache, qi, callback, callback_data)                \
+        KEY_FINGERPRINT(cache->key_fingerprint, cache->prefix,        \
+                        qi->fingerprint);                             \
+        KEY_QUERY(cache->key_query, cache->key_fingerprint, qi->key); \
+        REDIS_ASYNC_RUNCHECK(cache->redis, callback, callback_data,   \
+                             "HGET %s cache_data", cache->key_query);
 
 // ============================================================
 // Callbacks to be exported to lua on lua.[ch]
