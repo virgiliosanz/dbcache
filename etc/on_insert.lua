@@ -1,4 +1,4 @@
-Cache = require("etc/dbcache")
+cache = require("etc/dbcache")
 
 on_insert = function(query_info, session)
   -- Cache.log("Type: %d", query_info.type)
@@ -9,7 +9,7 @@ on_insert = function(query_info, session)
   -- Cache.log(string.format("Normalized: %s", query_info.normalized))
   -- Cache.log(string.format("session: %s", session))
 
-  Cache.log(
+  cache.log(
     string.format(
       "INSERT - deleting cache for tables: '%s' on query_key: %s fingerprint: %s query %70s...",
       table.concat(query_info.tables, ", "),
@@ -19,6 +19,6 @@ on_insert = function(query_info, session)
     )
   )
   for _, v in pairs(query_info.tables) do
-    Cache.clean_queries_using_table(session, v)
+    cache.clean_queries_using_table(session, v)
   end
 end

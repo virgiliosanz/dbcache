@@ -3,7 +3,7 @@
 
 #include <core/minunit.h>
 
-#include <dbcache/config.h>
+#include <common/config.h>
 
 char *lua_file = "etc/test/test_db.lua";
 

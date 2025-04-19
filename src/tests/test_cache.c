@@ -12,10 +12,10 @@
 #include <core/minunit.h>
 #include <core/string.h>
 
-#include <dbcache/cache.h>
-#include <dbcache/query.h>
-#include <dbcache/redis.h>
-#include <event2/event.h>
+#include <common/redis.h>
+
+#include <proxy/cache.h>
+#include <proxy/query.h>
 
 #include "config_tests.h"
 

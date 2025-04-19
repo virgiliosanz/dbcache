@@ -1,6 +1,6 @@
 #pragma once
-#include <dbcache/db.h>
-#include <dbcache/query.h>
+#include <proxy/db.h>
+#include <proxy/query.h>
 
 bool debug_alloc(db_s *db);
 void debug_free(db_s *db);

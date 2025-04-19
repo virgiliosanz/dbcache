@@ -1,17 +1,15 @@
-Cache = require("etc/dbcache")
+local cache = require("etc/dbcache")
 
 index = function(req, method, path)
-  Cache.log(string.format("INDEX - method: %s path: %s", method, path))
+  cache.log(string.format("INDEX - method: %s path: %s", method, path))
 
   local headers = { ["Content-Type"] = "text/html; charset=UTF-8", ["Pragma"] = "no-cache" }
   local body = "Hello from lua 2"
-  local response = Cache.send_http_response(req, headers, body)
-  Cache.log(string.format("INDEX - reponse: %s", response))
+  local response = cache.send_http_response(req, headers, body)
+  cache.log(string.format("INDEX - reponse: %s", response))
 
   return response
 end
-
-
 
 -- Certainly! Here's an example of how you might use Lua to route requests to different functions based on the URL path:
 -- ```lua
@@ -30,8 +28,8 @@ local function route(path)
     return "Not found"
   end
 end
-
 return route
+
 -- ```
 -- In this example, we've defined a `routes` table that maps URL paths to Lua functions. When a request comes in with a given path, the `route` function will look up the appropriate handler function in the `routes` table and return its result. If no matching handler is found, it returns "Not found".
 --

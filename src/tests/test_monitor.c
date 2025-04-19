@@ -11,9 +11,10 @@
 
 #include <core/minunit.h>
 
-#include <dbcache/monitor.h>
-#include <dbcache/query.h>
-#include <dbcache/redis.h>
+#include <common/redis.h>
+
+#include <proxy/monitor.h>
+#include <proxy/query.h>
 
 #include "config_tests.h"
 

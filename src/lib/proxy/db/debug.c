@@ -7,7 +7,7 @@
 #include <core/macros.h>
 #include <core/memory.h>
 
-#include <dbcache/db/debug.h>
+#include <proxy/db/debug.h>
 
 #define SEP_S "--------------------------- %s --------------------------"
 

@@ -12,12 +12,14 @@
 #include <core/macros.h>
 #include <core/memory.h>
 
-#include <dbcache/cache.h>
-#include <dbcache/generics.h>
-#include <dbcache/lua.h>
-#include <dbcache/monitor.h>
-#include <dbcache/redis.h>
-#include <dbcache/web.h>
+#include <common/generics.h>
+#include <common/lua.h>
+#include <common/redis.h>
+
+#include <proxy/cache.h>
+#include <proxy/monitor.h>
+
+#include <web/web.h>
 
 static const char *methods[] = {
         "GET",     "POST",  "HEAD",    "PUT",   "DELETE",
@@ -56,14 +58,16 @@ web_s *web_new(const config_s *cfg)
         error_if(NULL == redis, error, DBC_ERR_NOMEM);
 
         web = ALLOC_INIT(web_s, { .web_cfg = &cfg->web, .redis = redis });
+        error_if(NULL == web, error, DBC_ERR_NOMEM);
 
-        web->lua->session = lua_web_session_alloc();
-        error_if(!web->lua->session, error, DBC_ERR_NOMEM);
+        web->L       = lua_new_state();
+        web->session = lua_web_session_alloc();
+        error_if(!web->session, error, DBC_ERR_NOMEM);
 
         // If we are in debug mode reload scripts on each request....
         // If not just once...
 #ifdef NDEBUG
-        lua_load_webentry(web->lua->L, cfg->web.lua_index);
+        lua_load_webentry(web->lua.L, cfg->web.lua_index);
 #endif
 
         return web;
@@ -78,9 +82,8 @@ void web_free(web_s *web)
         error_if(NULL == web, error, DBC_ERR_NULL_PTR);
 
         redisFree(web->redis);
-        lua_close(web->lua->L);
-
-        lua_web_session_free(web->lua->session);
+        lua_close(web->L);
+        lua_web_session_free(web->session);
 
         ALLOC_FREE(web);
 
@@ -103,7 +106,7 @@ bool web_request(web_s *web, const char *path, struct evhttp_request *req)
         }
 
         trace("calling lua index...");
-        lua_load_webentry(web->lua->L, web->web_cfg->lua_index);
+        lua_load_webentry(web->L, web->web_cfg->lua_index);
 
         return lua_http_request(web, req, get_method(type), path);
 

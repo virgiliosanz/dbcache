@@ -8,7 +8,7 @@
 #include <core/macros.h>
 #include <core/memory.h>
 
-#include <dbcache/db/pgsql.h>
+#include <proxy/db/pgsql.h>
 
 // https://www.postgresql.org/docs/current/catalogs-overview.html
 /*

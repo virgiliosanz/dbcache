@@ -1,4 +1,4 @@
-Cache = require("etc/dbcache")
+cache = require("etc/dbcache")
 
 on_procedure = function(query_info, session)
   -- Cache.log("Type: %d", query_info.type)

@@ -11,14 +11,16 @@
 #include <core/macros.h>
 #include <core/memory.h>
 
-#include <dbcache/cache.h>
-#include <dbcache/config.h>
-#include <dbcache/db.h>
-#include <dbcache/generics.h>
-#include <dbcache/lua.h>
-#include <dbcache/monitor.h>
-#include <dbcache/query.h>
-#include <dbcache/web.h>
+#include <common/config.h>
+#include <common/generics.h>
+#include <common/lua.h>
+
+#include <proxy/cache.h>
+#include <proxy/db.h>
+#include <proxy/monitor.h>
+#include <proxy/query.h>
+
+#include <web/web.h>
 
 static const char *LUA_WEB_INDEX_FUNC = "index";
 
@@ -178,7 +180,7 @@ bool lua_http_request(web_s *web, struct evhttp_request *req,
         error_if(NULL == path, error, DBC_ERR_NULL_PTR);
         error_if(NULL == method, error, DBC_ERR_NULL_PTR);
 
-        lua_State *L = web->lua->L;
+        lua_State *L = web->L;
         lua_getglobal(L, LUA_WEB_INDEX_FUNC);
         error_if(lua_isfunction(L, -1) == 0, error,
                  "'%s' is not a valid lua function", LUA_WEB_INDEX_FUNC);
@@ -187,7 +189,7 @@ bool lua_http_request(web_s *web, struct evhttp_request *req,
         // call lua:
         // - 2 params sess and path
         // - 1 return value: true if everything went well false on other error
-        lua_web_session_s *sess = web->lua->session;
+        lua_web_session_s *sess = web->session;
         sess->req               = req;
 
         lua_pushlightuserdata(L, &sess);
@@ -201,7 +203,7 @@ bool lua_http_request(web_s *web, struct evhttp_request *req,
                 lua_pop(L, 1);
                 goto error;
         }
-        debug("After calling lua_pcall");
+        trace("After calling lua_pcall");
 
         bool ret = lua_isboolean(L, -1) ? lua_toboolean(L, -1) : false;
         lua_pop(L, 1);

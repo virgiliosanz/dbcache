@@ -8,23 +8,23 @@
 #include <core/macros.h>
 #include <core/memory.h>
 
-#include <dbcache/generics.h>
+#include <common/generics.h>
 
-#include <dbcache/config.h>
+#include <common/config.h>
+#include <common/lua.h>
+#include <common/redis.h>
 
-#include <dbcache/cache.h>
-#include <dbcache/db.h>
-#include <dbcache/lua.h>
-#include <dbcache/monitor.h>
-#include <dbcache/proxy.h>
-#include <dbcache/query.h>
-#include <dbcache/redis.h>
-/* #include <dbcache/db/debug.h> */
-/* #include <dbcache/db/db2.h> */
-/* #include <dbcache/db/mssql.h> */
-/* #include <dbcache/db/mysql.h> */
-/* #include <dbcache/db/oracle.h> */
-#include <dbcache/db/pgsql.h>
+#include <proxy/cache.h>
+#include <proxy/db.h>
+#include <proxy/monitor.h>
+#include <proxy/proxy.h>
+#include <proxy/query.h>
+/* #include <proxy/db/debug.h> */
+/* #include <proxy/db/db2.h> */
+/* #include <proxy/db/mssql.h> */
+/* #include <proxy/db/mysql.h> */
+/* #include <proxy/db/oracle.h> */
+#include <proxy/db/pgsql.h>
 
 static bool db_is_cacheable(db_s *db, const query_s *qi);
 static void db_implementation_alloc(db_s *db, const config_s *cfg);

@@ -17,6 +17,18 @@ local function splitPath(url)
 end
 
 -- Define some example route handling functions
+local function home_handler(params)
+  return {
+    GET = function()
+      return "Home Page (GET)"
+    end,
+
+    POST = function()
+      return "Home Page (POST)"
+    end,
+  }
+end
+
 local function handleHomeGET(params)
   return "Home Page (GET)"
 end
@@ -39,6 +51,7 @@ end
 
 -- Route table with HTTP method
 local routes = {
+  ["test"] = home_handler(),
   ["home"] = {
     GET = handleHomeGET,
     POST = handleHomePOST,

@@ -10,9 +10,9 @@
 #include <core/macros.h>
 #include <core/memory.h>
 
-#include <dbcache/generics.h>
+#include <common/generics.h>
 
-#include <dbcache/query.h>
+#include <proxy/query.h>
 
 /*
 strlenatic const char *INTERNAL_TABLES[] = {

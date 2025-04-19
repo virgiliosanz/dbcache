@@ -5,49 +5,48 @@ set(PROJ_VERSION 0.0.1)
 
 project(${PROJECT_NAME})
 
-# set(CMAKE_BUILD_TYPE release)
-set(CMAKE_BUILD_TYPE debug)
-message("CMAKE_BUILD_TYPE = ${CMAKE_BUILD_TYPE}")
 set(CMAKE_VERBOSE_MAKEFILE 0)
+# set(CMAKE_BUILD_TYPE release)
+# set(CMAKE_BUILD_TYPE debug)
+set(CMAKE_CONFIGURATION_TYPES "Debug;Release;Profiling;ASan")
 
+message("CMAKE_BUILD_TYPE = ${CMAKE_BUILD_TYPE}")
 enable_testing()
 
-if(CMAKE_COMPILER_IS_GNUCC)
-  # Enable debug mode if not release is comming
-  if(CMAKE_BUILD_TYPE MATCHES release)
-    # add_definitions(-Ofast)
-    add_compile_options(-O3)
-  else()
-    # add_definitions(-O0 -ggdb)
-    add_compile_options(-O0 -ggdb3)
-    add_compile_options(-fsanitize=address
+
+# Enable debug mode if not release is comming
+if(CMAKE_BUILD_TYPE MATCHES Release)
+  # add_definitions(-Ofast)
+  add_compile_options(-O3)
+
+elseif(CMAKE_BUILD_TYPE MATCHES Debug)
+  add_compile_options(-O0 -ggdb3)
+
+elseif(CMAKE_BUILD_TYPE MATCHES ASan)
+  add_compile_options(-g
+                      -fsanitize=address
                      -fsanitize=leak
                      -fsanitize=undefined
-                     # -fno-sanitize-recover=all
                      -fsanitize=alignment
-                     -fsanitize=null
-                     # -fsanitize=thread
-                     # -fno-sanitize=null
-                     # -fno-sanitize=alignment
-    )
-
-    add_link_options(-fsanitize=address
-                     -fsanitize=leak
-                     -fsanitize=undefined
-                     # -fno-sanitize-recover=all
-                     -fsanitize=alignment
-                     -fsanitize=null
-                     # -fsanitize=thread
-                     # -fno-sanitize=null
-                     # -fno-sanitize=alignment
-                     -lasan)
-  endif()
-
-  add_definitions(-Wall -Wextra -Werror -ansi -pedantic -std=gnu11)
-  # add_compile_options(-Wall -Wextra -Werror -ansi -pedantic -std=c11 -pthread)
-  # add_link_options(-lpthread)
-
+                     -fsanitize=null)
+  add_link_options(-g
+                   -fsanitize=address
+                   -fsanitize=leak
+                   -fsanitize=undefined
+                   -fsanitize=alignment
+                   -fsanitize=null
+                   -lasan)
+  # -fno-sanitize-recover=all
+  # -fsanitize=thread
+  # -fno-sanitize=null
+  # -fno-sanitize=alignment
+elseif(CMAKE_BUILD_TYPE MATCHES Profiling)
+  add_compile_options(-pg)
 endif()
+
+add_definitions(-Wall -Wextra -Werror -ansi -pedantic -std=gnu11)
+# add_compile_options(-Wall -Wextra -Werror -ansi -pedantic -std=c11 -pthread)
+# add_link_options(-lpthread)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(COMPILATION_DB "${PROJECT_SOURCE_DIR}/compile_commands.json")
@@ -85,8 +84,14 @@ set(THIRDPARTY_INCLUDES ${PGQUERY_INCLUDE_DIR} ${HIREDIS_INCLUDE_DIR}
 include_directories(src/lib ${THIRDPARTY_INCLUDES})
 # Add link directories for library
 link_directories("${CMAKE_BINARY_DIR}/src/lib")
+
 # library name
 set(LIB_NAME "projectlibs")
+
+
+
+
+
 
 ##### source code dirs
 add_subdirectory(src)

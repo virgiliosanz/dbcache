@@ -15,9 +15,10 @@
 #include <core/dbg.h>
 #include <core/minunit.h>
 
-#include <dbcache/config.h>
-#include <dbcache/lua.h>
-#include <dbcache/query.h>
+#include <common/config.h>
+#include <common/lua.h>
+
+#include <proxy/query.h>
 
 #include "config_tests.h"
 

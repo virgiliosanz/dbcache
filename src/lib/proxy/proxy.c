@@ -14,10 +14,11 @@
 #include <core/dbg.h>
 #include <core/macros.h>
 
-#include <dbcache/config.h>
-#include <dbcache/db.h>
-#include <dbcache/proxy.h>
-#include <dbcache/redis.h>
+#include <common/config.h>
+#include <common/redis.h>
+
+#include <proxy/db.h>
+#include <proxy/proxy.h>
 
 static void accept_cb(struct evconnlistener *listener, evutil_socket_t fd,
                       struct sockaddr *addr, int len, void *ptr);
