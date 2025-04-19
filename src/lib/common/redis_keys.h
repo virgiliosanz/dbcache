@@ -45,6 +45,9 @@
 #define KEY_CACHE_DELETED_EV(buff, prefix) \
         snprintf_nowarn(buff, KEY_MAX_SIZE, "%s:events:cache_cleans", prefix)
 
+#define KEY_CONNECTIONS_COUNTER(buff, prefix) \
+        snprintf_nowarn(buff, KEY_MAX_SIZE, "%s:metrics:connections", prefix)
+
 // ============================================================
 // CACHE KEYS MACROS
 //

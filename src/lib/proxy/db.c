@@ -90,6 +90,8 @@ db_s *db_new(size_t conn_id, proxy_s *proxy, struct bufferevent *client_bev,
         db->lua.session = lua_db_session_alloc(db->cache, db->mon);
         error_if(!db->lua.session, error, DBC_ERR_NOMEM);
 
+        monitor_connection_opened(db->mon);
+
         return db;
 
 error:
@@ -100,6 +102,8 @@ error:
 void db_free(db_s *db)
 {
         if (!db) return;
+
+        monitor_connection_closed(db->mon);
 
         ds_free(db->net.stream);
         query_free(db->session.qi);
@@ -203,6 +207,8 @@ static void db_cache_aside_cb(redisAsyncContext *c, void *reply, void *data)
 
                 db_start_session(db);
                 db->session.cached = true;
+                ds_reset(db->session.server_data);
+
                 return;
         }
         //        }

@@ -157,3 +157,17 @@ void monitor_cleaned_by(monitor_s *mon, const char *by, const char *name)
 error:
         return;
 }
+
+void monitor_connection_opened(monitor_s *mon)
+{
+        KEY_CONNECTIONS_COUNTER(mon->key_metric, mon->prefix);
+        REDIS_ASYNC_RUNCHECK(mon->redis, redis_cb, NULL, "INCR %s",
+                             mon->key_metric);
+}
+
+void monitor_connection_closed(monitor_s *mon)
+{
+        KEY_CONNECTIONS_COUNTER(mon->key_metric, mon->prefix);
+        REDIS_ASYNC_RUNCHECK(mon->redis, redis_cb, NULL, "INCRBY %s -1",
+                             mon->key_metric);
+}

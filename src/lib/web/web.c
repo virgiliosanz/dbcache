@@ -1,4 +1,4 @@
-#define DEBUG_HERE
+// #define DEBUG_HERE
 
 #include <fcntl.h>
 #include <string.h>
@@ -66,8 +66,9 @@ web_s *web_new(const config_s *cfg)
 
         // If we are in debug mode reload scripts on each request....
         // If not just once...
+        // when you want to activate it have a look at web_request before
 #ifdef NDEBUG
-        lua_load_webentry(web->lua.L, cfg->web.lua_index);
+        lua_load_webentry(web->L, web->web_cfg->lua_index);
 #endif
 
         return web;
@@ -105,7 +106,7 @@ bool web_request(web_s *web, const char *path, struct evhttp_request *req)
                 return true;
         }
 
-        trace("calling lua index...");
+        debug("calling lua index...");
         lua_load_webentry(web->L, web->web_cfg->lua_index);
 
         return lua_http_request(web, req, get_method(type), path);
@@ -131,7 +132,7 @@ static bool http_sendfile(web_s *web, const char *path,
         /* len = strlen(decoded_path) + strlen(h->web_cfg->docroot) + 2; */
         evutil_snprintf(whole_path, MAX_URL_PATH, "%s/%s",
                         web->web_cfg->docroot, path);
-        trace("whole path: %s", whole_path);
+        debug("whole path: %s", whole_path);
 
         if (stat(whole_path, &st) < 0) {
                 return 0;

@@ -130,7 +130,6 @@ static void accept_cb(struct evconnlistener *listener, evutil_socket_t fd,
         bufferevent_socket_connect(server_bev, (struct sockaddr *)&server_addr,
                                    sizeof(server_addr));
 
-        // All done
         trace("New connection %d created!", db->net.conn_id);
 
 error:

@@ -1,4 +1,4 @@
-//#define DEBUG_HERE
+// #define DEBUG_HERE
 
 #include <string.h>
 #include <sys/stat.h>
@@ -189,10 +189,9 @@ bool lua_http_request(web_s *web, struct evhttp_request *req,
         // call lua:
         // - 2 params sess and path
         // - 1 return value: true if everything went well false on other error
-        lua_web_session_s *sess = web->session;
-        sess->req               = req;
+        web->session->req = req;
 
-        lua_pushlightuserdata(L, &sess);
+        lua_pushlightuserdata(L, web->session);
         lua_pushstring(L, method);
         lua_pushstring(L, path);
 
@@ -289,30 +288,38 @@ static int l_send_http_response(lua_State *L)
 {
         lua_web_session_s *sess = 0;
         struct evbuffer   *evb  = 0;
-        error_if(!L, error, DBC_ERR_NULL_PTR);
+
+        error_if(L == NULL, error, DBC_ERR_NULL_PTR);
 
         sess = lua_touserdata(L, 1);
         error_if(sess == NULL, error, DBC_ERR_NULL_PTR);
+        error_if(sess->req == NULL, error, DBC_ERR_NULL_PTR);
 
         // Tabla con las cabeceras
         error_if(!lua_istable(L, 2), error,
                  "No headers. (Content-Type at least)");
 
         // Load headers LUA table
+        const char *header = 0;
+        const char *value  = 0;
+
         lua_pushnil(L); // first key
         struct evkeyvalq *headers =
                 evhttp_request_get_output_headers(sess->req);
+        error_if(headers == NULL, error, "Error getting headers");
         while (lua_next(L, 2) != 0) {
+                trace("in loop");
                 // Key in -2, value in -1
-                const char *header = lua_tostring(L, -2);
-                const char *value  = lua_tostring(L, -1);
-                evhttp_add_header(headers, header, value);
+                header = lua_tostring(L, -2);
+                value  = lua_tostring(L, -1);
+                trace("Header: %s, value: %s", header, value);
 
-                debug("Header: %s, value: %s", header, value);
-                lua_pop(L,
-                        1); // Eliminar el valor, dejar la clave para lua_next
+                evhttp_add_header(headers, header, value);
+                // Eliminar el valor, dejar la clave para lua_next
+                lua_pop(L, 1);
         }
 
+        trace("Getting body");
         const char *body = luaL_checkstring(L, 3);
         error_if(!body, error, "body is not comming");
         debug("body: %s", body);
