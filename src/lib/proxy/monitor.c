@@ -1,4 +1,4 @@
-#define DEBUG_HERE
+// #define DEBUG_HERE
 
 #include <hiredis.h>
 #include <time.h>
@@ -7,10 +7,11 @@
 #include <core/macros.h>
 #include <core/memory.h>
 
-#include <dbcache/monitor.h>
-#include <dbcache/query.h>
-#include <dbcache/redis.h>
-#include <dbcache/redis_keys.h>
+#include <common/redis.h>
+#include <common/redis_keys.h>
+
+#include <proxy/monitor.h>
+#include <proxy/query.h>
 
 typedef struct monitor {
         redisAsyncContext *redis;
@@ -78,7 +79,7 @@ void monitor_trace(monitor_s *mon, const query_s *qi, bool is_hit,
         KEY_FINGERPRINT(mon->key_fingerprint, mon->prefix, qi->fingerprint);
         KEY_LIVE_FINGERPRINT(mon->key_metric, mon->key_fingerprint,
                              hit_or_miss);
-        debug("is_hit fingerprint: %s live: %s ->  %s", mon->key_fingerprint,
+        trace("is_hit fingerprint: %s live: %s ->  %s", mon->key_fingerprint,
               mon->key_metric, hit_or_miss);
 
         REDIS_ASYNC_RUNCHECK(
@@ -155,4 +156,18 @@ void monitor_cleaned_by(monitor_s *mon, const char *by, const char *name)
 
 error:
         return;
+}
+
+void monitor_connection_opened(monitor_s *mon)
+{
+        KEY_CONNECTIONS_COUNTER(mon->key_metric, mon->prefix);
+        REDIS_ASYNC_RUNCHECK(mon->redis, redis_cb, NULL, "INCR %s",
+                             mon->key_metric);
+}
+
+void monitor_connection_closed(monitor_s *mon)
+{
+        KEY_CONNECTIONS_COUNTER(mon->key_metric, mon->prefix);
+        REDIS_ASYNC_RUNCHECK(mon->redis, redis_cb, NULL, "INCRBY %s -1",
+                             mon->key_metric);
 }

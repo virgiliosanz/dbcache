@@ -1,5 +1,5 @@
 #pragma once
 
-#include <dbcache/config.h>
+#include <common/config.h>
 
 void httpd_serve(const config_s *s);

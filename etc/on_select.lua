@@ -1,4 +1,4 @@
-Cache = require("etc/dbcache")
+cache = require("etc/dbcache")
 
 on_select = function(query_info, session)
   -- Cache.log("Type: %d", query_info.type)
@@ -9,14 +9,14 @@ on_select = function(query_info, session)
   -- Cache.log(string.format("Normalized: %s", query_info.normalized))
   -- Cache.log(string.format("session: %s", session))
 
-  Cache.log(
-    string.format(
-      "SELECT - Storing query_key: %s fingerprint: %s tables: %s query %70s",
-      query_info.key,
-      query_info.fingerprint,
-      table.concat(query_info.tables, ", "),
-      query_info.normalized
-    )
-  )
-  Cache.store_query(session, Cache.default_ttl)
+  -- Cache.log(
+  --   string.format(
+  --     "SELECT - Storing query_key: %s fingerprint: %s tables: %s query %70s",
+  --     query_info.key,
+  --     query_info.fingerprint,
+  --     table.concat(query_info.tables, ", "),
+  --     query_info.normalized
+  --   )
+  -- )
+  cache.store_query(session, cache.default_ttl)
 end

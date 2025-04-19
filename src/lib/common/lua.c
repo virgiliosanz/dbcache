@@ -1,4 +1,4 @@
-//#define DEBUG_HERE
+// #define DEBUG_HERE
 
 #include <string.h>
 #include <sys/stat.h>
@@ -11,14 +11,16 @@
 #include <core/macros.h>
 #include <core/memory.h>
 
-#include <dbcache/cache.h>
-#include <dbcache/config.h>
-#include <dbcache/db.h>
-#include <dbcache/generics.h>
-#include <dbcache/lua.h>
-#include <dbcache/monitor.h>
-#include <dbcache/query.h>
-#include <dbcache/web.h>
+#include <common/config.h>
+#include <common/generics.h>
+#include <common/lua.h>
+
+#include <proxy/cache.h>
+#include <proxy/db.h>
+#include <proxy/monitor.h>
+#include <proxy/query.h>
+
+#include <web/web.h>
 
 static const char *LUA_WEB_INDEX_FUNC = "index";
 
@@ -178,7 +180,7 @@ bool lua_http_request(web_s *web, struct evhttp_request *req,
         error_if(NULL == path, error, DBC_ERR_NULL_PTR);
         error_if(NULL == method, error, DBC_ERR_NULL_PTR);
 
-        lua_State *L = web->lua->L;
+        lua_State *L = web->L;
         lua_getglobal(L, LUA_WEB_INDEX_FUNC);
         error_if(lua_isfunction(L, -1) == 0, error,
                  "'%s' is not a valid lua function", LUA_WEB_INDEX_FUNC);
@@ -187,10 +189,9 @@ bool lua_http_request(web_s *web, struct evhttp_request *req,
         // call lua:
         // - 2 params sess and path
         // - 1 return value: true if everything went well false on other error
-        lua_web_session_s *sess = web->lua->session;
-        sess->req               = req;
+        web->session->req = req;
 
-        lua_pushlightuserdata(L, &sess);
+        lua_pushlightuserdata(L, web->session);
         lua_pushstring(L, method);
         lua_pushstring(L, path);
 
@@ -201,7 +202,7 @@ bool lua_http_request(web_s *web, struct evhttp_request *req,
                 lua_pop(L, 1);
                 goto error;
         }
-        debug("After calling lua_pcall");
+        trace("After calling lua_pcall");
 
         bool ret = lua_isboolean(L, -1) ? lua_toboolean(L, -1) : false;
         lua_pop(L, 1);
@@ -287,30 +288,38 @@ static int l_send_http_response(lua_State *L)
 {
         lua_web_session_s *sess = 0;
         struct evbuffer   *evb  = 0;
-        error_if(!L, error, DBC_ERR_NULL_PTR);
+
+        error_if(L == NULL, error, DBC_ERR_NULL_PTR);
 
         sess = lua_touserdata(L, 1);
         error_if(sess == NULL, error, DBC_ERR_NULL_PTR);
+        error_if(sess->req == NULL, error, DBC_ERR_NULL_PTR);
 
         // Tabla con las cabeceras
         error_if(!lua_istable(L, 2), error,
                  "No headers. (Content-Type at least)");
 
         // Load headers LUA table
+        const char *header = 0;
+        const char *value  = 0;
+
         lua_pushnil(L); // first key
         struct evkeyvalq *headers =
                 evhttp_request_get_output_headers(sess->req);
+        error_if(headers == NULL, error, "Error getting headers");
         while (lua_next(L, 2) != 0) {
+                trace("in loop");
                 // Key in -2, value in -1
-                const char *header = lua_tostring(L, -2);
-                const char *value  = lua_tostring(L, -1);
-                evhttp_add_header(headers, header, value);
+                header = lua_tostring(L, -2);
+                value  = lua_tostring(L, -1);
+                trace("Header: %s, value: %s", header, value);
 
-                debug("Header: %s, value: %s", header, value);
-                lua_pop(L,
-                        1); // Eliminar el valor, dejar la clave para lua_next
+                evhttp_add_header(headers, header, value);
+                // Eliminar el valor, dejar la clave para lua_next
+                lua_pop(L, 1);
         }
 
+        trace("Getting body");
         const char *body = luaL_checkstring(L, 3);
         error_if(!body, error, "body is not comming");
         debug("body: %s", body);

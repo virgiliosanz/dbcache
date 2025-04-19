@@ -5,7 +5,7 @@
 #include <event2/http.h>
 #include <lualib.h>
 
-#include <dbcache/config.h>
+#include <common/config.h>
 
 // Forward struct definition to avoid circular inclusion
 typedef struct db             db_s;

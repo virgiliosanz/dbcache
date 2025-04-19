@@ -1,4 +1,4 @@
-Cache = require("etc/dbcache")
+cache = require("etc/dbcache")
 
 on_drop = function(query_info, session)
   -- Cache.log("Type: %d", query_info.type)
@@ -18,6 +18,6 @@ on_drop = function(query_info, session)
   --   )
   -- )
   for _, v in pairs(query_info.tables) do
-    Cache.clean_queries_using_table(session, v)
+    cache.clean_queries_using_table(session, v)
   end
 end

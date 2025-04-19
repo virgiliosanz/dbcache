@@ -1,4 +1,4 @@
-//#define DEBUG_HERE
+// #define DEBUG_HERE
 
 #include <dirent.h>
 #include <fcntl.h>
@@ -19,9 +19,11 @@
 
 #include <core/dbg.h>
 #include <core/macros.h>
-#include <dbcache/generics.h>
-#include <dbcache/httpd.h>
-#include <dbcache/web.h>
+
+#include <common/generics.h>
+
+#include <web/httpd.h>
+#include <web/web.h>
 
 typedef struct httd {
         struct event_base *base;

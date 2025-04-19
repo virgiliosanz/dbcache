@@ -1,4 +1,4 @@
-#define DEBUG_HERE
+// #define DEBUG_HERE
 
 #include <async.h>
 #include <hiredis.h>
@@ -8,12 +8,12 @@
 #include <core/macros.h>
 #include <core/memory.h>
 
-#include <dbcache/generics.h>
-#include <dbcache/query.h>
-#include <dbcache/redis.h>
-#include <dbcache/redis_keys.h>
+#include <common/generics.h>
+#include <common/redis.h>
+#include <common/redis_keys.h>
 
-#include <dbcache/cache.h>
+#include <proxy/cache.h>
+#include <proxy/query.h>
 // -----------------------------------------------------------------
 // Helper functions
 // -----------------------------------------------------------------
@@ -158,7 +158,7 @@ error:
         return;
 }
 
-// TODO: Añadir fingerprint "exception" list
+// TODO: Añadir fingerprint and query "exception" list...
 void cache_clean_for_table(cache_s *cache, const char *table_name)
 {
         error_if(cache == NULL, error, DBC_ERR_NULL_PTR);
@@ -170,6 +170,7 @@ void cache_clean_for_table(cache_s *cache, const char *table_name)
         KEY_FINGERPRINTS_IN_TABLE(cache->key_fingerprints_in_table,
                                   cache->prefix, table_name);
 
+        // TODO: Make a copy of the key and release it in clean_fingerprints_cb
         REDIS_ASYNC_RUNCHECK(cache->redis, clean_fingerprints_cb, cache,
                              "SMEMBERS %s", cache->key_fingerprints_in_table);
 
@@ -188,12 +189,11 @@ void cache_clean_for_fingerprint(cache_s *cache, const char *key_fingerprint)
 
         trace("\tFingerprint to delete: %s", key_fingerprint);
 
-        // get fingerprint
-        /* KEY_FINGERPRINT(cache->key_fingerprint, cache->prefix,
-         * key_fingerprint); */
         // get queries en fingerprint
         KEY_QUERIES_IN_FINGERPRINT(cache->key_queries_in_fingerprint,
                                    key_fingerprint);
+
+        // TODO: Make a copy of the key and release it in clean_queries_cb
         REDIS_ASYNC_RUNCHECK(cache->redis, clean_queries_cb, cache,
                              "SMEMBERS %s", cache->key_queries_in_fingerprint);
 

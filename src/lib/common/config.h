@@ -5,7 +5,7 @@
 
 #include <core/dbg.h>
 
-#include <dbcache/generics.h>
+#include <common/generics.h>
 
 typedef struct conf_redis {
         char *host;

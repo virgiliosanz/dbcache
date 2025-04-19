@@ -1,4 +1,4 @@
-#define DEBUG_HERE
+// #define DEBUG_HERE
 
 #include <string.h>
 #include <sys/time.h>
@@ -11,7 +11,7 @@
 #include <core/dbg.h>
 #include <core/macros.h>
 
-#include <dbcache/redis.h>
+#include <common/redis.h>
 
 // --------------------------------------------------------------------
 // Helper functions

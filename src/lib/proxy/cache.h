@@ -6,8 +6,8 @@ typedef struct redisAsyncContext redisAsyncContext;
 
 #include <core/string.h>
 
-#include <dbcache/config.h>
-#include <dbcache/redis_keys.h>
+#include <common/config.h>
+#include <common/redis_keys.h>
 
 typedef struct query query_s;
 

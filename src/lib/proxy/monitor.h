@@ -60,3 +60,6 @@ void monitor_cached(monitor_s *mon, const query_s *qi);
 void monitor_cleaned_by(monitor_s  *mon,
                         const char *by, // table or fingerprint
                         const char *name);
+
+void monitor_connection_opened(monitor_s *mon);
+void monitor_connection_closed(monitor_s *mon);

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <dbcache/config.h>
+#include <common/config.h>
 
 typedef struct redisContext      redisContext;
 typedef struct redisAsyncContext redisAsyncContext;

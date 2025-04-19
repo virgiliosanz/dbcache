@@ -29,8 +29,6 @@
  *
  * @see http://www.learncodethehardway.com/
  *
- *
- *
  * - trace methods will only work if compiling in debug mode
  * - debug methods will only work if DEBUG_HERE is defined in the file
  *         use it only at .c level!!

@@ -8,7 +8,7 @@
 #include <async.h>
 #include <hiredis.h>
 
-#include <dbcache/config.h>
+#include <common/config.h>
 
 // Forward declaration to avoid circular inclussion
 typedef struct proxy          proxy_s;

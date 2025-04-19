@@ -63,11 +63,15 @@ dynamic_string_s *ds_printf_alloc(const char *format, ...)
         va_start(ap, format);
 
         ssize_t n = vsnprintf(NULL, 0, format, ap);
-        ds        = ds_alloc(n);
-        error_if(!ds, error, NOMEM);
-        vsprintf(ds->str, format, ap);
+        error_if(n < 0, error, "string size %zd < 0", n);
         va_end(ap);
 
+        ds = ds_alloc(n);
+        error_if(!ds, error, NOMEM);
+
+        va_start(ap, format);
+        n = vsprintf(ds->str, format, ap);
+        va_end(ap);
         ds->n = n;
 
         return ds;

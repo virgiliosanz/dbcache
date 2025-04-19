@@ -7,7 +7,7 @@
 
 #include <core/minunit.h>
 
-#include <dbcache/query.h>
+#include <proxy/query.h>
 
 /* #include "sql_queries.h" */
 #include "config_tests.h"

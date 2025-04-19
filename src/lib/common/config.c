@@ -1,13 +1,13 @@
 // #define DEBUG_HERE
 
+#include <lauxlib.h>
 #include <string.h>
 
 #include <core/dbg.h>
 #include <core/memory.h>
 
-#include <dbcache/config.h>
-#include <dbcache/lua.h>
-#include <lauxlib.h>
+#include <common/config.h>
+#include <common/lua.h>
 
 static char *CB_NAMES[] = { "on_unknown", "on_select", "on_insert",
                             "on_update",  "on_delete", "on_create",
