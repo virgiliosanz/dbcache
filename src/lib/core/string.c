@@ -1,3 +1,5 @@
+#define DEBUG_HERE
+
 #include <ctype.h>
 #include <stdio.h>
 #include <string.h>
@@ -5,8 +7,6 @@
 #include <core/dbg.h>
 #include <core/memory.h>
 #include <core/string.h>
-
-//#define DEBUG_HERE
 
 #define NOMEM "No memory"
 #define NOPARAM "NULL param"
@@ -70,9 +70,9 @@ dynamic_string_s *ds_printf_alloc(const char *format, ...)
         error_if(!ds, error, NOMEM);
 
         va_start(ap, format);
-        n = vsprintf(ds->str, format, ap);
-        va_end(ap);
+        n     = vsprintf(ds->str, format, ap);
         ds->n = n;
+        va_end(ap);
 
         return ds;
 
@@ -92,6 +92,8 @@ ssize_t ds_realloc(dynamic_string_s *ds, const ssize_t new_size)
         // If the new size is smaller do nothing
         if (new_size < ds->m) return ds->m;
 
+        debug("ds realloc from %zd to %zd", ds->m, new_size);
+
         ds->m = new_size;
 
         ds->str = realloc(ds->str, (ds->m + 1) * sizeof(char));
@@ -106,6 +108,7 @@ error:
 void ds_reset(dynamic_string_s *ds)
 {
         error_if(!ds, error, NOPARAM);
+
         ds->str[0] = 0;
         ds->n      = 0;
 error:
@@ -132,7 +135,6 @@ ssize_t ds_strncat(dynamic_string_s *to, const char *s, ssize_t len)
         memcpy(&to->str[to->n], s, len);
         to->str[total_len] = 0;
         to->n              = total_len;
-        to->m              = total_len;
 
         return total_len;
 
@@ -223,99 +225,105 @@ typedef struct dynamic_string_array {
 } dynamic_string_array_s;
 
 // ------------------ Helper Functions Definition -----------------------
-static void dsa_init_strings(dynamic_string_array_s *sa, ssize_t from_pos);
-static bool string_cpy(dynamic_string_array_s *sa, ssize_t i, const char *s,
+static void dsa_init_strings(dynamic_string_array_s *dsa, ssize_t from_pos);
+static bool string_cpy(dynamic_string_array_s *dsa, ssize_t i, const char *s,
                        ssize_t len);
 
 // ------------------ DSA Interfaz implementation ------------------------
 
 dynamic_string_array_s *dsa_alloc(ssize_t init_len, ssize_t str_len_init)
 {
-        dynamic_string_array_s *sa = 0;
+        dynamic_string_array_s *dsa = 0;
         error_if(init_len < 1, error, "initial size should be > 0: %zu",
                  init_len);
         error_if(str_len_init < 1, error, "initial size should be > 0: %zu",
                  str_len_init);
 
-        sa = ALLOC_INIT(dynamic_string_array_s,
-                        {
-                                .str_len_init = str_len_init,
-                                .n            = 0,
-                                .m            = init_len,
-                        });
-        error_if(!sa, error, NOMEM);
+        dsa = ALLOC_INIT(dynamic_string_array_s,
+                         {
+                                 .str_len_init = str_len_init,
+                                 .n            = 0,
+                                 .m            = init_len,
+                         });
+        error_if(!dsa, error, NOMEM);
 
-        sa->strs = calloc(init_len, sizeof(dynamic_string_s));
-        error_if(!sa->strs, error, NOMEM);
+        dsa->strs = calloc(init_len, sizeof(dynamic_string_s));
+        error_if(!dsa->strs, error, NOMEM);
 
-        dsa_init_strings(sa, 0);
+        dsa_init_strings(dsa, 0);
 
-        return sa;
+        return dsa;
 
 error:
-        dsa_free(sa);
+        dsa_free(dsa);
 
-        return sa;
+        return dsa;
 }
 
-void dsa_free(dynamic_string_array_s *sa)
+void dsa_free(dynamic_string_array_s *dsa)
 {
-        if (!sa) return;
+        if (!dsa) return;
 
-        if (sa->strs) {
-                for (ssize_t i = 0; i < sa->m; i++) {
-                        ALLOC_FREE(sa->strs[i].str);
+        if (dsa->strs) {
+                for (ssize_t i = 0; i < dsa->m; i++) {
+                        ALLOC_FREE(dsa->strs[i].str);
                 }
-                ALLOC_FREE(sa->strs);
+                ALLOC_FREE(dsa->strs);
         }
-        ALLOC_FREE(sa);
+        ALLOC_FREE(dsa);
 }
 
-void dsa_push(dynamic_string_array_s *sa, const char *s, ssize_t len)
+void dsa_push(dynamic_string_array_s *dsa, const char *s, ssize_t len)
 {
-        error_if(!sa, error, "string stack empty");
+        error_if(!dsa, error, "string stack empty");
         error_if(!s, error, "string to push is empty");
 
-        if (sa->n == sa->m) {
-                ssize_t new_len = sa->m * 2;
-                sa->strs =
-                        realloc(sa->strs, new_len * sizeof(dynamic_string_s));
-                error_if(!sa->strs, error, NOMEM);
+        if (dsa->n == dsa->m) {
+                ssize_t new_len = dsa->m * 2;
+                debug("dsa realloc from %zd to %zd", dsa->m, new_len);
+                dsa->strs =
+                        realloc(dsa->strs, new_len * sizeof(dynamic_string_s));
+                error_if(!dsa->strs, error, NOMEM);
 
-                sa->m = new_len;
-                dsa_init_strings(sa, sa->n);
+                dsa->m = new_len;
+                dsa_init_strings(dsa, dsa->n);
         }
 
         bool ok = false;
 
-        ok = string_cpy(sa, sa->n, s, len);
+        ok = string_cpy(dsa, dsa->n, s, len);
         error_if(!ok, error, NOMEM);
-        sa->n++;
+        dsa->n++;
 
 error:
         return;
 }
 
-void dsa_push_ds(dynamic_string_array_s *sa, const dynamic_string_s *s)
+void dsa_push_ds(dynamic_string_array_s *dsa, const dynamic_string_s *ds)
 {
-        dsa_push(sa, s->str, s->n);
+        dsa_push(dsa, ds->str, ds->n);
 }
 
-void dsa_reset(dynamic_string_array_s *sa)
+void dsa_reset(dynamic_string_array_s *dsa)
 {
-        sa->n = 0;
+        for (ssize_t i = 0; i < dsa->n; i++) {
+                ds_reset(&dsa->strs[i]);
+        }
+        dsa->n = 0;
 }
-ssize_t dsa_len(const dynamic_string_array_s *sa)
+
+ssize_t dsa_len(const dynamic_string_array_s *dsa)
 {
-        return sa->n;
+        return dsa->n;
 }
-const char *dsa_string_get(const dynamic_string_array_s *sa, ssize_t i)
+
+const char *dsa_string_get(const dynamic_string_array_s *dsa, ssize_t i)
 {
-        return sa->strs[i].str;
+        return dsa->strs[i].str;
 }
-ssize_t dsa_string_len(const dynamic_string_array_s *sa, ssize_t i)
+ssize_t dsa_string_len(const dynamic_string_array_s *dsa, ssize_t i)
 {
-        return sa->strs[i].n;
+        return dsa->strs[i].n;
 }
 
 void dsa_dup(dynamic_string_array_s *to, const dynamic_string_array_s *from)
@@ -332,31 +340,31 @@ error:
         return;
 }
 
-char *dsa_join(const dynamic_string_array_s *sa, const char *sep)
+char *dsa_join(const dynamic_string_array_s *dsa, const char *sep)
 {
         char *s = 0;
-        error_if(!sa, error, "string stack empty");
+        error_if(!dsa, error, "string stack empty");
         error_if(!sep, error, "sep string empty");
 
-        if (sa->n == 0) return s;
+        if (dsa->n == 0) return s;
 
         // Calculate size of the string
         ssize_t sep_len = strlen(sep);
         ssize_t new_len = 1;
-        new_len += (sa->n - 1) * sep_len;
+        new_len += (dsa->n - 1) * sep_len;
 
-        for (ssize_t i = 0; i < sa->n; i++) {
-                new_len += sa->strs[i].n;
+        for (ssize_t i = 0; i < dsa->n; i++) {
+                new_len += dsa->strs[i].n;
         }
 
         s = calloc(new_len, sizeof(char));
         error_if(!s, error, NOMEM);
 
-        for (ssize_t i = 0, pos = 0; i < sa->n; i++) {
-                memcpy(&s[pos], sa->strs[i].str, sa->strs[i].n);
-                pos += sa->strs[i].n;
+        for (ssize_t i = 0, pos = 0; i < dsa->n; i++) {
+                memcpy(&s[pos], dsa->strs[i].str, dsa->strs[i].n);
+                pos += dsa->strs[i].n;
                 // Add everytime but last
-                if (i < (sa->n - 1)) {
+                if (i < (dsa->n - 1)) {
                         memcpy(&s[pos], sep, sep_len);
                         pos += sep_len;
                 }
@@ -367,16 +375,16 @@ error:
         return s;
 }
 
-void dsa_split(dynamic_string_array_s *sa, char *source, const char *sep)
+void dsa_split(dynamic_string_array_s *dsa, char *source, const char *sep)
 {
         ssize_t len = strlen(source);
         char    s[len + 1];
         /* char *s = 0; */
-        error_if(!sa, error, "string stack empty");
+        error_if(!dsa, error, "string stack empty");
         error_if(!source, error, "source string empty");
         error_if(!sep, error, "sep string empty");
 
-        dsa_reset(sa);
+        dsa_reset(dsa);
 
         /* s = calloc(len + 1, sizeof(char)); */
         error_if(NULL == s, error, "No memory");
@@ -386,7 +394,7 @@ void dsa_split(dynamic_string_array_s *sa, char *source, const char *sep)
         if (token == NULL) return;
 
         while (token != NULL) {
-                dsa_push(sa, token, strlen(token));
+                dsa_push(dsa, token, strlen(token));
                 token = strtok(NULL, sep);
         }
         return;
@@ -395,10 +403,10 @@ error:
         return;
 }
 
-void dsa_lower_strings(dynamic_string_array_s *sa)
+void dsa_lower_strings(dynamic_string_array_s *dsa)
 {
-        for (ssize_t i = 0; i < sa->n; i++) {
-                string_lower(sa->strs[i].str);
+        for (ssize_t i = 0; i < dsa->n; i++) {
+                string_lower(dsa->strs[i].str);
         }
 }
 
@@ -424,18 +432,18 @@ char *string_upper(char *s)
 // -------------------------------------------------------------------
 // HELPER Functions
 // -------------------------------------------------------------------
-static bool string_cpy(dynamic_string_array_s *sa, ssize_t i, const char *s,
+static bool string_cpy(dynamic_string_array_s *dsa, ssize_t i, const char *s,
                        ssize_t len)
 {
-        if (sa->strs[i].m < len) {
-                sa->strs[i].str =
-                        realloc(sa->strs[i].str, (len + 1) * sizeof(char));
-                error_if(!sa->strs[i].str, error, NOMEM);
-                sa->strs[i].m = len;
+        if (dsa->strs[i].m < len) {
+                dsa->strs[i].str =
+                        realloc(dsa->strs[i].str, (len + 1) * sizeof(char));
+                error_if(!dsa->strs[i].str, error, NOMEM);
+                dsa->strs[i].m = len;
         }
-        memcpy(sa->strs[i].str, s, len);
-        sa->strs[i].str[len] = 0;
-        sa->strs[i].n        = len;
+        memcpy(dsa->strs[i].str, s, len);
+        dsa->strs[i].str[len] = 0;
+        dsa->strs[i].n        = len;
 
         return true;
 
@@ -443,13 +451,13 @@ error:
         return false;
 }
 
-static void dsa_init_strings(dynamic_string_array_s *sa, ssize_t from_pos)
+static void dsa_init_strings(dynamic_string_array_s *dsa, ssize_t from_pos)
 {
-        for (ssize_t i = from_pos; i < sa->m; i++) {
-                sa->strs[i].str = calloc(sa->str_len_init + 1, sizeof(char));
-                error_if(!sa->strs[i].str, error, "no memory");
-                sa->strs[i].m = sa->str_len_init;
-                sa->strs[i].n = 0;
+        for (ssize_t i = from_pos; i < dsa->m; i++) {
+                dsa->strs[i].str = calloc(dsa->str_len_init + 1, sizeof(char));
+                error_if(!dsa->strs[i].str, error, "no memory");
+                dsa->strs[i].m = dsa->str_len_init;
+                dsa->strs[i].n = 0;
         }
 
 error:

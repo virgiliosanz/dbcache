@@ -39,7 +39,7 @@ static void debug_commands_cb(redisAsyncContext *c, void *r, void *d)
 }
 #endif
 
-monitor_s *monitor_new(const char *prefix, redisAsyncContext *redis)
+monitor_s *monitor_alloc(const char *prefix, redisAsyncContext *redis)
 {
         monitor_s *mon = 0;
 

@@ -6,9 +6,9 @@ typedef struct redisContext      redisContext;
 typedef struct redisAsyncContext redisAsyncContext;
 struct event_base;
 
-redisContext      *redis_new(const conf_redis_s *cfg);
-redisAsyncContext *redis_async_new(const conf_redis_s *cfg,
-                                   struct event_base  *base);
+redisContext      *redis_alloc(const conf_redis_s *cfg);
+redisAsyncContext *redis_async_alloc(const conf_redis_s *cfg,
+                                     struct event_base  *base);
 void               redis_default_cb(redisAsyncContext *c, void *r, void *data);
 
 #define REDIS_RUNCHECK(r, redis, cmd, ...)                                  \

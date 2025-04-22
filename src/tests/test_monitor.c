@@ -36,7 +36,7 @@ char *test_start(void)
 
         base = event_base_new();
 
-        redis = redis_async_new(&cfg->redis, base);
+        redis = redis_async_alloc(&cfg->redis, base);
         mu_assert(redis, "Unable to get redis socket");
 
         redisAsyncCommand(redis, NULL, NULL, "flushall");
@@ -46,8 +46,8 @@ char *test_start(void)
 
 char *test_add_events(void)
 {
-        query_s *qi                = 0;
-        mon                        = monitor_new(cfg->redis.key_prefix, redis);
+        query_s *qi = 0;
+        mon         = monitor_alloc(cfg->redis.key_prefix, redis);
         test_queries_s *test_query = test_queries;
 
         qi = query_alloc();

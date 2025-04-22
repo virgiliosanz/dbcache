@@ -48,7 +48,7 @@
 typedef struct query   query_s;
 typedef struct monitor monitor_s;
 
-monitor_s *monitor_new(const char *prefix, redisAsyncContext *redis);
+monitor_s *monitor_alloc(const char *prefix, redisAsyncContext *redis);
 void       monitor_free(monitor_s *mon);
 
 // monitoring

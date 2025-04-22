@@ -55,7 +55,7 @@ char *test_init(void)
 
         base = event_base_new();
 
-        redis = redis_async_new(&cfg->redis, base);
+        redis = redis_async_alloc(&cfg->redis, base);
         mu_assert(redis, "creating redis pool");
 
         redisAsyncCommand(redis, debug_commands_cb, NULL, "flushall");
@@ -72,7 +72,7 @@ char *test_cache(void)
         char    s[len + 1];
         ssize_t r = 0;
 
-        cache = cache_new(cfg->redis.key_prefix, redis);
+        cache = cache_alloc(cfg->redis.key_prefix, redis);
         mu_assert(cache, "creating cache");
 
         dynamic_string_s *stream = ds_alloc(100);

@@ -37,11 +37,6 @@ typedef struct db_session {
         query_s *qi;
         // Starting of the session
         clock_t start;
-        // end of the session
-        clock_t end;
-
-        // Are we in a session
-        // bool in_session;
 
         // if last request from client was replied from cache
         bool cached;
@@ -61,9 +56,8 @@ typedef struct db_impl {
 
 typedef struct db_lua {
         // Lua Setup
-        lua_State        *L;
-        lua_db_session_s *session;
-        conf_callback_s   cbs[QUERY_TYPES_N];
+        lua_State      *L;
+        conf_callback_s cbs[QUERY_TYPES_N];
 } db_lua_s;
 
 typedef struct db {
@@ -78,7 +72,7 @@ typedef struct db {
 } db_s;
 
 // The proxy calls this functions on open and close connection
-db_s *db_new(size_t conn_id, proxy_s *proxy, struct bufferevent *client_bev,
+db_s *db_new(proxy_s *proxy, struct bufferevent *client_bev,
              struct bufferevent *server_bev);
 void  db_free(db_s *dbp);
 

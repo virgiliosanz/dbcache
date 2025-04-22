@@ -94,33 +94,38 @@ void lua_web_session_free(lua_web_session_s *session)
 //
 void lua_exec_callback(conf_callback_s *cb, db_s *db)
 {
+        lua_db_session_s *sess = 0;
         error_if(db == NULL, error, DBC_ERR_NULL_PTR);
         error_if(cb == NULL, error, DBC_ERR_NULL_PTR);
 
-        lua_db_session_s *ls = db->lua.session;
+        sess = lua_db_session_alloc(db->cache, db->mon);
+        error_if(!sess, error, DBC_ERR_NOMEM);
 
-        query_dup(ls->qi, db->session.qi);
-        ds_dup(ls->stream, db->session.server_data);
+        query_dup(sess->qi, db->session.qi);
+        ds_dup(sess->stream, db->session.server_data);
 
         // Check the callback to call
         trace("Calling lua for %s - (%s - %s): '%80s..'", cb->func_name,
-              ls->qi->fingerprint, ls->qi->key, ls->qi->query);
+              sess->qi->fingerprint, sess->qi->key, sess->qi->query);
 
         lua_getglobal(db->lua.L, cb->func_name);
         error_if(lua_isfunction(db->lua.L, -1) == 0, error,
                  "'%s' is not a valid lua function", cb->func_name);
-        push_query_info(db->lua.L, ls->qi);
 
-        lua_pushlightuserdata(db->lua.L, ls);
+        push_query_info(db->lua.L, sess->qi);
+
+        lua_pushlightuserdata(db->lua.L, sess);
 
         // call lua!
         int s = lua_pcall(db->lua.L, 2, 0, 0);
         error_if(s != LUA_OK, error, "Error calling Lua function %s: %s\n",
                  cb->func_name, lua_tostring(db->lua.L, -1));
 
+        lua_db_session_free(sess);
         return;
 
 error:
+        if (sess) lua_db_session_free(sess);
         lua_pop(db->lua.L, 1);
         return;
 }
@@ -218,15 +223,16 @@ error:
 // ===========================================================================
 static int l_store_query(lua_State *L)
 {
-        lua_db_session_s *cdata = lua_touserdata(L, 1);
-        error_if(cdata == NULL, error, DBC_ERR_NULL_PTR);
+        lua_db_session_s *sess = lua_touserdata(L, 1);
+        error_if(sess == NULL, error, DBC_ERR_NULL_PTR);
 
         size_t ttl = luaL_checkinteger(L, 2);
 
-        cache_store_query(cdata->cache, cdata->qi, cdata->stream,
-                          cdata->duration, ttl);
+        trace("saving query to cache...");
+        cache_store_query(sess->cache, sess->qi, sess->stream, sess->duration,
+                          ttl);
 
-        monitor_cached(cdata->mon, cdata->qi);
+        monitor_cached(sess->mon, sess->qi);
 
         return 0;
 
@@ -236,14 +242,14 @@ error:
 
 static int l_clean_for_table(lua_State *L)
 {
-        lua_db_session_s *cdata = lua_touserdata(L, 1);
-        error_if(cdata == NULL, error, DBC_ERR_NULL_PTR);
+        lua_db_session_s *sess = lua_touserdata(L, 1);
+        error_if(sess == NULL, error, DBC_ERR_NULL_PTR);
 
         error_if(!luaL_checkstring(L, 2), error, "table name is not comming");
         const char *table = luaL_checkstring(L, 2);
 
-        cache_clean_for_table(cdata->cache, table);
-        monitor_cleaned_by(cdata->mon, "table", table);
+        cache_clean_for_table(sess->cache, table);
+        monitor_cleaned_by(sess->mon, "table", table);
 
         return 0;
 
@@ -253,11 +259,11 @@ error:
 
 static int l_clean_for_type(lua_State *L)
 {
-        lua_db_session_s *cdata = lua_touserdata(L, 1);
-        error_if(cdata == NULL, error, DBC_ERR_NULL_PTR);
+        lua_db_session_s *sess = lua_touserdata(L, 1);
+        error_if(sess == NULL, error, DBC_ERR_NULL_PTR);
 
-        cache_clean_for_fingerprint(cdata->cache, cdata->qi->fingerprint);
-        monitor_cleaned_by(cdata->mon, "fingerprint", cdata->qi->fingerprint);
+        cache_clean_for_fingerprint(sess->cache, sess->qi->fingerprint);
+        monitor_cleaned_by(sess->mon, "fingerprint", sess->qi->fingerprint);
 
         return 0;
 
@@ -267,10 +273,10 @@ error:
 
 static int l_clean_query(lua_State *L)
 {
-        lua_db_session_s *cdata = lua_touserdata(L, 1);
-        error_if(cdata == NULL, error, DBC_ERR_NULL_PTR);
+        lua_db_session_s *sess = lua_touserdata(L, 1);
+        error_if(sess == NULL, error, DBC_ERR_NULL_PTR);
 
-        cache_clean_query(cdata->cache, cdata->qi);
+        cache_clean_query(sess->cache, sess->qi);
 
         return 0;
 

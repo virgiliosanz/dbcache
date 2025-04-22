@@ -54,7 +54,7 @@ web_s *web_new(const config_s *cfg)
         redisContext *redis = 0;
         error_if(NULL == cfg, error, DBC_ERR_NULL_PTR);
 
-        redis = redis_new(&cfg->redis);
+        redis = redis_alloc(&cfg->redis);
         error_if(NULL == redis, error, DBC_ERR_NOMEM);
 
         web = ALLOC_INIT(web_s, { .web_cfg = &cfg->web, .redis = redis });

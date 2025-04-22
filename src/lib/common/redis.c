@@ -23,7 +23,7 @@ static void check_auth_cb(redisAsyncContext *c, void *r, void *privdata);
 // --------------------------------------------------------------------
 // Implementation functions
 // --------------------------------------------------------------------
-redisContext *redis_new(const conf_redis_s *cfg)
+redisContext *redis_alloc(const conf_redis_s *cfg)
 {
         redisContext *c   = 0;
         int           ret = 0;
@@ -57,8 +57,8 @@ error:
         return c;
 }
 
-redisAsyncContext *redis_async_new(const conf_redis_s *cfg,
-                                   struct event_base  *base)
+redisAsyncContext *redis_async_alloc(const conf_redis_s *cfg,
+                                     struct event_base  *base)
 {
         redisAsyncContext *c = 0;
         error_if(cfg == NULL, error, DBC_ERR_NOMEM);

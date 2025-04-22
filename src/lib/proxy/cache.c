@@ -39,7 +39,7 @@ static void debug_commands_cb(redisAsyncContext *c, void *r, void *d)
 // -----------------------------------------------------------------
 // Implementtion functions
 // -----------------------------------------------------------------
-cache_s *cache_new(const char *prefix, redisAsyncContext *redis)
+cache_s *cache_alloc(const char *prefix, redisAsyncContext *redis)
 {
         cache_s *cache = 0;
 
@@ -243,8 +243,8 @@ static void clean_fingerprints_cb(redisAsyncContext *c, void *reply,
         }
 
         if (r->elements == 0) {
-                debug("No fingerprints for table %s",
-                      cache->key_fingerprints_in_table);
+                // debug("No fingerprints for table %s",
+                //       cache->key_fingerprints_in_table);
                 return;
         }
 
@@ -264,13 +264,13 @@ static void clean_queries_cb(redisAsyncContext *c, void *reply, void *privdata)
         }
 
         if (r->elements == 0) {
-                debug("No queries for fingerprint %s",
-                      cache->key_fingerprints_in_table);
+                // debug("No queries for fingerprint %s",
+                //       cache->key_fingerprints_in_table);
                 return;
         }
 
-        debug("fingerprint: %s will delete %zu queries", cache->key_fingerprint,
-              r->elements);
+        // debug("fingerprint: %s will delete %zu queries", cache->key_fingerprint,
+        //       r->elements);
         for (size_t i = 0; i < r->elements; i++) {
                 REDIS_ASYNC_RUNCHECK(cache->redis, cache_redis_cb, NULL,
                                      "DEL %s", r->element[i]->str);

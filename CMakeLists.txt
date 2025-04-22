@@ -41,7 +41,7 @@ elseif(CMAKE_BUILD_TYPE MATCHES ASan)
   # -fno-sanitize=null
   # -fno-sanitize=alignment
 elseif(CMAKE_BUILD_TYPE MATCHES Profiling)
-  add_compile_options(-pg)
+  add_compile_options(-pg -g -O2)
 endif()
 
 add_definitions(-Wall -Wextra -Werror -ansi -pedantic -std=gnu11)

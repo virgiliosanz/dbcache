@@ -35,7 +35,7 @@ typedef struct cache {
 
 } cache_s;
 
-cache_s *cache_new(const char *prefix, redisAsyncContext *redis);
+cache_s *cache_alloc(const char *prefix, redisAsyncContext *redis);
 void     cache_free(cache_s *cache);
 
 /**

@@ -1,5 +1,6 @@
 //#define DEBUG_HERE
 
+#include "monitor.h"
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <signal.h>
@@ -33,9 +34,9 @@ static void free_dbp(void *ctx);
 
 void proxy_serve(config_s *cfg)
 {
-        struct sockaddr_in     sin;
-        struct event          *se_sigint;
-        struct event          *se_sigterm;
+        struct sockaddr_in     sock;
+        struct event          *sigint;
+        struct event          *sigterm;
         struct evconnlistener *listener;
         struct event_base     *base;
 
@@ -44,37 +45,45 @@ void proxy_serve(config_s *cfg)
         base = event_base_new();
         error_if(base == NULL, error, "cannot create event base");
 
-        proxy_s proxy = {
-                .last_conn = -1, .live_conns = 0, .cfg = cfg, .evbase = base
-        };
+        proxy_s proxy = { .last_conn = 0, .cfg = cfg, .evbase = base };
 
-        memset(&sin, 0, sizeof(sin));
-        sin.sin_family      = AF_INET;
-        sin.sin_addr.s_addr = htonl(INADDR_ANY);
-        sin.sin_port        = htons(cfg->proxy.listen_port);
+        proxy.redis = redis_async_alloc(&cfg->redis, base);
+        error_if(proxy.redis == NULL, error, "cannot create redis connection");
+
+        proxy.mon = monitor_alloc(cfg->redis.key_prefix, proxy.redis);
+        error_if(proxy.mon == NULL, error, "cannot create monitor struct");
+
+        memset(&sock, 0, sizeof(sock));
+        sock.sin_family      = AF_INET;
+        sock.sin_addr.s_addr = htonl(INADDR_ANY);
+        sock.sin_port        = htons(cfg->proxy.listen_port);
 
         listener = evconnlistener_new_bind(
                 base, accept_cb, (void *)&proxy,
                 LEV_OPT_CLOSE_ON_FREE | LEV_OPT_REUSEABLE, -1,
-                (struct sockaddr *)&sin, sizeof(sin));
+                (struct sockaddr *)&sock, sizeof(sock));
         error_if(listener == NULL, error, "Cannot bind callback to event");
 
         // TODO: Crear otro listener en otro puerto para reload callbacks
 
         //  Add signals to die gracefully
-        se_sigint = evsignal_new(base, SIGINT, signal_cb, (void *)base);
-        event_add(se_sigint, NULL);
-        se_sigterm = evsignal_new(base, SIGTERM, signal_cb, (void *)base);
-        event_add(se_sigterm, NULL);
+        sigint = evsignal_new(base, SIGINT, signal_cb, (void *)base);
+        event_add(sigint, NULL);
+
+        sigterm = evsignal_new(base, SIGTERM, signal_cb, (void *)base);
+        event_add(sigterm, NULL);
 
         // Run the event loop
         event_base_dispatch(base);
 
         // Clean up listener, signal event and event base
         evconnlistener_free(listener);
-        event_free(se_sigint);
-        event_free(se_sigterm);
+        event_free(sigint);
+        event_free(sigterm);
         event_base_free(base);
+
+        monitor_free(proxy.mon);
+        redisAsyncFree(proxy.redis);
 
         libevent_global_shutdown();
 
@@ -91,7 +100,7 @@ static void accept_cb(struct evconnlistener *listener, evutil_socket_t fd,
         UNUSED(len);
         UNUSED(addr);
 
-        proxy_s *proxy = (proxy_s *)ptr;
+        proxy_s *proxy = ptr;
         error_if(proxy == NULL, error, DBC_ERR_NULL_PTR);
 
         // Buffer events for client and server socket
@@ -108,10 +117,8 @@ static void accept_cb(struct evconnlistener *listener, evutil_socket_t fd,
                  "Cannot create server buffer event");
 
         // Creating new session with protocol for db
-        proxy->live_conns++;
         proxy->last_conn++;
-
-        db_s *db = db_new(proxy->last_conn, proxy, client_bev, server_bev);
+        db_s *db = db_new(proxy, client_bev, server_bev);
         error_if(db == NULL, error, "creating protocol structure");
 
         // Define callbacks
@@ -130,7 +137,8 @@ static void accept_cb(struct evconnlistener *listener, evutil_socket_t fd,
         bufferevent_socket_connect(server_bev, (struct sockaddr *)&server_addr,
                                    sizeof(server_addr));
 
-        trace("New connection %d created!", db->net.conn_id);
+        monitor_connection_opened(db->mon);
+        trace("New connection %zu created!", proxy->last_conn);
 
 error:
         return;
@@ -228,18 +236,11 @@ void signal_cb(evutil_socket_t sig, short events, void *user_data)
 
 static void free_dbp(void *ctx)
 {
-        db_s *db = (db_s *)ctx;
-        if (!db) {
-                return;
-        }
+        db_s *db = ctx;
+        if (!db) return;
 
-        proxy_s *proxy = db->net.proxy;
+        monitor_connection_closed(db->net.proxy->mon);
+        info("Drop connection # %d", db->net.conn_id);
 
-        if (db->net.proxy->live_conns > 0) {
-                info("Drop connection %d current connections #: %zu",
-                     db->net.conn_id, proxy->live_conns);
-
-                db_free(db);
-                proxy->live_conns--;
-        }
+        db_free(db);
 }
