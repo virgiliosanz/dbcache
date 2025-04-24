@@ -12,11 +12,11 @@ redisAsyncContext *redis_async_alloc(const conf_redis_s *cfg,
 void               redis_default_cb(redisAsyncContext *c, void *r, void *data);
 
 #define REDIS_RUNCHECK(r, redis, cmd, ...)                                  \
-        trace("[REDIS] " #cmd, __VA_ARGS__);                                \
+        debug("[REDIS] " #cmd, __VA_ARGS__);                                \
         r = redisCommand(redis, cmd, __VA_ARGS__);                          \
         warn_if(NULL == r || REDIS_REPLY_ERROR == r->type, "'" cmd "': %s", \
                 __VA_ARGS__, redis->errstr)
 
 #define REDIS_ASYNC_RUNCHECK(redis, callback, callback_data, cmd, ...) \
-        trace("[REDIS ASYNC] " #cmd, __VA_ARGS__);                     \
+        debug("[REDIS ASYNC] " #cmd, __VA_ARGS__);                     \
         redisAsyncCommand(redis, callback, callback_data, cmd, __VA_ARGS__);

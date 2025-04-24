@@ -1,11 +1,9 @@
 #undef NDEBUG
-#define DEBUG_HERE
+#include <core/minunit.h>
 
 #include <ctype.h>
 #include <pg_query.h>
 #include <string.h>
-
-#include <core/minunit.h>
 
 #include <proxy/query.h>
 

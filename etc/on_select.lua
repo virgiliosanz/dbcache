@@ -9,13 +9,13 @@ on_select = function(query_info, session)
   -- Cache.log(string.format("Normalized: %s", query_info.normalized))
   -- Cache.log(string.format("session: %s", session))
 
-  -- Cache.log(
+  -- cache.log(
   --   string.format(
   --     "SELECT - Storing query_key: %s fingerprint: %s tables: %s query %70s",
   --     query_info.key,
   --     query_info.fingerprint,
   --     table.concat(query_info.tables, ", "),
-  --     query_info.normalized
+  --     query_info.query
   --   )
   -- )
   cache.store_query(session, cache.default_ttl)

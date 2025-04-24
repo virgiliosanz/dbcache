@@ -11,6 +11,7 @@
 #include <event2/bufferevent.h>
 #include <event2/event.h>
 #include <event2/listener.h>
+#include <event2/thread.h>
 
 #include <core/dbg.h>
 #include <core/macros.h>
@@ -44,6 +45,10 @@ void proxy_serve(config_s *cfg)
 
         base = event_base_new();
         error_if(base == NULL, error, "cannot create event base");
+
+        evthread_use_pthreads();
+        // On Windows use:
+        //  evthread_use_windows_threads()
 
         proxy_s proxy = { .last_conn = 0, .cfg = cfg, .evbase = base };
 
@@ -138,7 +143,7 @@ static void accept_cb(struct evconnlistener *listener, evutil_socket_t fd,
                                    sizeof(server_addr));
 
         monitor_connection_opened(db->mon);
-        trace("New connection %zu created!", proxy->last_conn);
+        debug("New connection %zu created!", proxy->last_conn);
 
 error:
         return;
@@ -160,7 +165,7 @@ static void client_read_cb(struct bufferevent *bev, void *ctx)
 static void client_event_cb(struct bufferevent *bev, short events, void *ctx)
 {
         if (events & BEV_EVENT_CONNECTED) {
-                trace("Connected from client: Ok!");
+                debug("Connected from client: Ok!");
                 return;
 
         } else if (events & BEV_EVENT_ERROR) {
@@ -172,7 +177,7 @@ static void client_event_cb(struct bufferevent *bev, short events, void *ctx)
                 bufferevent_free(bev);
 
         } else if (events & BEV_EVENT_EOF) {
-                trace("Closing connection to client");
+                debug("Closing connection to client");
                 free_dbp(ctx);
 
                 // Free the bufferevent structures
@@ -198,7 +203,7 @@ static void server_event_cb(struct bufferevent *bev, short events, void *ctx)
 {
         UNUSED(ctx);
         if (events & BEV_EVENT_CONNECTED) {
-                trace("Connected to server: Ok!");
+                debug("Connected to server: Ok!");
 
         } else if (events & BEV_EVENT_ERROR) {
                 // There is no way to fint if it was released, so....
@@ -208,7 +213,7 @@ static void server_event_cb(struct bufferevent *bev, short events, void *ctx)
                 bufferevent_free(bev);
 
         } else if (events & BEV_EVENT_EOF) {
-                trace("Closing connection to server");
+                debug("Closing connection to server");
                 // There is no way to fint if it was released, so....
                 // free_dbp(ctx);
 

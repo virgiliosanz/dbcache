@@ -1,4 +1,5 @@
 #undef NDEBUG
+#include <core/minunit.h>
 
 #include <hiredis.h>
 #include <pg_query.h>
@@ -9,7 +10,6 @@
 
 #include <event2/event.h>
 
-#include <core/minunit.h>
 #include <core/string.h>
 
 #include <common/redis.h>
@@ -99,24 +99,24 @@ char *test_cache(void)
                         continue;
                 }
 
-                cache_store_query(cache, qi, stream, 0.5, 0);
+                cache_store_query(cache, qi, stream, 0.5, 30, NULL);
                 cache_store_fingerprint(cache, qi);
 
                 cache_load(cache, qi, cache_load_cb, NULL);
-                cache_clean_query(cache, qi);
+                cache_clean_query(cache, qi, NULL);
 
-                cache_store_query(cache, qi, stream, 0.5, 0);
-                cache_clean_for_fingerprint(cache, qi->fingerprint);
+                cache_store_query(cache, qi, stream, 0.5, 30, NULL);
+                cache_clean_for_fingerprint(cache, qi->fingerprint, NULL);
                 cache_store_fingerprint(cache, qi);
 
-                cache_store_query(cache, qi, stream, 0.5, 0);
+                cache_store_query(cache, qi, stream, 0.5, 30, NULL);
 
                 if (dsa_len(qi->tables) > 0) {
-                        cache_clean_for_table(cache,
-                                              dsa_string_get(qi->tables, 0));
+                        cache_clean_for_table(
+                                cache, dsa_string_get(qi->tables, 0), NULL);
                 }
 
-                cache_store_query(cache, qi, stream, 0.5, 0);
+                cache_store_query(cache, qi, stream, 0.5, 0, NULL);
         }
 
         ds_free(stream);

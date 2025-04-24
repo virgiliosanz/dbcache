@@ -1,12 +1,10 @@
 #undef NDEBUG
-#define DEBUG_HERE
+#include <core/minunit.h>
 
 #include <string.h>
 
 #include <pg_query.h>
 #include <protobuf/pg_query.pb-c.h> // from pg_query
-
-#include <core/minunit.h>
 
 #include "config_tests.h"
 

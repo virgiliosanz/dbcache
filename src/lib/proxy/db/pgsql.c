@@ -1,4 +1,4 @@
-//#define DEBUG_HERE
+// #define DEBUG_HERE
 
 #include <ctype.h>
 #include <string.h>
@@ -86,7 +86,8 @@ static const char *PG_TABLES =
 static const char *PG_TABLES = "pg_type"
                                "pg_namespace"
                                "pg_catalog";
-#define SEP_S "--------------------------- %s --------------------------"
+#define SEP_S \
+        "conn: %d --------------------------- %s --------------------------"
 
 typedef struct pgsql_data {
         query_s *qi;
@@ -144,21 +145,34 @@ error:
 
 void pgsql_client_req(db_s *db, const char *buff, size_t n)
 {
-        pg_data_s *pg                   = db->impl.db_data;
-        char       sql[BEV_BUFFER_SIZE] = { 0 };
+        pg_data_s *pg = db->impl.db_data;
+        // char       sql[BEV_BUFFER_SIZE] = { 0 };
+        const char *sql = 0;
 
-        debug(SEP_S, "FROM CLIENT");
-        debug_hexdump((uint8_t *)buff, n, 16);
-        debug(SEP_S, "-----------");
+        // debug(SEP_S, db->net.conn_id, "FROM CLIENT");
+        // debug_hexdump((uint8_t *)buff, n, 16);
+        // debug(SEP_S, db->net.conn_id, "-----------");
+        debug("conn: %d n: %zd", db->net.conn_id, n);
+
+        query_reset(pg->qi);
 
         // Look for sql in the network stream
         int found = pgsql_find_sql(buff, n);
         if (found != -1) {
-                strcpy(sql, &buff[found]);
+                // strcpy(sql, &buff[found]);
+                sql = &buff[found];
                 query_parse(pg->qi, sql, NULL);
-                pg->qi->is_db_internal = pgsql_is_internal(pg->qi);
-                trace("Internal: %s: %s", pg->qi->is_db_internal ? "Y" : "N",
-                      sql);
+                bool    is_db_internal = pgsql_is_internal(pg->qi);
+                ssize_t n_tables       = dsa_len(pg->qi->tables);
+
+                if (is_db_internal || !pg->qi->parse_ok || n_tables < 1) {
+                        found = -1;
+                        query_reset(pg->qi);
+                }
+
+                debug("conn: %d Parse OK: %s Internal: %s tables: %zd -> [%s]",
+                      db->net.conn_id, pg->qi->parse_ok ? "Y" : "N",
+                      is_db_internal ? "Y" : "N", n_tables, sql);
         }
 
         db_client_request(db, buff, n, (found != -1), pg->qi);
@@ -166,9 +180,10 @@ void pgsql_client_req(db_s *db, const char *buff, size_t n)
 
 void pgsql_server_req(db_s *db, const char *buff, size_t n)
 {
-        debug(SEP_S, "FROM SERVER");
-        debug_hexdump((uint8_t *)buff, n, 16);
-        debug(SEP_S, "-----------");
+        debug("conn: %d n: %zd", db->net.conn_id, n);
+        // debug(SEP_S, db->net.conn_id, "FROM SERVER");
+        // debug_hexdump((uint8_t *)buff, n, 16);
+        // debug(SEP_S, db->net.conn_id, "-----------");
 
         db_server_request(db, buff, n);
 }
@@ -193,13 +208,19 @@ static bool pgsql_is_internal(const query_s *qi)
 static int pgsql_find_sql(const char *buff, size_t len)
 {
         error_if(!buff, error, DBC_ERR_NULL_PTR);
-        const char SQLS[7][7] = { { 's', 'e', 'l', 'e', 'c', 't', ' ' },
-                                  { 'i', 'n', 's', 'e', 'r', 't', ' ' },
-                                  { 'u', 'p', 'd', 'a', 't', 'e', ' ' },
-                                  { 'd', 'e', 'l', 'e', 't', 'e', ' ' },
-                                  { 'c', 'r', 'e', 'a', 't', 'e', ' ' },
-                                  { 'a', 'l', 't', 'e', 'r', ' ' },
-                                  { 'd', 'r', 'o', 'p', ' ' } };
+        const char SQLS[10][18] = {
+                { 's', 'e', 'l', 'e', 'c', 't', ' ' },
+                { 'i', 'n', 's', 'e', 'r', 't', ' ' },
+                { 'u', 'p', 'd', 'a', 't', 'e', ' ' },
+                { 'd', 'e', 'l', 'e', 't', 'e', ' ' },
+                { 'c', 'r', 'e', 'a', 't', 'e', ' ' },
+                { 'a', 'l', 't', 'e', 'r', ' ' },
+                { 'd', 'r', 'o', 'p', ' ' },
+                { 'b', 'e', 'g', 'i', 'n', ' ', 't', 'r', 'a', 'n', 's', 'a',
+                  'c', 't', 'i', 'o', 'n', ';' },
+                { 'c', 'o', 'm', 'm', 'i', 't', ';' },
+                { 'r', 'o', 'l', 'l', 'b', 'a', 'c', 'k', ';' },
+        };
 
         int i = 0;
         int j = -1;
@@ -209,8 +230,6 @@ static int pgsql_find_sql(const char *buff, size_t len)
         for (size_t pos = 0; pos < len; pos++) {
                 new_j = j + 1;
                 c     = tolower(buff[pos]);
-
-                debug("i: %d j: %d pos: %c", i, j, c);
 
                 if (new_j == 0) {
                         // At the beggining look for the first letter
@@ -231,7 +250,7 @@ static int pgsql_find_sql(const char *buff, size_t len)
                                 i = 3;
                                 j = new_j;
                                 break;
-                        case 'c': // create
+                        case 'c': // create / commit
                                 i = 4;
                                 j = new_j;
                                 break;
@@ -239,11 +258,23 @@ static int pgsql_find_sql(const char *buff, size_t len)
                                 i = 5;
                                 j = new_j;
                                 break;
+                        case 'b': // begin transaction
+                                i = 7;
+                                j = new_j;
+                                break;
+                        case 'r': // rollback
+                                i = 9;
+                                j = new_j;
+                                break;
                         }
                 } else {
-                        // manage the case for drop/delete
                         if (i == 3 && j == 0 && (c == 'r')) {
+                                // manage the case for drop/delete
                                 i = 6;
+                                j = 1;
+                        } else if (i == 4 && j == 0 && (c == 'o')) {
+                                // manage the case for create/commit
+                                i = 8;
                                 j = 1;
                         } else {
                                 // If we are in a particular stmt look for next

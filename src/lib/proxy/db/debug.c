@@ -1,4 +1,6 @@
+#ifndef DEBUG_HERE
 #define DEBUG_HERE
+#endif
 
 #include <string.h>
 

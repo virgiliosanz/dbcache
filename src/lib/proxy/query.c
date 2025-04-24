@@ -14,22 +14,9 @@
 
 #include <proxy/query.h>
 
-/*
-strlenatic const char *INTERNAL_TABLES[] = {
-
-    "",                     // CDB_DEBUG
-    "pg_type pg_namespace", // CDB_PGSQL
-    "",                     // CDB_MYSQL
-    "",                     // CDB_DB2
-    "",                     // CDB_MMSQL
-    ""                      // CDB_ORACLE
-
-};
-*/
 static void hash_query(query_s *qi);
 static void fingerprint_query(query_s *qi);
 static void normalize_query(query_s *qi);
-static void query_reset(query_s *qi);
 static void fill_type_and_tables(query_s *qi);
 static void query_str_cpy(query_s *qi, const char *query);
 static void normalized_str_cpy(query_s *qi, const char *normalized);
@@ -56,7 +43,7 @@ query_s *query_alloc(void)
                         .normalized_len = QUERY_INIT_STRING_LEN,
                         .key[0]         = 0,
                         .fingerprint[0] = 0,
-                        .is_db_internal = false,
+                        .parse_ok       = false,
                         .tables         = dsa_alloc(QUERY_TABLES_INITIAL_LEN,
                                                     QUERY_TABLE_INITIAL_STR_LEN),
                 });
@@ -87,6 +74,8 @@ void query_parse(query_s *qi, const char *query, const char *params)
         error_if(query == NULL, error, DBC_ERR_NULL_PTR);
 
         query_reset(qi);
+        qi->parse_ok = true;
+
         query_str_cpy(qi, query);
         fill_type_and_tables(qi);
         dsa_lower_strings(qi->tables);
@@ -106,8 +95,8 @@ void query_dup(query_s *to, const query_s *from)
         error_if(!to, error, DBC_ERR_NULL_PTR);
         error_if(!from, error, DBC_ERR_NULL_PTR);
 
-        to->type           = from->type;
-        to->is_db_internal = from->is_db_internal;
+        to->type     = from->type;
+        to->parse_ok = from->parse_ok;
         query_str_cpy(to, from->query);
         normalized_str_cpy(to, from->normalized);
         dsa_dup(to->tables, from->tables);
@@ -131,11 +120,7 @@ error:
         return to;
 }
 
-/*************************************
- * helper functions
- */
-
-static void query_reset(query_s *qi)
+void query_reset(query_s *qi)
 {
         error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
 
@@ -144,12 +129,16 @@ static void query_reset(query_s *qi)
         qi->fingerprint[0] = 0;
         qi->query[0]       = 0;
         qi->normalized[0]  = 0;
-        qi->is_db_internal = false;
+        qi->parse_ok       = false;
         dsa_reset(qi->tables);
 
 error:
         return;
 }
+
+/*************************************
+ * helper functions
+ */
 
 static void hash_query(query_s *qi)
 {
@@ -170,16 +159,18 @@ static void fingerprint_query(query_s *qi)
         result = pg_query_fingerprint(qi->query);
 
         if (result.error) {
-                trace("Error getting fingerprint: %s at %d on: %s",
-                      result.error->message, result.error->cursorpos,
-                      qi->query);
+                warn("Error getting fingerprint: %s at %d on: %s",
+                     result.error->message, result.error->cursorpos, qi->query);
                 goto error;
         }
 
         strncpy(qi->fingerprint, result.fingerprint_str, HASH_KEY_SIZE);
         qi->fingerprint[HASH_KEY_SIZE] = 0;
+        pg_query_free_fingerprint_result(result);
+        return;
 
 error:
+        qi->parse_ok = false;
         pg_query_free_fingerprint_result(result);
         return;
 }
@@ -191,16 +182,18 @@ static void normalize_query(query_s *qi)
 
         result = pg_query_normalize(qi->query);
         if (result.error) {
-                trace("error normalizing query: %s at %d on %s",
-                      result.error->message, result.error->cursorpos,
-                      qi->query);
+                warn("error normalizing query: %s at %d on %s",
+                     result.error->message, result.error->cursorpos, qi->query);
 
                 goto error;
         }
 
         normalized_str_cpy(qi, result.normalized_query);
+        pg_query_free_normalize_result(result);
+        return;
 
 error:
+        qi->parse_ok = false;
         pg_query_free_normalize_result(result);
         return;
 }
@@ -216,8 +209,8 @@ static void fill_type_and_tables(query_s *qi)
 
         result = pg_query_scan(qi->query);
         if (result.error) {
-                trace("Error parsing: '%s' on\n %s", qi->query,
-                      result.error->message);
+                warn("Error parsing: '%s' on\n %s", qi->query,
+                     result.error->message);
                 qi->type = QT_UNKNOWN;
                 goto error;
         }
@@ -225,7 +218,7 @@ static void fill_type_and_tables(query_s *qi)
         scan_result = pg_query__scan_result__unpack(NULL, result.pbuf.len,
                                                     (void *)result.pbuf.data);
         if (!scan_result) {
-                trace("Error unpacking scan_result for: %s", qi->query);
+                warn("Error unpacking scan_result for: %s", qi->query);
                 qi->type = QT_UNKNOWN;
                 goto error;
         }
@@ -276,6 +269,7 @@ static void fill_type_and_tables(query_s *qi)
         return;
 
 error:
+        qi->parse_ok = false;
         pg_query_free_scan_result(result);
 
         return;
@@ -454,8 +448,10 @@ static void query_str_cpy(query_s *qi, const char *query)
                 qi->query_len = new_len;
         }
         strcpy(qi->query, query);
+        return;
 
 error:
+        qi->parse_ok = false;
         return;
 }
 
@@ -475,7 +471,9 @@ static void normalized_str_cpy(query_s *qi, const char *normalized)
                 qi->normalized_len = new_len;
         }
         strcpy(qi->normalized, normalized);
+        return;
 
 error:
+        qi->parse_ok = false;
         return;
 }

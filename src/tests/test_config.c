@@ -1,5 +1,4 @@
 #undef NDEBUG
-#define DEBUG_HERE
 
 #include <core/minunit.h>
 

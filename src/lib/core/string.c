@@ -1,4 +1,4 @@
-#define DEBUG_HERE
+// #define DEBUG_HERE
 
 #include <ctype.h>
 #include <stdio.h>
@@ -92,7 +92,7 @@ ssize_t ds_realloc(dynamic_string_s *ds, const ssize_t new_size)
         // If the new size is smaller do nothing
         if (new_size < ds->m) return ds->m;
 
-        debug("ds realloc from %zd to %zd", ds->m, new_size);
+        // debug("ds realloc from %zd to %zd", ds->m, new_size);
 
         ds->m = new_size;
 
@@ -152,6 +152,7 @@ ssize_t ds_strncpy(dynamic_string_s *ds, const char *s, ssize_t len)
         error_if(len < 0, error, "str len %zd < 0", len);
 
         if (ds->m < len) {
+                debug("Resizing string from %zd to %zd", ds->n, len);
                 error_if(!ds_realloc(ds, len), error, NOMEM);
         }
         memcpy(ds->str, s, len);
@@ -180,6 +181,7 @@ ssize_t ds_printf(dynamic_string_s *ds, const char *format, ...)
         va_end(ap);
 
         if (ds->m < n) {
+                debug("Resizing string from %zd to %zd", ds->n, n);
                 ds_realloc(ds, n);
         }
 

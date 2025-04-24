@@ -1,4 +1,5 @@
 #undef NDEBUG
+#include <core/minunit.h>
 
 #include <stdlib.h>
 #include <time.h>
@@ -8,8 +9,6 @@
 #include <pg_query.h>
 
 #include <event2/event.h>
-
-#include <core/minunit.h>
 
 #include <common/redis.h>
 

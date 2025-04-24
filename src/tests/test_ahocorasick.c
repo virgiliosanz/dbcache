@@ -1,11 +1,11 @@
 #undef NDEBUG
-#define DEBUG_HERE
+
+#include <core/minunit.h>
 
 #include <ctype.h>
 #include <string.h>
 
 #include <core/memory.h>
-#include <core/minunit.h>
 
 #include "config_tests.h"
 

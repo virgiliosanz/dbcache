@@ -1,5 +1,5 @@
 #undef NDEBUG
-#define DEBUG_HERE
+#include <core/minunit.h>
 
 #include <stdint.h>
 #include <sys/stat.h>
@@ -13,7 +13,6 @@
 #include <pg_query.h>
 
 #include <core/dbg.h>
-#include <core/minunit.h>
 
 #include <common/config.h>
 #include <common/lua.h>

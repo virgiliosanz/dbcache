@@ -35,7 +35,7 @@ static void debug_commands_cb(redisAsyncContext *c, void *r, void *d)
                 error("errstr: %s", c->errstr);
                 return;
         }
-        trace("[REDIS ASYC] callback reply: %s", reply->str);
+        debug("[REDIS ASYC] callback reply: %s", reply->str);
 }
 #endif
 
@@ -79,7 +79,7 @@ void monitor_trace(monitor_s *mon, const query_s *qi, bool is_hit,
         KEY_FINGERPRINT(mon->key_fingerprint, mon->prefix, qi->fingerprint);
         KEY_LIVE_FINGERPRINT(mon->key_metric, mon->key_fingerprint,
                              hit_or_miss);
-        trace("is_hit fingerprint: %s live: %s ->  %s", mon->key_fingerprint,
+        debug("is_hit fingerprint: %s live: %s ->  %s", mon->key_fingerprint,
               mon->key_metric, hit_or_miss);
 
         REDIS_ASYNC_RUNCHECK(

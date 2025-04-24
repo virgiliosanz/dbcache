@@ -34,11 +34,12 @@ static void copy_callbacks(conf_callback_s *to, const conf_callback_s *from);
 static void free_callbacks(conf_callback_s *to);
 static void cache_aside_cb(redisAsyncContext *c, void *reply, void *data);
 
-#define reset_session(db)            \
-        db->session.start = clock(); \
-        ds_reset(db->session.server_data);
-
-#define SEP "=========================== %s =========================="
+#define reset_session(db)                                                               \
+        db->session.start = clock();                                                    \
+        ds_reset(db->session.server_data);                                              \
+        query_reset(db->session.qi);                                                    \
+        debug("conn: %d ------------------ new session ------------------------------", \
+              db->net.conn_id);
 
 db_s *db_new(proxy_s *proxy, struct bufferevent *client_bev,
              struct bufferevent *server_bev)
@@ -64,7 +65,6 @@ db_s *db_new(proxy_s *proxy, struct bufferevent *client_bev,
 
         db->session.qi = query_alloc();
         error_if(db->session.qi == NULL, error, DBC_ERR_NOMEM);
-        db->session.qi->is_db_internal = true;
 
         db->session.server_data = ds_alloc(BEV_BUFFER_SIZE);
         error_if(db->session.server_data == NULL, error, DBC_ERR_NOMEM);
@@ -116,22 +116,29 @@ void db_free(db_s *db)
 void db_client_request(db_s *db, const char *stream, const size_t n,
                        const bool sql_found, const query_s *qi)
 {
-        if (!sql_found) goto cannot_be_cached;
+        // NOTE: We supose that we get the complete query in just one stream....
 
-        // Lets see if we can cache the previous session and then reset the
-        // session
-        if (!db->session.qi->is_db_internal && !db->session.cached) {
+        // Lets see if we can cache the previous session
+        if (db->session.qi->parse_ok && !db->session.cached) {
                 cache_store_fingerprint(db->cache, db->session.qi);
+                debug("conn: %d Calling LUA callback: %s -> fingerprint: %s key: %s",
+                      db->net.conn_id,
+                      QUERY_TYPE_TO_STRING[db->session.qi->type],
+                      db->session.qi->fingerprint, db->session.qi->key);
                 lua_exec_callback(&db->lua.cbs[db->session.qi->type], db);
 
                 monitor_trace(db->mon, db->session.qi, false,
                               db_session_duration(db));
-                reset_session(db);
         }
+        reset_session(db);
+        db->session.cached = false;
 
-        // reset_session(db);
+        if (!sql_found) goto cannot_be_cached;
 
-        if (qi->is_db_internal) goto cannot_be_cached;
+        debug("conn: %d New SQL! fingerprint: %s key: %s query: %s",
+              db->net.conn_id, qi->fingerprint, qi->key, qi->query);
+
+        if (!qi->parse_ok) goto cannot_be_cached;
 
         query_dup(db->session.qi, qi);
 
@@ -160,15 +167,19 @@ void db_server_request(db_s *db, const char *stream, const size_t n)
 {
         bufferevent_write(db->net.client_bev, stream, n);
 
-        info("conn id: %d fingerprint: %s query: %30s", db->net.conn_id,
-             db->session.qi->fingerprint, db->session.qi->normalized);
+        // debug("conn: %d fingerprint: %s n: %zd query: %30s ",
+        //       db->net.conn_id, db->session.qi->fingerprint, n,
+        //       db->session.qi->normalized);
 
-        // if (!db->session.qi->is_db_internal &&
-        //     db_is_cacheable(db, db->session.qi))
-        // {
-        //         ds_strncat(db->session.server_data, stream, n);
-        // }
-        ds_strncat(db->session.server_data, stream, n);
+        debug("conn: %d [len: %zd (%zd) to add: %zd] fingerprint: %s key: %s",
+              db->net.conn_id, ds_len(db->session.server_data),
+              ds_capacity(db->session.server_data), n,
+              db->session.qi->fingerprint, db->session.qi->key);
+
+        if (db->session.qi->parse_ok && is_cacheable(db->session.qi)) {
+                ds_strncat(db->session.server_data, stream, n);
+        }
+        // ds_strncat(db->session.server_data, stream, n);
 }
 
 double db_session_duration(db_s *db)
@@ -184,33 +195,36 @@ static void cache_aside_cb(redisAsyncContext *c, void *reply, void *data)
         db_s       *db = data;
         redisReply *r  = reply;
 
+        db->session.cached = false;
+
         error_if(r == NULL, cannot_cache,
                  "cannot get cache data from redis...: %s", c->errstr);
         error_if(data == NULL, cannot_cache, "db is not comming....");
 
-        //        if (r->type != REDIS_REPLY_STRING) {
         if (r->len > 0) {
                 bufferevent_write(db->net.client_bev, r->str, r->len);
 
-                trace("key: %s fingerprint: %s - HIT!!", db->session.qi->key,
-                      db->session.qi->fingerprint);
+                debug("conn: %d fingerprint: %s key: %s - HIT!!",
+                      db->net.conn_id, db->session.qi->fingerprint,
+                      db->session.qi->key);
                 monitor_trace(db->mon, db->session.qi, true,
                               db_session_duration(db));
 
-                reset_session(db);
+                // reset_session(db);
                 db->session.cached = true;
 
                 return;
         }
 
 cannot_cache:
-        trace("key: %s fingerprint: %s size: %zd - MISS!!", db->session.qi->key,
-              db->session.qi->fingerprint, ds_len(db->net.stream));
+        // trace("key: %s fingerprint: %s size: %zd - MISS!!", db->session.qi->key,
+        //       db->session.qi->fingerprint, ds_len(db->net.stream));
+        debug("conn: %d fingerprint: %s key: %s - MISS!!", db->net.conn_id,
+              db->session.qi->fingerprint, db->session.qi->key);
         bufferevent_write(db->net.server_bev, ds_str(db->net.stream),
                           ds_len(db->net.stream));
 
-        reset_session(db);
-        db->session.cached = false;
+        // reset_session(db);
 
         return;
 }

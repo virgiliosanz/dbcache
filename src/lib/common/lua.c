@@ -105,7 +105,7 @@ void lua_exec_callback(conf_callback_s *cb, db_s *db)
         ds_dup(sess->stream, db->session.server_data);
 
         // Check the callback to call
-        trace("Calling lua for %s - (%s - %s): '%80s..'", cb->func_name,
+        debug("Calling lua for %s - (%s - %s): '%80s..'", cb->func_name,
               sess->qi->fingerprint, sess->qi->key, sess->qi->query);
 
         lua_getglobal(db->lua.L, cb->func_name);
@@ -121,7 +121,6 @@ void lua_exec_callback(conf_callback_s *cb, db_s *db)
         error_if(s != LUA_OK, error, "Error calling Lua function %s: %s\n",
                  cb->func_name, lua_tostring(db->lua.L, -1));
 
-        lua_db_session_free(sess);
         return;
 
 error:
@@ -190,7 +189,7 @@ bool lua_http_request(web_s *web, struct evhttp_request *req,
         error_if(lua_isfunction(L, -1) == 0, error,
                  "'%s' is not a valid lua function", LUA_WEB_INDEX_FUNC);
 
-        trace("calling lua for method: %s and path: %s", method, path);
+        debug("calling lua for method: %s and path: %s", method, path);
         // call lua:
         // - 2 params sess and path
         // - 1 return value: true if everything went well false on other error
@@ -207,7 +206,7 @@ bool lua_http_request(web_s *web, struct evhttp_request *req,
                 lua_pop(L, 1);
                 goto error;
         }
-        trace("After calling lua_pcall");
+        debug("After calling lua_pcall");
 
         bool ret = lua_isboolean(L, -1) ? lua_toboolean(L, -1) : false;
         lua_pop(L, 1);
@@ -221,6 +220,7 @@ error:
 // ===========================================================================
 // Exported functions to lua scripts
 // ===========================================================================
+// TODO: pasar la session completa para luego hacer el free en el callback en todas las funciones...
 static int l_store_query(lua_State *L)
 {
         lua_db_session_s *sess = lua_touserdata(L, 1);
@@ -228,9 +228,9 @@ static int l_store_query(lua_State *L)
 
         size_t ttl = luaL_checkinteger(L, 2);
 
-        trace("saving query to cache...");
+        debug("saving query to cache...");
         cache_store_query(sess->cache, sess->qi, sess->stream, sess->duration,
-                          ttl);
+                          ttl, sess);
 
         monitor_cached(sess->mon, sess->qi);
 
@@ -248,7 +248,7 @@ static int l_clean_for_table(lua_State *L)
         error_if(!luaL_checkstring(L, 2), error, "table name is not comming");
         const char *table = luaL_checkstring(L, 2);
 
-        cache_clean_for_table(sess->cache, table);
+        cache_clean_for_table(sess->cache, table, sess);
         monitor_cleaned_by(sess->mon, "table", table);
 
         return 0;
@@ -262,7 +262,7 @@ static int l_clean_for_type(lua_State *L)
         lua_db_session_s *sess = lua_touserdata(L, 1);
         error_if(sess == NULL, error, DBC_ERR_NULL_PTR);
 
-        cache_clean_for_fingerprint(sess->cache, sess->qi->fingerprint);
+        cache_clean_for_fingerprint(sess->cache, sess->qi->fingerprint, sess);
         monitor_cleaned_by(sess->mon, "fingerprint", sess->qi->fingerprint);
 
         return 0;
@@ -276,7 +276,7 @@ static int l_clean_query(lua_State *L)
         lua_db_session_s *sess = lua_touserdata(L, 1);
         error_if(sess == NULL, error, DBC_ERR_NULL_PTR);
 
-        cache_clean_query(sess->cache, sess->qi);
+        cache_clean_query(sess->cache, sess->qi, sess);
 
         return 0;
 
@@ -314,18 +314,18 @@ static int l_send_http_response(lua_State *L)
                 evhttp_request_get_output_headers(sess->req);
         error_if(headers == NULL, error, "Error getting headers");
         while (lua_next(L, 2) != 0) {
-                trace("in loop");
+                debug("in loop");
                 // Key in -2, value in -1
                 header = lua_tostring(L, -2);
                 value  = lua_tostring(L, -1);
-                trace("Header: %s, value: %s", header, value);
+                debug("Header: %s, value: %s", header, value);
 
                 evhttp_add_header(headers, header, value);
                 // Eliminar el valor, dejar la clave para lua_next
                 lua_pop(L, 1);
         }
 
-        trace("Getting body");
+        debug("Getting body");
         const char *body = luaL_checkstring(L, 3);
         error_if(!body, error, "body is not comming");
         debug("body: %s", body);

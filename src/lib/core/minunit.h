@@ -9,7 +9,9 @@
  * @see http://www.learncthehardway.com
  */
 #undef NDEBUG
+#ifndef DEBUG_HERE
 #define DEBUG_HERE
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
