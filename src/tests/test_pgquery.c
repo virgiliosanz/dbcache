@@ -1,5 +1,5 @@
 #undef NDEBUG
-#include <core/minunit.h>
+#include <minunit.h>
 
 #include <string.h>
 

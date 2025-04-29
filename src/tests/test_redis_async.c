@@ -1,5 +1,5 @@
 #undef NDEBUG
-#include <core/minunit.h>
+#include <minunit.h>
 
 #include <signal.h>
 #include <stdio.h>
@@ -8,7 +8,7 @@
 #include <async.h>
 #include <hiredis.h>
 
-#include <core/macros.h>
+#include <macros.h>
 
 redisAsyncContext *c = 0;
 

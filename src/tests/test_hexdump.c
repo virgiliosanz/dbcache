@@ -1,10 +1,8 @@
 #undef NDEBUG
-#include <core/minunit.h>
+#include <minunit.h>
 
 #include <stdint.h>
 #include <string.h>
-
-#include <core/hexdump.h>
 
 char *test_hexdump(void)
 {

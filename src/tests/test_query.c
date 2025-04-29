@@ -1,11 +1,12 @@
 #undef NDEBUG
-#include <core/minunit.h>
+#include <minunit.h>
 
 #include <ctype.h>
 #include <pg_query.h>
 #include <string.h>
 
-#include <proxy/query.h>
+#include <dstrings.h>
+#include <query.h>
 
 /* #include "sql_queries.h" */
 #include "config_tests.h"
@@ -97,7 +98,7 @@ void print_query_info(const query_s *qi)
         trace("Type: (%d) %s", qi->type, query_type_str(qi->type));
         trace("key: %s", qi->key);
         trace("fingerprint: %s", qi->fingerprint);
-        trace("tables num %zu:", dsa_len(qi->tables));
+        trace("tables num %ld:", dsa_len(qi->tables));
         for (ssize_t i = 0; i < dsa_len(qi->tables); i++) {
                 trace("\t #%zu: %s", i, dsa_string_get(qi->tables, i));
         }

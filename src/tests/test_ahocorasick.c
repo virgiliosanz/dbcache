@@ -1,11 +1,11 @@
 #undef NDEBUG
 
-#include <core/minunit.h>
+#include <minunit.h>
 
 #include <ctype.h>
 #include <string.h>
 
-#include <core/memory.h>
+#include <memory.h>
 
 #include "config_tests.h"
 

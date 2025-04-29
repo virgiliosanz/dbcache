@@ -1,5 +1,5 @@
 #undef NDEBUG
-#include <core/minunit.h>
+#include <minunit.h>
 
 #include <stdlib.h>
 #include <time.h>
@@ -10,18 +10,18 @@
 
 #include <event2/event.h>
 
-#include <common/redis.h>
+#include <redis.h>
 
-#include <proxy/monitor.h>
-#include <proxy/query.h>
+#include <config.h>
+#include <query.h>
+#include <redis.h>
 
 #include "config_tests.h"
 
 char              *lua_file = "etc/test/test_db.lua";
 config_s          *cfg      = 0;
-redisAsyncContext *redis    = 0;
 struct event_base *base     = 0;
-monitor_s         *mon      = 0;
+redis_s           *r        = 0;
 
 int rand_v(int min, int max)
 {
@@ -35,18 +35,18 @@ char *test_start(void)
 
         base = event_base_new();
 
-        redis = redis_async_alloc(&cfg->redis, base);
-        mu_assert(redis, "Unable to get redis socket");
+        r = redis_async_alloc(&cfg->redis, base);
+        mu_assert(r, "Unable to get redis socket");
 
-        redisAsyncCommand(redis, NULL, NULL, "flushall");
+        redisAsyncCommand(r->ac, NULL, NULL, "flushall");
 
         return 0;
 }
 
 char *test_add_events(void)
 {
-        query_s *qi = 0;
-        mon         = monitor_alloc(cfg->redis.key_prefix, redis);
+        query_s *qi                = 0;
+        r                          = redis_async_alloc(&cfg->redis, base);
         test_queries_s *test_query = test_queries;
 
         qi = query_alloc();
@@ -56,38 +56,37 @@ char *test_add_events(void)
         while (test_query->query != 0) {
                 query_parse(qi, test_query->query, NULL);
 
-                monitor_trace(mon, qi, rand() % 2, rand_v(50, 300));
-                monitor_cached(mon, qi);
+                monitor_trace(r, qi, rand() % 2, rand_v(50, 300));
+                monitor_cached(r, qi->fingerprint);
 
                 test_query++;
         }
 
-        monitor_cleaned_by(mon, "table", "users");
-        monitor_cleaned_by(mon, "fingerprint", qi->fingerprint);
+        monitor_cleaned(r, qi->fingerprint, 50);
 
         query_free(qi);
 
         return 0;
 }
 
-static void closeConnectionCallback(redisAsyncContext *c, void *r,
-                                    void *privdata)
+static void close_cb(redisAsyncContext *c, void *r, void *privdata)
 {
-        (void)privdata;
+        redis_s *redis = privdata;
 
         redisReply *reply = r;
         if (!reply) {
                 error("errstr: %s\n", c->errstr);
                 return;
+        } else {
+                trace("reply: %s\n", reply->str);
         }
-        trace("reply: %s\n", reply->str);
 
-        redisAsyncDisconnect(c);
+        redis_free(redis);
 }
 
 char *test_end(void)
 {
-        redisAsyncCommand(redis, closeConnectionCallback, 0, "ping");
+        redisAsyncCommand(r->ac, close_cb, r, "ping");
 
         return 0;
 }
@@ -103,7 +102,7 @@ char *all_tests(void)
         event_base_dispatch(base);
 
         conf_free(cfg);
-        monitor_free(mon);
+        redis_free(r);
         event_base_free(base);
 
         pg_query_exit();

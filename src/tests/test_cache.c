@@ -1,5 +1,5 @@
 #undef NDEBUG
-#include <core/minunit.h>
+#include <minunit.h>
 
 #include <hiredis.h>
 #include <pg_query.h>
@@ -10,20 +10,17 @@
 
 #include <event2/event.h>
 
-#include <core/string.h>
-
-#include <common/redis.h>
-
-#include <proxy/cache.h>
-#include <proxy/query.h>
+#include <config.h>
+#include <dstrings.h>
+#include <query.h>
+#include <redis.h>
 
 #include "config_tests.h"
 
 char              *lua_file = "etc/test/test_db.lua";
 config_s          *cfg      = 0;
-redisAsyncContext *redis    = 0;
 struct event_base *base     = 0;
-cache_s           *cache    = 0;
+redis_s           *r        = 0;
 
 static void cache_load_cb(redisAsyncContext *c, void *r, void *privdata)
 {
@@ -55,10 +52,10 @@ char *test_init(void)
 
         base = event_base_new();
 
-        redis = redis_async_alloc(&cfg->redis, base);
-        mu_assert(redis, "creating redis pool");
+        r = redis_async_alloc(&cfg->redis, base);
+        mu_assert(r, "creating redis pool");
 
-        redisAsyncCommand(redis, debug_commands_cb, NULL, "flushall");
+        redisAsyncCommand(r->ac, debug_commands_cb, NULL, "flushall");
 
         return 0;
 }
@@ -70,10 +67,10 @@ char *test_cache(void)
         size_t  n   = 5;
         size_t  len = 1024;
         char    s[len + 1];
-        ssize_t r = 0;
+        ssize_t ret = 0;
 
-        cache = cache_alloc(cfg->redis.key_prefix, redis);
-        mu_assert(cache, "creating cache");
+        r = redis_async_alloc(&cfg->redis, base);
+        mu_assert(r, "creating cache");
 
         dynamic_string_s *stream = ds_alloc(100);
         for (size_t i = 0; i < n; i++) {
@@ -82,8 +79,8 @@ char *test_cache(void)
                 }
                 s[len] = 0;
 
-                r = ds_strncat(stream, s, len);
-                mu_assert(r > 0, "error adding string to list");
+                ret = ds_strncat(stream, s, len);
+                mu_assert(ret > 0, "error adding string to list");
         }
 
         for (size_t i = 0; test_queries[i].query != 0; i++) {
@@ -99,24 +96,23 @@ char *test_cache(void)
                         continue;
                 }
 
-                cache_store_query(cache, qi, stream, 0.5, 30, NULL);
-                cache_store_fingerprint(cache, qi);
+                cache_store_query(r, qi, stream, 0.5, 30);
+                cache_store_fingerprint(r, qi);
 
-                cache_load(cache, qi, cache_load_cb, NULL);
-                cache_clean_query(cache, qi, NULL);
+                cache_load(r, qi, cache_load_cb, NULL);
+                cache_clean_query(r, qi);
 
-                cache_store_query(cache, qi, stream, 0.5, 30, NULL);
-                cache_clean_for_fingerprint(cache, qi->fingerprint, NULL);
-                cache_store_fingerprint(cache, qi);
+                cache_store_query(r, qi, stream, 0.5, 30);
+                cache_clean_for_fingerprint(r, qi);
+                cache_store_fingerprint(r, qi);
 
-                cache_store_query(cache, qi, stream, 0.5, 30, NULL);
+                cache_store_query(r, qi, stream, 0.5, 30);
 
                 if (dsa_len(qi->tables) > 0) {
-                        cache_clean_for_table(
-                                cache, dsa_string_get(qi->tables, 0), NULL);
+                        cache_clean_for_table(r, dsa_string_get(qi->tables, 0));
                 }
 
-                cache_store_query(cache, qi, stream, 0.5, 0, NULL);
+                cache_store_query(r, qi, stream, 0.5, 0);
         }
 
         ds_free(stream);
@@ -124,8 +120,7 @@ char *test_cache(void)
         return 0;
 }
 
-static void closeConnectionCallback(redisAsyncContext *c, void *r,
-                                    void *privdata)
+static void close_cb(redisAsyncContext *c, void *r, void *privdata)
 {
         (void)privdata;
 
@@ -141,7 +136,7 @@ static void closeConnectionCallback(redisAsyncContext *c, void *r,
 
 char *test_end(void)
 {
-        redisAsyncCommand(redis, closeConnectionCallback, 0, "ping");
+        redisAsyncCommand(r->ac, close_cb, 0, "ping");
 
         return 0;
 }
@@ -156,7 +151,9 @@ char *all_tests(void)
 
         event_base_dispatch(base);
 
-        cache_free(cache);
+        trace("freeing memory");
+
+        redis_free(r);
         conf_free(cfg);
         event_base_free(base);
 

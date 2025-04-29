@@ -1,5 +1,5 @@
 #undef NDEBUG
-#include <core/minunit.h>
+#include <minunit.h>
 
 #include <stdint.h>
 #include <sys/stat.h>
@@ -8,16 +8,13 @@
 #include <utime.h>
 
 #include <lauxlib.h>
-#include <lua.h>
 #include <lualib.h>
 #include <pg_query.h>
 
-#include <core/dbg.h>
-
-#include <common/config.h>
-#include <common/lua.h>
-
-#include <proxy/query.h>
+#include <config.h>
+#include <dstrings.h>
+#include <lua.h>
+#include <query.h>
 
 #include "config_tests.h"
 
