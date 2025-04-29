@@ -1,9 +1,8 @@
 #undef NDEBUG
-#define DEBUG_HERE
 
-#include <core/minunit.h>
+#include <minunit.h>
 
-#include <common/config.h>
+#include <config.h>
 
 char *lua_file = "etc/test/test_db.lua";
 

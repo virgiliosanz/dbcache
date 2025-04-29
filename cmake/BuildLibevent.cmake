@@ -37,4 +37,4 @@ set(LIBEVENT_STATIC_LIBRARIES
   ${CMAKE_CURRENT_BINARY_DIR}/libevent/lib/libevent_core.a
   ${CMAKE_CURRENT_BINARY_DIR}/libevent/lib/libevent_extra.a
   ${CMAKE_CURRENT_BINARY_DIR}/libevent/lib/libevent_openssl.a
-  ${CMAKE_CURRENT_BINARY_DIR}/libevent/lib/libevent_pthreads.a)
+${CMAKE_CURRENT_BINARY_DIR}/libevent/lib/libevent_pthreads.a)

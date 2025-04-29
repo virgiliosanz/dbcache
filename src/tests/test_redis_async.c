@@ -1,5 +1,5 @@
 #undef NDEBUG
-#define DEBUG_HERE
+#include <minunit.h>
 
 #include <signal.h>
 #include <stdio.h>
@@ -8,8 +8,7 @@
 #include <async.h>
 #include <hiredis.h>
 
-#include <core/macros.h>
-#include <core/minunit.h>
+#include <macros.h>
 
 redisAsyncContext *c = 0;
 

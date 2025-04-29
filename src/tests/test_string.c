@@ -1,10 +1,9 @@
 #undef NDEBUG
-#define DEBUG_HERE
+#include <minunit.h>
 
 #include <string.h>
 
-#include <core/minunit.h>
-#include <core/string.h>
+#include <dstrings.h>
 
 static void dsa_trace(const dynamic_string_array_s *sa)
 {

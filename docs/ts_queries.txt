@@ -9,5 +9,6 @@ ts.mrange - + WITHLABELS AGGREGATION sum 30000 FILTER sql=select hit_or_miss=(hi
 
 ts.mrange - + aggregation sum 30000 FILTER type=request fingerprint="{dbc:pgsql:fingerprint:e2f0c3b2094b241a}" groupby hit_or_miss REDUCE sum
 
+ts.mrange - + AGGREGATION avg 60000 FILTER sql=select type=timing GROUPBY hit_or_miss REDUCE avg
 
-
+ts.mrange - + AGGREGATION sum 10000 FILTER type=cache GROUPBY action REDUCE sum

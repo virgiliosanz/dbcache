@@ -1,0 +1,678 @@
+// #define DEBUG_HERE
+
+#include <time.h>
+
+#include "dbg.h"
+#include "dstrings.h"
+#include "generics.h"
+#include "lua.h"
+#include "macros.h"
+#include "memory.h"
+#include "query.h"
+#include "redis.h"
+#include "redis_defs.h"
+
+#include <adapters/libevent.h>
+
+#ifndef DEBUG_HERE
+#define redis_cb NULL
+#else
+#define redis_cb redis_default_cb
+#endif
+
+#define ONE_MINUTE ((size_t)60)
+#define ONE_HOUR (60 * ONE_MINUTE)
+#define ONE_DAY (24 * ONE_HOUR)
+
+typedef struct redis_session {
+        redis_s *r;
+        query_s *qi;
+        char     key[KEY_MAX_SIZE];
+} redis_session_s;
+
+static void _redis_session_free(redis_session_s *rs)
+{
+        error_if(!rs, error, DBC_ERR_NULL_PTR);
+
+        query_free(rs->qi);
+        ALLOC_FREE(rs);
+
+error:
+        return;
+}
+
+static redis_session_s *_redis_session_alloc(redis_s *r)
+{
+        redis_session_s *rs = 0;
+        error_if(!r, error, DBC_ERR_NULL_PTR);
+
+        rs = ALLOC_INIT(redis_session_s, { .r = r });
+        error_if(!rs, error, DBC_ERR_NOMEM);
+
+        return rs;
+
+error:
+        _redis_session_free(rs);
+        return NULL;
+}
+
+// -----------------------------------------------------------------------------
+// Generic Redis functions
+// -----------------------------------------------------------------------------
+
+// Helper functions
+// --------------------------------------------------------------------
+/**
+ * callback for an async redis connection. it checks if the connection was
+ * succesful
+ */
+static void _connect_cb(const redisAsyncContext *c, int status)
+{
+        if (status != REDIS_OK) {
+                error("Cannot connect...: %s", c->errstr);
+                return;
+        }
+        debug("Connected to redis...");
+}
+
+/**
+ * callback for an async redis disconnection. it checks if the disconnection
+ * was succesful
+ */
+static void _disconnect_cb(const redisAsyncContext *c, int status)
+{
+        if (status != REDIS_OK) {
+                error("disconnectng from redis...: %s", c->errstr);
+                return;
+        }
+        debug("Disconnected fron redis...");
+}
+
+/**
+ * If the connection to redis is authenticated this callback is called after
+ * the redis auth command
+ */
+static void _check_auth_cb(redisAsyncContext *c, void *r, void *privdata)
+{
+        UNUSED(privdata);
+
+        redisReply *reply = r;
+        error_if(!reply, error, "error doing redis auth: %s", c->errstr);
+        error_if(reply->type == REDIS_REPLY_ERROR, error,
+                 "error conecting with user pass...");
+
+        debug("redis authentication Ok!");
+
+error:
+        return;
+}
+
+// --------------------------------------------------------------------
+// Implementation functions
+// --------------------------------------------------------------------
+/**
+ * It creates a redis_s struct and a synchronous connection to redis
+ */
+redis_s *redis_alloc(const conf_redis_s *cfg)
+{
+        redis_s *r   = 0;
+        int      ret = 0;
+        error_if(cfg == NULL, error, DBC_ERR_NOMEM);
+
+        r = ALLOC_INIT(redis_s, { .key_prefix = cfg->key_prefix });
+        error_if(!r, error, DBC_ERR_NOMEM);
+
+        struct timeval timeout = { cfg->connect_timeout, 0 };
+        r->sc = redisConnectWithTimeout(cfg->host, cfg->port, timeout);
+        error_if(r->sc == NULL, error, "Error connecting to redis");
+
+        ret = redisSetTcpUserTimeout(r->sc, cfg->net_readwrite_timeout);
+        warn_if(ret == REDIS_ERR, "Cannot set readwrite timeout %s",
+                r->sc->errstr);
+
+        ret = redisEnableKeepAlive(r->sc);
+        warn_if(ret == REDIS_ERR, "Cannot set redis socket keetAlive: %s",
+                r->sc->errstr);
+
+        if (cfg->password != NULL && strlen(cfg->password) > 0) {
+                char       *username = cfg->username == NULL ? "default" :
+                                                               cfg->username;
+                redisReply *reply = redisCommand(r->sc, "auth %s %s", username,
+                                                 cfg->password);
+                error_if(reply == NULL && reply->type == REDIS_REPLY_ERROR,
+                         error, "Error connecting to redis: %s", reply->str);
+                freeReplyObject(reply);
+        }
+        return r;
+
+error:
+        redis_free(r);
+        return NULL;
+}
+
+/**
+ * It creates a redis_s struct and a asynchronous connection to redis
+ */
+redis_s *redis_async_alloc(const conf_redis_s *cfg, struct event_base *base)
+{
+        redis_s *r = 0;
+        error_if(cfg == NULL, error, DBC_ERR_NOMEM);
+        error_if(base == NULL, error, DBC_ERR_NOMEM);
+
+        r = ALLOC_INIT(redis_s, { .key_prefix = cfg->key_prefix });
+        error_if(!r, error, DBC_ERR_NOMEM);
+
+        redisOptions options = { 0 };
+        REDIS_OPTIONS_SET_TCP(&options, cfg->host, cfg->port);
+
+        struct timeval timeout  = { cfg->connect_timeout, 0 };
+        options.connect_timeout = &timeout;
+
+        r->ac = redisAsyncConnectWithOptions(&options);
+        if (r->ac->err) {
+                /* Let *c leak for now... */
+                error("Error: %s\n", r->ac->errstr);
+                return NULL;
+        }
+
+        redisLibeventAttach(r->ac, base);
+        redisAsyncSetConnectCallback(r->ac, _connect_cb);
+        redisAsyncSetDisconnectCallback(r->ac, _disconnect_cb);
+
+        if (cfg->password != NULL && strlen(cfg->password) > 0) {
+                char *username = cfg->username == NULL ? "default" :
+                                                         cfg->username;
+                redisAsyncCommand(r->ac, _check_auth_cb, (void *)cfg,
+                                  "auth %s %s", username, cfg->password);
+        }
+
+        return r;
+
+error:
+        redis_free(r);
+        return NULL;
+}
+
+/**
+ * Disconect the sync and async redis connection and frees the redis_s struct
+ */
+void redis_free(redis_s *r)
+{
+        if (r->ac) redisAsyncFree(r->ac);
+        if (r->sc) redisFree(r->sc);
+
+        ALLOC_FREE(r);
+}
+
+/**
+ * Redis default callback to async write calls to redis
+ */
+void redis_default_cb(redisAsyncContext *c, void *reply, void *data)
+{
+        redisReply *r   = reply;
+        char       *msg = data;
+
+        if (r == NULL) {
+                warn("reply == NULL -> '%s' for: '%s' ",
+                     c->errstr ? c->errstr : "Unknown error", msg);
+        } else if (r->type == REDIS_REPLY_ERROR) {
+                warn("r->type error -> '%s' for '%s'", r->str, msg);
+        }
+
+        return;
+}
+
+// -----------------------------------------------------------------------------
+// Monitoring functions
+// -----------------------------------------------------------------------------
+/**
+ * creates or add data to the followinf timeseries:
+ *  - KEY_LIVE_FINGERPRINT -> caching hit or miss
+ *  - KEY_LIVE_TIME_FINGERPRINT -> query time
+ */
+void monitor_trace(redis_s *r, const query_s *qi, bool is_hit, double duration)
+{
+        error_if(r == NULL, error, DBC_ERR_NULL_PTR);
+        error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
+
+        const char *hit_or_miss = is_hit ? "hit" : "miss";
+        size_t      now_in_ms   = time(NULL) * 1000L;
+
+        char key_fingerprint[KEY_MAX_SIZE];
+        char key_metric[KEY_MAX_SIZE];
+
+        KEY_FINGERPRINT(key_fingerprint, r->key_prefix, qi->fingerprint);
+        KEY_LIVE_FINGERPRINT(key_metric, key_fingerprint, hit_or_miss);
+
+        REDIS_ASYNC_RUNCHECK(
+                r->ac, redis_cb, NULL,
+                "TS.ADD %s %ld 1 RETENTION %ld DUPLICATE_POLICY SUM LABELS db %s "
+                "type request hit_or_miss %s fingerprint %s sql %s",
+                key_metric, now_in_ms, ONE_DAY * 1000L, r->key_prefix,
+                hit_or_miss, qi->fingerprint, query_type_str(qi->type));
+
+        /* // Do not store 0 or near 0 times... */
+        KEY_LIVE_TIME_FINGERPRINT(key_metric, key_fingerprint);
+        REDIS_ASYNC_RUNCHECK(
+                r->ac, redis_cb, NULL,
+                "TS.ADD %s %ld %f RETENTION %ld DUPLICATE_POLICY MAX "
+                "LABELS db %s type timing hit_or_miss %s fingerprint %s "
+                "sql %s",
+                key_metric, now_in_ms, duration, ONE_DAY * 1000L, r->key_prefix,
+                hit_or_miss, qi->fingerprint, query_type_str(qi->type));
+
+error:
+        return;
+}
+
+/**
+ * Stores a query was cached on the key:
+ * - KEY_FINGERPRINT_QUERIES_CACHED
+ */
+void monitor_cached(redis_s *r, const char *fingerprint)
+{
+        size_t now_in_ms = time(NULL) * 1000L;
+
+        error_if(!r, error, DBC_ERR_NULL_PTR);
+        error_if(!fingerprint, error, DBC_ERR_NULL_PTR);
+
+        char key_fingerprint[KEY_MAX_SIZE];
+        char key_metric[KEY_MAX_SIZE];
+
+        KEY_FINGERPRINT(key_fingerprint, r->key_prefix, fingerprint);
+        KEY_FINGERPRINT_QUERIES_CACHED(key_metric, key_fingerprint);
+
+        REDIS_ASYNC_RUNCHECK(
+                r->ac, redis_cb, NULL,
+                "TS.ADD %s %ld 1 RETENTION %ld DUPLICATE_POLICY SUM "
+                "LABELS db %s type cache action cached fingerprint %s",
+                key_metric, now_in_ms, ONE_DAY * 1000L, r->key_prefix,
+                fingerprint);
+
+error:
+        return;
+}
+
+/**
+ * Add a new conneection to the counter
+ * - KEY_CONNECTIONS_COUNTER
+ */
+void monitor_connection_opened(redis_s *r)
+{
+        char key[KEY_MAX_SIZE];
+
+        KEY_CONNECTIONS_COUNTER(key, r->key_prefix);
+        REDIS_ASYNC_RUNCHECK(r->ac, redis_cb, NULL, "INCR %s", key);
+}
+
+/**
+ * decrease a conneection from the counter
+ * - KEY_CONNECTIONS_COUNTER
+ */
+void monitor_connection_closed(redis_s *r)
+{
+        char key[KEY_MAX_SIZE];
+
+        KEY_CONNECTIONS_COUNTER(key, r->key_prefix);
+        REDIS_ASYNC_RUNCHECK(r->ac, redis_cb, NULL, "INCRBY %s -1", key);
+}
+
+/**
+ * Stores queries cleaned
+ * - KEY_FINGERPRINT_QUERIES_CLEANED
+ */
+static void _monitor_cleaned(redisAsyncContext *c, const char *key_fingerprint,
+                             const size_t key_fingerprint_len,
+                             const int    n_queries)
+{
+        error_if(c == NULL, error, DBC_ERR_NULL_PTR);
+        error_if(key_fingerprint == NULL, error, DBC_ERR_NULL_PTR);
+        error_if(n_queries < 1, error, DBC_ERR_NULL_PTR);
+
+        char key_metric[KEY_MAX_SIZE];
+
+        char fingerprint[KEY_MAX_SIZE];
+        FINGERPRINT_FROM_KEY_FINGERPRINT(fingerprint, key_fingerprint,
+                                         key_fingerprint_len);
+
+        char key_prefix[KEY_MAX_SIZE];
+        KEY_PREFIX_FROM_KEY_FINGERPRINT(key_prefix, key_fingerprint,
+                                        key_fingerprint_len);
+
+        size_t now_in_ms = time(NULL) * 1000L;
+        KEY_FINGERPRINT_QUERIES_CLEANED(key_metric, key_fingerprint);
+        REDIS_ASYNC_RUNCHECK(
+                c, redis_cb, NULL,
+                "TS.ADD %s %ld %d RETENTION %ld DUPLICATE_POLICY SUM "
+                "LABELS db %s type cache action clean fingerprint %s ",
+                key_metric, now_in_ms, n_queries, ONE_DAY * 1000L, key_prefix,
+                fingerprint);
+
+error:
+        return;
+}
+
+void monitor_cleaned(redis_s *r, const char *fingerprint, size_t n)
+{
+        char key_fingerprint[KEY_MAX_SIZE];
+        KEY_FINGERPRINT(key_fingerprint, r->key_prefix, fingerprint);
+        _monitor_cleaned(r->ac, key_fingerprint, strlen(key_fingerprint), n);
+}
+
+// -----------------------------------------------------------------------------
+// Cache functions
+// -----------------------------------------------------------------------------
+
+// Helper functions
+// -----------------------------------------------------------------
+static void _clean_redis_session_cb(redisAsyncContext *c, void *reply, void *d)
+{
+        UNUSED(c);
+        UNUSED(reply);
+
+        if (!d) return;
+
+        _redis_session_free(d);
+}
+
+static void _store_fingerprint_cb(redisAsyncContext *c, void *redis_reply,
+                                  void *d)
+{
+        redis_session_s *rs = 0;
+        error_if(!c, error, DBC_ERR_NULL_PTR);
+        error_if(!d, error, DBC_ERR_NULL_PTR);
+        // error_if(!redis_reply, error, DBC_ERR_NULL_PTR);
+
+        rs = d;
+
+        redisReply *reply = redis_reply;
+        if (!reply) {
+                const char *msg = c->errstr ? c->errstr : "Unknown error";
+                warn("redis eror while store fingerprint: %s", msg);
+                goto error;
+
+        } else if (reply->integer == 1) {
+                // key exists -> return
+                debug("fingerprint '%s' already exists so do not store",
+                      rs->qi->fingerprint);
+                goto error;
+        }
+        char *key_fingerprint = rs->key;
+        REDIS_ASYNC_RUNCHECK(c, redis_cb, NULL, "HSET %s type %s sql %s",
+                             key_fingerprint, query_type_str(rs->qi->type),
+                             rs->qi->normalized);
+
+        char key_fingerprints_in_type[KEY_MAX_SIZE];
+        KEY_FINGERPRINTS_IN_TYPE(key_fingerprints_in_type, rs->r->key_prefix,
+                                 query_type_str(rs->qi->type));
+        REDIS_ASYNC_RUNCHECK(c, redis_cb, NULL, "SADD %s %s",
+                             key_fingerprints_in_type, key_fingerprint);
+
+        char key_fingerprints_in_table[KEY_MAX_SIZE];
+        char key_tables_list[KEY_MAX_SIZE];
+        char key_tables_in_fingerprint[KEY_MAX_SIZE];
+
+        ssize_t     i = 0;
+        const char *s = 0;
+        if (dsa_len(rs->qi->tables) > 0) {
+                // adding query_type and query to tables lists
+                for (i = 0; i < dsa_len(rs->qi->tables); i++) {
+                        s = dsa_string_get(rs->qi->tables, i);
+                        KEY_FINGERPRINTS_IN_TABLE(key_fingerprints_in_table,
+                                                  rs->r->key_prefix, s);
+                        REDIS_ASYNC_RUNCHECK(c, redis_cb, NULL, "SADD %s %s",
+                                             key_fingerprints_in_table,
+                                             key_fingerprint);
+
+                        KEY_TABLES_LIST(key_tables_list, rs->r->key_prefix);
+                        REDIS_ASYNC_RUNCHECK(c, redis_cb, NULL, "SADD %s %s",
+                                             key_tables_list, s);
+
+                        KEY_TABLES_IN_FINGERPRINT(key_tables_in_fingerprint,
+                                                  key_fingerprint);
+                        REDIS_ASYNC_RUNCHECK(c, redis_cb, NULL, "SADD %s %s",
+                                             key_tables_in_fingerprint, s);
+                }
+        }
+
+        REDIS_ASYNC_RUNCHECK(c, _clean_redis_session_cb, rs, "%s", "PING");
+
+        return;
+
+error:
+        _redis_session_free(rs);
+        return;
+}
+
+static void _clean_queries_cb(redisAsyncContext *c, void *reply, void *d)
+{
+        UNUSED(d);
+        redisReply *r = reply;
+        error_if(!r, error, "cleanning queries for fingerprint: %s",
+                 c->errstr ? c->errstr : "Unknown error");
+
+        if (r->elements == 0) {
+                debug("No queries for fingerprint");
+                return;
+        }
+
+        for (size_t i = 0; i < r->elements; i++) {
+                REDIS_ASYNC_RUNCHECK(c, redis_cb, NULL, "DEL %s",
+                                     r->element[i]->str);
+        }
+
+        char key_fingerprint[KEY_MAX_SIZE];
+        KEY_FINGERPRINT_FROM_QUERY_KEY(key_fingerprint, r->element[0]->str,
+                                       r->element[0]->len);
+        _monitor_cleaned(c, key_fingerprint, strlen(key_fingerprint),
+                         r->elements);
+
+error:
+        return;
+}
+
+static void _clean_fingerprints_cb(redisAsyncContext *c, void *reply, void *d)
+{
+        UNUSED(d);
+
+        redisReply *r = reply;
+        if (r == NULL) {
+                const char *msg = c->errstr ? c->errstr : "Unknown error";
+                warn("cleanning fingerprint: %s", msg);
+                return;
+        }
+
+        if (r->elements == 0) {
+                // debug("No fingerprints for table %s",
+                //       cache->key_fingerprints_in_table);
+                return;
+        }
+
+        char key_queries_in_fingerprint[KEY_MAX_SIZE];
+        for (size_t i = 0; i < r->elements; i++) {
+                KEY_QUERIES_IN_FINGERPRINT(key_queries_in_fingerprint,
+                                           r->element[i]->str);
+
+                REDIS_ASYNC_RUNCHECK(c, _clean_queries_cb, NULL, "SMEMBERS %s",
+                                     key_queries_in_fingerprint);
+
+                REDIS_ASYNC_RUNCHECK(c, redis_cb, NULL, "DEL %s",
+                                     key_queries_in_fingerprint);
+        }
+}
+
+/**
+ * Load query cached data from redis. It returns only the "binary" data of the
+ * query in a valid already created dynamic_string_array_s struct.
+ *
+ * The callback is responsible of freeing the data passed in data
+ */
+void cache_load(redis_s *r, const query_s *qi, redisCallbackFn *cb, void *data)
+{
+        char key_fingerprint[KEY_MAX_SIZE];
+        char key_query[KEY_MAX_SIZE];
+        KEY_FINGERPRINT(key_fingerprint, r->key_prefix, qi->fingerprint);
+        KEY_QUERY(key_query, key_fingerprint, qi->key);
+        REDIS_ASYNC_RUNCHECK(r->ac, cb, data, "HGET %s cache_data", key_query);
+}
+
+// ============================================================
+// Cache methods
+/**
+* stores a new query in the cache. we fills the following:
+* - KEY_QUERY
+* - KEY_QUERIES_IN_FINGERPRINT
+* then is frees the session
+*/
+void cache_store_query(redis_s *r, const query_s *qi,
+                       const dynamic_string_s *stream,
+                       const double duration_millis, const size_t ttl)
+{
+        error_if(r == NULL, error, DBC_ERR_NULL_PTR);
+        error_if(r->ac == NULL, error, DBC_ERR_NULL_PTR);
+        error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
+        error_if(stream == NULL, error, DBC_ERR_NULL_PTR);
+
+        error_if(ds_len(stream) <= 0, error, "cached data is empty");
+
+        char key_fingerprint[KEY_MAX_SIZE];
+        char key_query[KEY_MAX_SIZE];
+
+        KEY_FINGERPRINT(key_fingerprint, r->key_prefix, qi->fingerprint);
+        KEY_QUERY(key_query, key_fingerprint, qi->key);
+
+        debug("[REDIS] HSET %s fingerprint %s duration %f sql %20s... cache_data "
+              "(binary data)",
+              key_query, key_fingerprint, duration_millis, qi->query);
+        redisAsyncCommand(
+                r->ac, redis_cb, NULL,
+                "HSET %s fingerprint %s duration %f sql %s cache_data %b",
+                key_query, key_fingerprint, duration_millis, qi->query,
+                ds_str(stream), ds_len(stream));
+
+        if (ttl > 0) {
+                REDIS_ASYNC_RUNCHECK(r->ac, redis_cb, NULL, "EXPIRE %s %ld",
+                                     key_query, ttl);
+        }
+
+        // Add query to list of query type
+        char key_queries_in_fingerprint[KEY_MAX_SIZE];
+        KEY_QUERIES_IN_FINGERPRINT(key_queries_in_fingerprint, key_fingerprint);
+        REDIS_ASYNC_RUNCHECK(r->ac, redis_cb, NULL, "SADD %s %s",
+                             key_queries_in_fingerprint, key_query);
+
+error:
+        return;
+}
+
+/**
+* stores a fingerprint if it doesn't exist. So, we call exsits first and save
+* on the callback
+*/
+void cache_store_fingerprint(redis_s *r, const query_s *qi)
+{
+        error_if(r == NULL, error, DBC_ERR_NULL_PTR);
+        error_if(r->ac == NULL, error, DBC_ERR_NULL_PTR);
+        error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
+
+        redis_session_s *sess = _redis_session_alloc(r);
+        sess->qi              = query_copy(qi);
+
+        KEY_FINGERPRINT(sess->key, r->key_prefix, qi->fingerprint);
+        REDIS_ASYNC_RUNCHECK(r->ac, _store_fingerprint_cb, sess, "EXISTS %s",
+                             sess->key);
+
+error:
+        return;
+}
+
+// TODO: Añadir fingerprint and query "exception" list...
+/**
+ * get the list of fingerprints that uses the tablee table_name. Then in the
+ * callback, get the list of queries of each fingerprint, delete all and
+ * register in the timeseries the number of queries for fingerprint.
+ * clean the session when finish by calling ping
+ */
+void cache_clean_for_table(redis_s *r, const char *table_name)
+{
+        error_if(r == NULL, error, DBC_ERR_NULL_PTR);
+        error_if(r->ac == NULL, error, DBC_ERR_NULL_PTR);
+        error_if(table_name == NULL, error, DBC_ERR_NULL_PTR);
+        error_if(table_name[0] == '\0', error, DBC_ERR_NULL_PTR);
+
+        // Get fingerprints in table
+        char key_fingerprints_in_table[KEY_MAX_SIZE];
+        KEY_FINGERPRINTS_IN_TABLE(key_fingerprints_in_table, r->key_prefix,
+                                  table_name);
+
+        REDIS_ASYNC_RUNCHECK(r->ac, _clean_fingerprints_cb, NULL, "SMEMBERS %s",
+                             key_fingerprints_in_table);
+
+error:
+        return;
+}
+
+// NOTE: Los fingerprints y su "info" no la borro, así que habrá que pasar un
+// limpiador cada X tiempo
+/**
+ * get the list of queries for the fingerprint, delete all and
+ * register in the timeseries the number of queries for fingerprint.
+ * clean the session when finish by calling ping
+ */
+void cache_clean_for_fingerprint(redis_s *r, const query_s *qi)
+{
+        error_if(r == NULL, error, DBC_ERR_NULL_PTR);
+        error_if(r->ac == NULL, error, DBC_ERR_NULL_PTR);
+        error_if(qi->fingerprint == NULL, error, DBC_ERR_NULL_PTR);
+        error_if(qi->fingerprint[0] == '\0', error, DBC_ERR_NULL_PTR);
+
+        debug("\tFingerprint to delete: %s", qi->fingerprint);
+
+        char key_fingerprint[KEY_MAX_SIZE];
+        KEY_FINGERPRINT(key_fingerprint, r->key_prefix, qi->fingerprint);
+
+        // get queries en fingerprint
+        char key_queries_in_fingerprint[KEY_MAX_SIZE];
+        KEY_QUERIES_IN_FINGERPRINT(key_queries_in_fingerprint, key_fingerprint);
+
+        REDIS_ASYNC_RUNCHECK(r->ac, _clean_queries_cb, NULL, "SMEMBERS %s",
+                             key_queries_in_fingerprint);
+
+        REDIS_ASYNC_RUNCHECK(r->ac, redis_cb, NULL, "DEL %s",
+                             key_queries_in_fingerprint);
+
+error:
+        return;
+}
+
+/**
+ * delete the query and register it in the number of queries timeseries
+ * for its fingerprint. delete the query from the list of queries in
+ * the fingerprint
+ * clean the session when finish by calling ping
+ */
+void cache_clean_query(redis_s *r, const query_s *qi)
+{
+        error_if(r == NULL, error, DBC_ERR_NULL_PTR);
+        error_if(r->ac == NULL, error, DBC_ERR_NULL_PTR);
+        error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
+
+        // ------ Transaction for normalized key hash tag
+        char key_fingerprint[KEY_MAX_SIZE];
+        KEY_FINGERPRINT(key_fingerprint, r->key_prefix, qi->fingerprint);
+
+        char key_query[KEY_MAX_SIZE];
+        KEY_QUERY(key_query, key_fingerprint, qi->key);
+        REDIS_ASYNC_RUNCHECK(r->ac, redis_cb, NULL, "DEL %s", key_query);
+
+        // fingerprint list
+        char key_queries_in_fingerprint[KEY_MAX_SIZE];
+        KEY_QUERIES_IN_FINGERPRINT(key_queries_in_fingerprint, key_fingerprint);
+        REDIS_ASYNC_RUNCHECK(r->ac, redis_cb, NULL, "SREM %s %s",
+                             key_queries_in_fingerprint, key_query);
+
+        _monitor_cleaned(r->ac, key_fingerprint, strlen(key_fingerprint), 1);
+
+error:
+        return;
+}

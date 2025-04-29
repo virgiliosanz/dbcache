@@ -1,13 +1,9 @@
 
 #include <stdlib.h>
 
-#include <core/dbg.h>
-
-#include <common/config.h>
-#include <common/lua.h>
-#include <common/redis.h>
-
-#include <web/httpd.h>
+#include "config.h"
+#include "dbg.h"
+#include "httpd.h"
 
 int main(int argc, char *argv[])
 {

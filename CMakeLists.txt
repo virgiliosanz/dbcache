@@ -17,10 +17,10 @@ enable_testing()
 # Enable debug mode if not release is comming
 if(CMAKE_BUILD_TYPE MATCHES Release)
   # add_definitions(-Ofast)
-  add_compile_options(-O3)
+  add_compile_options(-O3 -g)
 
 elseif(CMAKE_BUILD_TYPE MATCHES Debug)
-  add_compile_options(-O0 -ggdb3)
+  add_compile_options(-O0 -g) # -DDEBUG_HERE)
 
 elseif(CMAKE_BUILD_TYPE MATCHES ASan)
   add_compile_options(-g
@@ -41,7 +41,7 @@ elseif(CMAKE_BUILD_TYPE MATCHES ASan)
   # -fno-sanitize=null
   # -fno-sanitize=alignment
 elseif(CMAKE_BUILD_TYPE MATCHES Profiling)
-  add_compile_options(-pg)
+  add_compile_options(-pg -g -O2)
 endif()
 
 add_definitions(-Wall -Wextra -Werror -ansi -pedantic -std=gnu11)
@@ -87,11 +87,6 @@ link_directories("${CMAKE_BINARY_DIR}/src/lib")
 
 # library name
 set(LIB_NAME "projectlibs")
-
-
-
-
-
 
 ##### source code dirs
 add_subdirectory(src)

@@ -1,13 +1,11 @@
 #undef NDEBUG
-#define DEBUG_HERE
+#include <minunit.h>
 
 #include <stdint.h>
 #include <string.h>
 
 #include <sds.h>
 #include <vendor/xxhash/xxhash.h> // from pg_query
-
-#include <core/minunit.h>
 
 #include "config_tests.h"
 
