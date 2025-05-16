@@ -1,0 +1,27 @@
+<!-- Modals -->
+<div class="modal" id="report-a-bug">
+  <div class="modal-background"></div>
+  <div class="modal-card">
+    <header class="modal-card-head">
+      <p class="modal-card-title">Report a Bug</p>
+      <button class="delete close-modal-button" aria-label="close"></button>
+    </header>
+    <section class="modal-card-body">
+      <div
+        class="notification is-success is-hidden modal-success-notification"
+      >
+        <button class="delete close-notification"></button>
+        <span class="fa fa-bug"></span> Thanks. Your bug has been reported.
+      </div>
+      <textarea
+        class="textarea"
+        placeholder="Let us know what problems you faced."
+      ></textarea>
+    </section>
+    <footer class="modal-card-foot">
+      <button class="button is-success send-bug-report">Send</button>
+      <button class="button close-modal-button">Close</button>
+    </footer>
+  </div>
+</div>
+<script src="js/app.js"></script>

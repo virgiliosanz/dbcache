@@ -1,0 +1,108 @@
+<div class="column">
+  <div class="level">
+    <div class="level-right">
+      <div class="select">
+        <select name="duration">
+          <option value="60">Last Minute</option>
+          <option value="300" selected>Last 5 Minutes</option>
+          <option value="900">Last 15 minutes</option>
+          <option value="3600">Last Hour</option>
+          <option value="14400">Last 4 hours</option>
+          <option value="28800">Last 8 hours</option>
+          <option value="86400">Last Day</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="columns">
+    <div class="column">
+      <div class="box">
+        <i class="fas fa-plug fa-2x"></i>
+        <strong class="is-size-3 ml-4">30</strong>
+        <span class="has-text-grey-light">Connections</span>
+      </div>
+    </div>
+
+    <div class="column">
+      <div class="box">
+        <i class="fas fa-chart-simple fa-2x"></i>
+        <strong class="is-size-3">60%</strong>
+        <span class="has-text-grey-light">Hit Ratio</span>
+      </div>
+    </div>
+
+    <div class="column">
+      <div class="box">
+        <i class="fas fa-database fa-2x"></i>
+        <strong class="is-size-3">1,678</strong>
+        <span class="has-text-grey-light">querys/sec</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="columns is-multiline">
+    <div class="column">
+      <div class="card">
+        <div class="card-content">
+          <!--h2 class="title is-5">Hits and Miss</h2-->
+          <div id="chart-hits"></div>
+          <a class="button is-link is-outlined" href="customers.html"
+            >Analyze</a
+          >
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="columns is-multiline">
+    <div class="column">
+      <div class="card">
+        <div class="card-content">
+          <!-- h2 class="title is-5">By Queries</h2 -->
+          <div id="chart-queries"></div>
+          <a class="button is-link is-outlined" href="customers.html"
+            >Analyze</a
+          >
+        </div>
+      </div>
+    </div>
+    <div class="column">
+      <div class="card">
+        <div class="card-content">
+          <!-- h2 class="title is-5">Saves and Cleans</h2 -->
+          <div id="chart-cleans"></div>
+          <a class="button is-link is-outlined" href="customers.html"
+            >Analyze</a
+          >
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="columns is-multiline">
+    <div class="column">
+      <div class="card">
+        <div class="card-content">
+          <!-- h2 class="title is-5">By IP</h2-->
+          <div id="chart-ips"></div>
+          <a class="button is-link is-outlined" href="customers.html"
+            >Analyze</a
+          >
+        </div>
+      </div>
+    </div>
+    <div class="column">
+      <div class="card">
+        <div class="card-content">
+          <!-- h2 class="title is-5">By Statement</h2 -->
+          <div id="chart-statements"></div>
+          <a class="button is-link is-outlined" href="customers.html"
+            >Analyze</a
+          >
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="js/dashboard.js"></script>
