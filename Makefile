@@ -1,4 +1,5 @@
-CMAKE_BUILD_TYPES := Debug Release Profiling ASan
+# CMAKE_BUILD_TYPES := Debug Release Profiling ASan
+CMAKE_BUILD_TYPES := Release ASan
 BUILD_DIR := build
 
 BUILD_DIRS := $(addprefix $(BUILD_DIR)/, $(CMAKE_BUILD_TYPES))

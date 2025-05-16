@@ -20,7 +20,8 @@ typedef struct redis          redis_s;
 typedef struct lua_db_session lua_db_session_s;
 
 typedef struct db_net {
-        int conn_id;
+        int  conn_id;
+        char ip_addr[INET_ADDRSTRLEN];
         // Points to proxy, it comes in db_protocol_new
         proxy_s *proxy;
         // Points to structs that comes in db_protocol_new
@@ -71,8 +72,8 @@ typedef struct db {
 } db_s;
 
 // The proxy calls this functions on open and close connection
-db_s *db_new(proxy_s *proxy, struct bufferevent *client_bev,
-             struct bufferevent *server_bev);
+db_s *db_new(proxy_s *proxy, const char *ip_addr,
+             struct bufferevent *client_bev, struct bufferevent *server_bev);
 void  db_free(db_s *dbp);
 
 void   db_client_request(db_s *db, const char *stream, const size_t n,

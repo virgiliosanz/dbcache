@@ -56,14 +56,12 @@ web_s *web_new(const config_s *cfg)
         web = ALLOC_INIT(web_s, { .web_cfg = &cfg->web, .r = r });
         error_if(NULL == web, error, DBC_ERR_NOMEM);
 
-        web->L       = lua_new_state();
-        web->session = lua_web_session_alloc();
-        error_if(!web->session, error, DBC_ERR_NOMEM);
-
         // If we are in debug mode reload scripts on each request....
         // If not just once...
         // when you want to activate it have a look at web_request before
 #ifdef NDEBUG
+        trace("calling lua_load_webentry");
+        web->L = lua_new_state();
         lua_load_webentry(web->L, web->web_cfg->lua_index);
 #endif
 
@@ -79,8 +77,10 @@ void web_free(web_s *web)
         error_if(NULL == web, error, DBC_ERR_NULL_PTR);
 
         redis_free(web->r);
+
+#ifdef NDEBUG
         lua_close(web->L);
-        lua_web_session_free(web->session);
+#endif
 
         ALLOC_FREE(web);
 
@@ -102,10 +102,21 @@ bool web_request(web_s *web, const char *path, struct evhttp_request *req)
                 return true;
         }
 
-        debug("calling lua index...");
-        lua_load_webentry(web->L, web->web_cfg->lua_index);
+        trace("calling lua index...");
 
-        return lua_http_request(web, req, _get_method(type), path);
+#ifndef NDEBUG
+        trace("calling lua_load_webentry");
+        web->L = lua_new_state();
+        lua_load_webentry(web->L, web->web_cfg->lua_index);
+#endif
+
+        bool ret = lua_http_request(web, req, _get_method(type), path);
+
+#ifndef NDEBUG
+        lua_close(web->L);
+#endif
+
+        return ret;
 
 error:
         return false;

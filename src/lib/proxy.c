@@ -96,7 +96,6 @@ static void _accept_cb(struct evconnlistener *listener, evutil_socket_t fd,
                        struct sockaddr *addr, int len, void *ptr)
 {
         UNUSED(len);
-        UNUSED(addr);
 
         proxy_s *proxy = ptr;
         error_if(proxy == NULL, error, DBC_ERR_NULL_PTR);
@@ -115,8 +114,12 @@ static void _accept_cb(struct evconnlistener *listener, evutil_socket_t fd,
                  "Cannot create server buffer event");
 
         // Creating new session with protocol for db
+        struct sockaddr_in *addr_in = (struct sockaddr_in *)addr;
+        char                ip_addr[INET_ADDRSTRLEN];
+        inet_ntop(AF_INET, &(addr_in->sin_addr), ip_addr, INET_ADDRSTRLEN);
+
         proxy->last_conn++;
-        db_s *db = db_new(proxy, client_bev, server_bev);
+        db_s *db = db_new(proxy, ip_addr, client_bev, server_bev);
         error_if(db == NULL, error, "creating protocol structure");
 
         // Define callbacks
@@ -135,8 +138,8 @@ static void _accept_cb(struct evconnlistener *listener, evutil_socket_t fd,
         bufferevent_socket_connect(server_bev, (struct sockaddr *)&server_addr,
                                    sizeof(server_addr));
 
-        monitor_connection_opened(db->r);
-        debug("New connection %zu created!", proxy->last_conn);
+        monitor_connection_opened(db->r, ip_addr);
+        debug("New connection %zu (%s) created!", proxy->last_conn, ip_addr);
 
 error:
         return;
@@ -237,8 +240,8 @@ static void _free_dbp(void *ctx)
         db_s *db = ctx;
         if (!db) return;
 
-        monitor_connection_closed(db->net.proxy->r);
-        info("Drop connection # %d", db->net.conn_id);
+        monitor_connection_closed(db->r, db->net.ip_addr);
+        info("Drop connection # %d (%s)", db->net.conn_id, db->net.ip_addr);
 
         db_free(db);
 }

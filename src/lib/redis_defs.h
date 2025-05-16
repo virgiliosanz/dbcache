@@ -55,9 +55,56 @@
 // ============================================================
 
 // TS: hit or miss for a fingerprint (query type) query
-#define KEY_LIVE_FINGERPRINT(buff, key_fingerprint, hit_or_miss)      \
-        snprintf_nowarn(buff, KEY_MAX_SIZE, "%s:%s", key_fingerprint, \
-                        hit_or_miss)
+//
+// timing keys
+// dbc:pgsql:{fingerprint:cbb3e4deacf17640}:time:127.0.0.1
+// "labels":
+// "db" "dbc:pgsql"
+// "type" "timing"
+// "hit_or_miss" "miss"
+// "fingerprint" "cbb3e4deacf17640"
+// "sql" "insert"
+// "ip" "127.0.0.1"
+//
+// hit keys
+// dbc:pgsql:{fingerprint:713f72b7d64d38f5}:hit:127.0.0.1
+// "labels":
+// "db" "dbc:pgsql"
+// "type" "request"
+// "hit_or_miss" "hit"
+// "fingerprint" "713f72b7d64d38f5"
+// "sql" "select"
+// "ip" "127.0.0.1"
+//
+// miss keys
+// dbc:pgsql:{fingerprint:badca1dce5dbd561}:miss:127.0.0.1
+// "labels"
+// "db" "dbc:pgsql"
+// "type" "request"
+// "hit_or_miss" "miss"
+// "fingerprint" "badca1dce5dbd561"
+// "sql" "select"
+// "ip" "127.0.0.1"
+//
+// cached keys:
+// dbc:pgsql:{fingerprint:095b5b2f10831434}:cached
+// "labels"
+// "db" "dbc:pgsql"
+// "type" "cache"
+// "action" "cached"
+// "fingerprint" "095b5b2f10831434"
+//
+// cleanned keys
+// dbc:pgsql:{fingerprint:441fb33a6d6a8c87}:cleaned
+// "labels"
+// "db" "dbc:pgsql"
+// "type" "cache"
+// "action" "clean"
+// "fingerprint" "441fb33a6d6a8c87"
+
+#define KEY_LIVE_FINGERPRINT(buff, key_fingerprint, hit_or_miss, ip_addr) \
+        snprintf_nowarn(buff, KEY_MAX_SIZE, "%s:%s:%s", key_fingerprint,  \
+                        hit_or_miss, ip_addr)
 
 // TS: queries cleaned for fingerprint
 #define KEY_FINGERPRINT_QUERIES_CLEANED(buff, key_fingerprint) \
@@ -68,12 +115,17 @@
         snprintf_nowarn(buff, KEY_MAX_SIZE, "%s:cached", key_fingerprint)
 
 // TS: time taken for query in fingerprint
-#define KEY_LIVE_TIME_FINGERPRINT(buff, key_fingerprint) \
-        snprintf_nowarn(buff, KEY_MAX_SIZE, "%s:time", key_fingerprint)
+#define KEY_LIVE_TIME_FINGERPRINT(buff, key_fingerprint, ip_addr)          \
+        snprintf_nowarn(buff, KEY_MAX_SIZE, "%s:time:%s", key_fingerprint, \
+                        ip_addr)
 
 // STRING: live connections counter
 #define KEY_CONNECTIONS_COUNTER(buff, prefix) \
         snprintf_nowarn(buff, KEY_MAX_SIZE, "%s:metrics:connections", prefix)
+
+// SET: List of connected IPs
+#define KEY_CONNECTION_IPS(buff, prefix) \
+        snprintf_nowarn(buff, KEY_MAX_SIZE, "%s:metrics:IPs", prefix)
 
 // ============================================================
 // CACHE KEY MACROS

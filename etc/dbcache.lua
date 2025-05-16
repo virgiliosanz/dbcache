@@ -27,8 +27,4 @@ cache.clean_queries_of_type = function(data, fingerprint)
   dbc_clean_queries_of_type(data, fingerprint)
 end
 
-cache.send_http_response = function(req, headers, body)
-  return dbc_send_http_response(req, headers, body)
-end
-
 return cache

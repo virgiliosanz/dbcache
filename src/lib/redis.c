@@ -230,7 +230,8 @@ void redis_default_cb(redisAsyncContext *c, void *reply, void *data)
  *  - KEY_LIVE_FINGERPRINT -> caching hit or miss
  *  - KEY_LIVE_TIME_FINGERPRINT -> query time
  */
-void monitor_trace(redis_s *r, const query_s *qi, bool is_hit, double duration)
+void monitor_trace(redis_s *r, const query_s *qi, const bool is_hit,
+                   const double duration, const char *ip_addr)
 {
         error_if(r == NULL, error, DBC_ERR_NULL_PTR);
         error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
@@ -242,24 +243,26 @@ void monitor_trace(redis_s *r, const query_s *qi, bool is_hit, double duration)
         char key_metric[KEY_MAX_SIZE];
 
         KEY_FINGERPRINT(key_fingerprint, r->key_prefix, qi->fingerprint);
-        KEY_LIVE_FINGERPRINT(key_metric, key_fingerprint, hit_or_miss);
+        KEY_LIVE_FINGERPRINT(key_metric, key_fingerprint, hit_or_miss, ip_addr);
 
         REDIS_ASYNC_RUNCHECK(
                 r->ac, redis_cb, NULL,
                 "TS.ADD %s %ld 1 RETENTION %ld DUPLICATE_POLICY SUM LABELS db %s "
-                "type request hit_or_miss %s fingerprint %s sql %s",
+                "type request hit_or_miss %s fingerprint %s sql %s ip %s",
                 key_metric, now_in_ms, ONE_DAY * 1000L, r->key_prefix,
-                hit_or_miss, qi->fingerprint, query_type_str(qi->type));
+                hit_or_miss, qi->fingerprint, query_type_str(qi->type),
+                ip_addr);
 
         /* // Do not store 0 or near 0 times... */
-        KEY_LIVE_TIME_FINGERPRINT(key_metric, key_fingerprint);
+        KEY_LIVE_TIME_FINGERPRINT(key_metric, key_fingerprint, ip_addr);
         REDIS_ASYNC_RUNCHECK(
                 r->ac, redis_cb, NULL,
                 "TS.ADD %s %ld %f RETENTION %ld DUPLICATE_POLICY MAX "
                 "LABELS db %s type timing hit_or_miss %s fingerprint %s "
-                "sql %s",
+                "sql %s ip %s",
                 key_metric, now_in_ms, duration, ONE_DAY * 1000L, r->key_prefix,
-                hit_or_miss, qi->fingerprint, query_type_str(qi->type));
+                hit_or_miss, qi->fingerprint, query_type_str(qi->type),
+                ip_addr);
 
 error:
         return;
@@ -297,24 +300,30 @@ error:
  * Add a new conneection to the counter
  * - KEY_CONNECTIONS_COUNTER
  */
-void monitor_connection_opened(redis_s *r)
+void monitor_connection_opened(redis_s *r, const char *ip_addr)
 {
         char key[KEY_MAX_SIZE];
 
         KEY_CONNECTIONS_COUNTER(key, r->key_prefix);
-        REDIS_ASYNC_RUNCHECK(r->ac, redis_cb, NULL, "INCR %s", key);
+        REDIS_ASYNC_RUNCHECK(r->ac, redis_cb, NULL, "INCRBY %s 1", key);
+
+        KEY_CONNECTION_IPS(key, r->key_prefix);
+        REDIS_ASYNC_RUNCHECK(r->ac, redis_cb, NULL, "SADD %s %s", key, ip_addr);
 }
 
 /**
  * decrease a conneection from the counter
  * - KEY_CONNECTIONS_COUNTER
  */
-void monitor_connection_closed(redis_s *r)
+void monitor_connection_closed(redis_s *r, const char *ip_addr)
 {
         char key[KEY_MAX_SIZE];
 
         KEY_CONNECTIONS_COUNTER(key, r->key_prefix);
         REDIS_ASYNC_RUNCHECK(r->ac, redis_cb, NULL, "INCRBY %s -1", key);
+
+        KEY_CONNECTION_IPS(key, r->key_prefix);
+        REDIS_ASYNC_RUNCHECK(r->ac, redis_cb, NULL, "SREM %s %s", key, ip_addr);
 }
 
 /**

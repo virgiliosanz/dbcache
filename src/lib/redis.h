@@ -7,41 +7,6 @@
 
 #include <event2/bufferevent.h>
 
-/*
- * NOTE: First version won't have historic data. Use prometheus for that. We
- * then will have 24 hours live content aggregated by second
- *
- * timeseries monitoring:
- * - per fingerprint
- *   - metrics
- *     - hit
- *     - miss
- *     - query time
- *     - cached queries
- *     - clean queries
- *   - retention & aggregation
- *     - live (1sec * 12hours = 43.200 samples)
- *       - aggregation: 1 sec
- *       - retention: 12 hours
- *     - historic (5 min * 6 months = 51.840 samples)
- *       - aggregation: 5 mins
- *       - retention: 6 months
- *   - labels:
- *     - type: hit, miss, query time, cached, queries
- *     - retention: live
- *     - fingerprint: id
- *     - statment: select, insert, update, ...
- * - cache:
- *   - metrics:
- *     - cache cleaned
- *     - Added to cache
- *   - retention & aggregations:
- *     - Same "per fingerprint"
- *   - labels:
- *     - retention: live, historic
- *     - type: cleaned, # queries, Added to cache
- */
-
 typedef struct query          query_s;
 typedef struct dynamic_string dynamic_string_s;
 typedef struct lua_db_session lua_db_session_s;
@@ -62,11 +27,12 @@ void     redis_default_cb(redisAsyncContext *c, void *r, void *data);
 
 // --------------------------------------------------------------------------
 // monitoring
-void monitor_trace(redis_s *r, const query_s *qi, bool is_hit, double duration);
+void monitor_trace(redis_s *r, const query_s *qi, const bool is_hit,
+                   const double duration, const char *ip_addr);
 void monitor_cached(redis_s *r, const char *fingerprint);
 void monitor_cleaned(redis_s *r, const char *fingerprint, size_t n);
-void monitor_connection_opened(redis_s *r);
-void monitor_connection_closed(redis_s *r);
+void monitor_connection_opened(redis_s *r, const char *ip_addr);
+void monitor_connection_closed(redis_s *r, const char *ip_addr);
 
 // --------------------------------------------------------------------------
 // caching
@@ -80,3 +46,8 @@ void cache_store_fingerprint(redis_s *r, const query_s *qi);
 void cache_clean_for_table(redis_s *r, const char *table_name);
 void cache_clean_for_fingerprint(redis_s *r, const query_s *qi);
 void cache_clean_query(redis_s *r, const query_s *qi);
+
+// --------------------------------------------------------------------------
+// reporting
+
+// Called by lua at webconsole

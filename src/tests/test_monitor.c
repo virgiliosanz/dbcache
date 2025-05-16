@@ -56,7 +56,7 @@ char *test_add_events(void)
         while (test_query->query != 0) {
                 query_parse(qi, test_query->query, NULL);
 
-                monitor_trace(r, qi, rand() % 2, rand_v(50, 300));
+                monitor_trace(r, qi, rand() % 2, rand_v(50, 300), "127.0.0.1");
                 monitor_cached(r, qi->fingerprint);
 
                 test_query++;

@@ -6,6 +6,7 @@
 
 #include "config.h"
 #include "db.h"
+#include "db/debug.h"
 #include "db/pgsql.h"
 #include "dbg.h"
 #include "dstrings.h"
@@ -36,8 +37,8 @@ static void _cache_aside_cb(redisAsyncContext *c, void *reply, void *data);
         debug("conn: %d ------------------ new session ------------------------------", \
               db->net.conn_id);
 
-db_s *db_new(proxy_s *proxy, struct bufferevent *client_bev,
-             struct bufferevent *server_bev)
+db_s *db_new(proxy_s *proxy, const char *ip_addr,
+             struct bufferevent *client_bev, struct bufferevent *server_bev)
 
 {
         db_s     *db  = 0;
@@ -54,6 +55,12 @@ db_s *db_new(proxy_s *proxy, struct bufferevent *client_bev,
                                  .impl    = { .db_data = 0 },
                                  .session = { .cached = false } });
         error_if(db == NULL, error, DBC_ERR_NOMEM);
+
+        if (ip_addr) {
+                strcpy(db->net.ip_addr, ip_addr);
+        } else {
+                strcpy(db->net.ip_addr, "unknown_ip");
+        }
 
         db->net.stream = ds_alloc(BEV_BUFFER_SIZE);
         error_if(db->net.stream == NULL, error, DBC_ERR_NOMEM);
@@ -115,7 +122,7 @@ void db_client_request(db_s *db, const char *stream, const size_t n,
                 lua_exec_callback(&db->lua.cbs[db->session.qi->type], db);
 
                 monitor_trace(db->r, db->session.qi, false,
-                              db_session_duration(db));
+                              db_session_duration(db), db->net.ip_addr);
         }
         reset_session(db);
         db->session.cached = false;
@@ -195,7 +202,7 @@ static void _cache_aside_cb(redisAsyncContext *c, void *reply, void *data)
                       db->net.conn_id, db->session.qi->fingerprint,
                       db->session.qi->key);
                 monitor_trace(db->r, db->session.qi, true,
-                              db_session_duration(db));
+                              db_session_duration(db), db->net.ip_addr);
 
                 // reset_session(db);
                 db->session.cached = true;
@@ -221,6 +228,13 @@ static void _db_implementation_alloc(db_s *db, const config_s *cfg)
         error_if(db == NULL, error, DBC_ERR_NULL_PTR);
         error_if(cfg == NULL, error, DBC_ERR_NULL_PTR);
 
+        const char *brand = cfg->proxy.db_name;
+        if (strcasecmp("pgsql", brand) == 0) {
+                pgsql_alloc(db);
+
+        } else {
+                debug_alloc(db);
+        }
         /*
             const char *brand = cfg->proxy.db_name;
             if (strcasecmp("oracle", brand) == 0) {
@@ -242,7 +256,6 @@ static void _db_implementation_alloc(db_s *db, const config_s *cfg)
                 debug_alloc(dbp);
             }
         */
-        pgsql_alloc(db);
         return;
 
 error:

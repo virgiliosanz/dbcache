@@ -1,6 +1,4 @@
-#ifndef DEBUG_HERE
 #define DEBUG_HERE
-#endif
 
 #include <string.h>
 
@@ -9,7 +7,7 @@
 #include "dbg.h"
 #include "macros.h"
 
-#define SEP_S "--------------------------- %s --------------------------"
+#define SEP_S "---------------------------%s--------------------------\n"
 
 /**
  * check if table list is not empty and does not contan reserved tables by
@@ -38,17 +36,14 @@ void debug_free(db_s *db)
 
 void debug_client_req(db_s *db, const char *buff, size_t n)
 {
-        debug(SEP_S, "FROM CLIENT");
-        debug_hexdump((uint8_t *)buff, n, 16);
-        debug(SEP_S, "-----------");
+        printf(SEP_S, " FROM CLIENT ");
+        hexdump(stdout, (uint8_t *)buff, n, 16);
         db_client_request(db, buff, n, NULL, NULL);
 }
 
 void debug_server_req(db_s *db, const char *buff, size_t n)
 {
-        debug(SEP_S, "FROM SEER");
-        debug_hexdump((uint8_t *)buff, n, 16);
-        debug(SEP_S, "-----------");
-
+        printf(SEP_S, " FROM SERVER ");
+        hexdump(stdout, (uint8_t *)buff, n, 16);
         db_server_request(db, buff, n);
 }
