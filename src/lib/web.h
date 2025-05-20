@@ -14,9 +14,9 @@ typedef struct redis           redis_s;
 struct evhttp_request;
 
 typedef struct web {
-        const conf_web_s *web_cfg;
-        redis_s          *r;
-        lua_State        *L;
+        const config_s *cfg;
+        redis_s        *r;
+        lua_State      *L;
 } web_s;
 
 web_s *web_new(const config_s *cfg);

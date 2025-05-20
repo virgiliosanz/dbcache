@@ -1,4 +1,7 @@
-// #define DEBUG_HERE
+#define DEBUG_HERE
+#define _GNU_SOURCE
+
+#include <time.h>
 
 #include <fcntl.h>
 #include <string.h>
@@ -40,6 +43,8 @@ static const char *_content_type(const char *path);
 static const char *_get_method(const enum evhttp_cmd_type type);
 static bool        _http_sendfile(web_s *web, const char *path,
                                   struct evhttp_request *req);
+static void   _format_http_date(const time_t val, char *buf, const size_t len);
+static time_t _parse_http_date(const char *date_str);
 
 // ------------------------------------------------------------
 // Implementation functions
@@ -53,7 +58,7 @@ web_s *web_new(const config_s *cfg)
         r = redis_alloc(&cfg->redis);
         error_if(NULL == r, error, DBC_ERR_NOMEM);
 
-        web = ALLOC_INIT(web_s, { .web_cfg = &cfg->web, .r = r });
+        web = ALLOC_INIT(web_s, { .cfg = cfg, .r = r });
         error_if(NULL == web, error, DBC_ERR_NOMEM);
 
         // If we are in debug mode reload scripts on each request....
@@ -62,7 +67,7 @@ web_s *web_new(const config_s *cfg)
 #ifdef NDEBUG
         trace("calling lua_load_webentry");
         web->L = lua_new_state();
-        lua_load_webentry(web->L, web->web_cfg->lua_index);
+        lua_load_webentry(web->L, web->cfg->web.lua_index);
 #endif
 
         return web;
@@ -102,12 +107,12 @@ bool web_request(web_s *web, const char *path, struct evhttp_request *req)
                 return true;
         }
 
-        trace("calling lua index...");
+        debug("calling lua index...");
 
 #ifndef NDEBUG
-        trace("calling lua_load_webentry");
+        debug("calling lua_load_webentry");
         web->L = lua_new_state();
-        lua_load_webentry(web->L, web->web_cfg->lua_index);
+        lua_load_webentry(web->L, web->cfg->web.lua_index);
 #endif
 
         bool ret = lua_http_request(web, req, _get_method(type), path);
@@ -133,12 +138,18 @@ static bool _http_sendfile(web_s *web, const char *path,
         struct stat      st;
         int              fd = -1;
 
+        error_if(!web, error, DBC_ERR_NULL_PTR);
+        error_if(!path, error, DBC_ERR_NULL_PTR);
+        error_if(!req, error, DBC_ERR_NULL_PTR);
+
+        error_if(strstr(path, "..") != 0, error, "cannot use '..' in path");
+
         /* This holds the content we're sending. */
         evb = evbuffer_new();
 
         /* len = strlen(decoded_path) + strlen(h->web_cfg->docroot) + 2; */
         evutil_snprintf(whole_path, MAX_URL_PATH, "%s/%s",
-                        web->web_cfg->docroot, path);
+                        web->cfg->web.docroot, path);
         debug("whole path: %s", whole_path);
 
         if (stat(whole_path, &st) < 0) {
@@ -150,23 +161,63 @@ static bool _http_sendfile(web_s *web, const char *path,
                 return 0;
         }
 
+        // Check modified-since for caching....
+        // Obtener cabecera "If-Modified-Since" del cliente
+        const char *if_modified = evhttp_find_header(
+                evhttp_request_get_input_headers(req), "If-Modified-Since");
+        if (if_modified) {
+                time_t last_modified = _parse_http_date(if_modified);
+                if (last_modified != (time_t)-1) {
+                        // st.st_mtime es la hora de modificación del fichero
+                        // Si el fichero no ha sido modificado desde la fecha que el cliente tiene, enviar 304
+                        if (st.st_mtime <= last_modified) {
+                                debug("Fichero no modificado desde %s. Enviando 304 Not Modified.",
+                                      if_modified);
+                                evhttp_send_reply(req, HTTP_NOTMODIFIED,
+                                                  "Not Modified", NULL);
+                                goto end;
+                        }
+                } else {
+                        debug("No se pudo parsear la cabecera If-Modified-Since: %s",
+                              if_modified);
+                }
+        }
+
         /* Otherwise it's a file; add it to the buffer to get
          * sent via sendfile */
         fd = open(whole_path, O_RDONLY);
-        error_if(fd < 0, error, "cannot open file: %s", whole_path);
+        if (fd < 0) {
+                error("cannot open file: %s", whole_path);
+                evhttp_send_error(req, HTTP_INTERNAL, "Could not open file");
+                goto end;
+        }
 
         /* Make sure the length still matches, now that we
          * opened the file :/ */
         int stat = fstat(fd, &st);
-        error_if(stat < 0, error, "cannot stat file: %s", whole_path);
+        if (stat < 0) {
+                error("cannot stat file: %s", whole_path);
+                evhttp_send_error(req, HTTP_INTERNAL, "Could not open file");
+                goto end;
+        }
+        evbuffer_add_file(evb, fd, 0, st.st_size);
+
+        // Headers!
+        struct evkeyvalq *headers = evhttp_request_get_output_headers(req);
 
         const char *type = _content_type(whole_path);
+        evhttp_add_header(headers, "Content-Type", type);
 
-        evhttp_add_header(evhttp_request_get_output_headers(req),
-                          "Content-Type", type);
-        evbuffer_add_file(evb, fd, 0, st.st_size);
-        evhttp_send_reply(req, 200, "OK", evb);
+        char last_modified_str[128];
+        _format_http_date(st.st_mtime, last_modified_str,
+                          sizeof(last_modified_str));
+        evhttp_add_header(headers, "Last-Modified", last_modified_str);
 
+        evhttp_add_header(headers, "Cache-Control", "public, max-age=3600");
+
+        evhttp_send_reply(req, HTTP_OK, "OK", evb);
+
+end:
         evbuffer_free(evb);
 
         return true;
@@ -236,4 +287,51 @@ static const char *_get_method(const enum evhttp_cmd_type type)
         }
 
         return method;
+}
+
+// Formatea time_t a una cadena de fecha HTTP (RFC 1123)
+void _format_http_date(const time_t val, char *buf, const size_t len)
+{
+        struct tm gmt;
+        // gmtime_r es la versión segura para hilos, pero gmtime es suficiente para este ejemplo
+        // si no se usan hilos explícitamente con este event_base.
+        gmtime_r(
+                &val,
+                &gmt); // o gmtime(&val) y copiar el resultado si no hay gmtime_r
+        strftime(buf, len, "%a, %d %b %Y %H:%M:%S GMT", &gmt);
+}
+
+// Parsea una cadena de fecha HTTP (RFC 1123) a time_t
+// Nota: strptime puede no estar disponible en todos los compiladores (ej. MSVC).
+// En esos casos, se necesitaría una implementación más robusta o una librería.
+time_t _parse_http_date(const char *date_str)
+{
+        struct tm t;
+        // RFC 1123: "Www, dd Mmm yyyy hh:mm:ss GMT"
+        // Ej: "Sun, 06 Nov 1994 08:49:37 GMT"
+        if (strptime(date_str, "%a, %d %b %Y %H:%M:%S GMT", &t) != NULL) {
+                // mktime asume que struct tm está en tiempo local.
+                // timegm convierte struct tm (asumiendo que está en UTC) a time_t.
+                // timegm no es estándar POSIX, pero común en glibc y otros.
+                // Si no está disponible timegm, se puede hacer un truco con tzset y mktime.
+
+                // Preferido en sistemas que lo soportan (ej. Linux)
+                return timegm(&t);
+        }
+        // Intentar con otros formatos comunes si es necesario (RFC 850, asctime())
+        // Formato RFC 850: "Weekday, DD-Mon-YY HH:MM:SS GMT"
+        // Ej: "Sunday, 06-Nov-94 08:49:37 GMT"
+        else if (strptime(date_str, "%A, %d-%b-%y %H:%M:%S GMT", &t) != NULL)
+        {
+                return timegm(&t);
+        }
+        // Formato ANSI C's asctime(): "Www Mmm dd hh:mm:ss yyyy"
+        // Ej: "Sun Nov  6 08:49:37 1994" (No tiene GMT explícito, se asume)
+        else if (strptime(date_str, "%a %b %d %H:%M:%S %Y", &t) != NULL)
+        {
+                // Este formato no especifica GMT, pero If-Modified-Since debería estar en GMT
+                // Asumimos que es GMT
+                return timegm(&t);
+        }
+        return (time_t)-1; // Error al parsear
 }

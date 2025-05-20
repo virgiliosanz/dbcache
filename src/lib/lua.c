@@ -1,4 +1,5 @@
-// #define DEBUG_HERE
+#include <math.h>
+#define DEBUG_HERE
 
 #include <string.h>
 #include <sys/stat.h>
@@ -66,13 +67,16 @@ void lua_db_session_free(lua_db_session_s *session)
         ALLOC_FREE(session);
 }
 
-lua_web_session_s *lua_web_session_alloc(redis_s *r, struct evhttp_request *req)
+lua_web_session_s *lua_web_session_alloc(redis_s *r, const config_s *cfg,
+                                         struct evhttp_request *req)
 {
         lua_web_session_s *sess = 0;
         error_if(!r, error, DBC_ERR_NULL_PTR);
         error_if(!req, error, DBC_ERR_NULL_PTR);
+        error_if(!cfg, error, DBC_ERR_NULL_PTR);
 
-        sess = ALLOC_INIT(lua_web_session_s, { .r = r, .request = req });
+        sess = ALLOC_INIT(lua_web_session_s,
+                          { .r = r, .cfg = cfg, .request = req });
         error_if(!sess, error, DBC_ERR_NOMEM);
 
         sess->headers = evhttp_request_get_output_headers(sess->request);
@@ -116,7 +120,7 @@ void lua_exec_callback(conf_callback_s *cb, db_s *db)
         sess->ip_addr = db->net.ip_addr;
 
         // Check the callback to call
-        debug("Calling lua from %s for %s - (%s - %s): '%80s..'", sess->ip_addr;
+        debug("Calling lua from %s for %s - (%s - %s): '%80s..'", sess->ip_addr,
               cb->func_name, sess->qi->fingerprint, sess->qi->key,
               sess->qi->query);
 
@@ -206,7 +210,7 @@ bool lua_http_request(web_s *web, struct evhttp_request *req,
         // - 2 params sess and path
         // - 1 return value: true if everything went well false on other error
 
-        lua_web_session_s *sess = lua_web_session_alloc(web->r, req);
+        lua_web_session_s *sess = lua_web_session_alloc(web->r, web->cfg, req);
 
         lua_pushlightuserdata(web->L, sess);
         lua_pushstring(web->L, method);
@@ -413,17 +417,322 @@ static int l_http_set_body(lua_State *L)
 
         evbuffer_add_printf(sess->buffer, "%s", body);
 
-        // Response a boolean to the lua caller
-        lua_pushboolean(L, true);
-        return 1; // numero de resultados
+error:
+        lua_pushboolean(L, false);
+        return 1;
+}
+
+static int l_config(lua_State *L)
+{
+        lua_web_session_s *sess = 0;
+        error_if(L == NULL, error, DBC_ERR_NULL_PTR);
+
+        sess = lua_touserdata(L, 1);
+        error_if(sess == NULL, error, DBC_ERR_NULL_PTR);
+
+        const config_s *cfg = sess->cfg;
+
+        lua_newtable(L);
+
+        // redis
+        // proxy
+        // --- Subtabla 'redis' ---
+        lua_newtable(L);
+        lua_pushstring(L, "host");
+        lua_pushstring(L, cfg->redis.host ? cfg->redis.host : "");
+        lua_settable(L, -3);
+        lua_pushstring(L, "port");
+        lua_pushinteger(L, cfg->redis.port);
+        lua_settable(L, -3);
+        lua_pushstring(L, "username");
+        lua_pushstring(L, cfg->redis.username ? cfg->redis.username : "");
+        lua_settable(L, -3);
+        lua_pushstring(L, "password");
+        lua_pushstring(L, cfg->redis.password ? cfg->redis.password : "");
+        lua_settable(L, -3);
+        lua_pushstring(L, "connect_timeout");
+        lua_pushinteger(L, cfg->redis.connect_timeout);
+        lua_settable(L, -3);
+        lua_pushstring(L, "net_readwrite_timeout");
+        lua_pushinteger(L, cfg->redis.net_readwrite_timeout);
+        lua_settable(L, -3);
+        lua_pushstring(L, "num_redis_socks");
+        lua_pushinteger(L, cfg->redis.num_redis_socks);
+        lua_settable(L, -3);
+        lua_pushstring(L, "connect_failure_retry_delay");
+        lua_pushinteger(L, cfg->redis.connect_failure_retry_delay);
+        lua_settable(L, -3);
+        lua_pushstring(L, "key_prefix");
+        lua_pushstring(L, cfg->redis.key_prefix ? cfg->redis.key_prefix : "");
+        lua_settable(L, -3);
+        // Asignar la subtabla 'redis' a la tabla principal
+        lua_setfield(L, -2, "redis");
+
+        // --- Subtabla 'proxy' ---
+        lua_newtable(L);
+        lua_pushstring(L, "listen_addr");
+        lua_pushstring(L, cfg->proxy.listen_addr ? cfg->proxy.listen_addr : "");
+        lua_settable(L, -3);
+        lua_pushstring(L, "listen_port");
+        lua_pushinteger(L, cfg->proxy.listen_port);
+        lua_settable(L, -3);
+        lua_pushstring(L, "remote_host");
+        lua_pushstring(L, cfg->proxy.remote_host ? cfg->proxy.remote_host : "");
+        lua_settable(L, -3);
+        lua_pushstring(L, "remote_port");
+        lua_pushinteger(L, cfg->proxy.remote_port);
+        lua_settable(L, -3);
+        lua_pushstring(L, "db_name");
+        lua_pushstring(L, cfg->proxy.db_name ? cfg->proxy.db_name : "");
+        lua_settable(L, -3);
+        lua_pushstring(L, "db_version");
+        lua_pushstring(L, cfg->proxy.db_version ? cfg->proxy.db_version : "");
+        lua_settable(L, -3);
+        lua_pushstring(L, "db");
+        // Asumiendo que database_type_e se puede representar como un entero
+        lua_pushinteger(L, cfg->proxy.db);
+        lua_settable(L, -3);
+        // Asignar la subtabla 'proxy' a la tabla principal
+        lua_setfield(L, -2, "proxy");
+
+        // --- Subtabla 'callbacks' (array) ---
+        lua_newtable(L);
+        for (int i = 0; i < QUERY_TYPES_N; ++i) {
+                lua_newtable(L);
+                lua_pushstring(L, "lua_file");
+                lua_pushstring(L, cfg->callbacks[i].lua_file ?
+                                          cfg->callbacks[i].lua_file :
+                                          "");
+                lua_settable(L, -3);
+                lua_pushstring(L, "func_name");
+                lua_pushstring(L, cfg->callbacks[i].func_name ?
+                                          cfg->callbacks[i].func_name :
+                                          "");
+                lua_settable(L, -3);
+                lua_pushstring(L, "last_modified");
+                // Cast a long long para evitar problemas de tipo
+                lua_pushinteger(L, (long long)cfg->callbacks[i].last_modified);
+                lua_settable(L, -3);
+                lua_rawseti(L, -2, i + 1); // Usar índice numérico para el array
+        }
+        // Asignar la subtabla 'callbacks' a la tabla principal
+        lua_setfield(L, -2, "callbacks");
+
+        // --- Subtabla 'web' ---
+        lua_newtable(L);
+        lua_pushstring(L, "listen_addr");
+        lua_pushstring(L, cfg->web.listen_addr ? cfg->web.listen_addr : "");
+        lua_settable(L, -3);
+        lua_pushstring(L, "port");
+        lua_pushinteger(L, cfg->web.port);
+        lua_settable(L, -3);
+        lua_pushstring(L, "docroot");
+        lua_pushstring(L, cfg->web.docroot ? cfg->web.docroot : "");
+        lua_settable(L, -3);
+        lua_pushstring(L, "lua_index");
+        lua_pushstring(L, cfg->web.lua_index ? cfg->web.lua_index : "");
+        lua_settable(L, -3);
+        // Asignar la subtabla 'web' a la tabla principal
+        lua_setfield(L, -2, "web");
+
+        return 1;
 
 error:
         lua_pushboolean(L, false);
         return 1;
 }
 
+static int l_connections(lua_State *L)
+{
+        lua_web_session_s *sess = 0;
+
+        error_if(L == NULL, error, DBC_ERR_NULL_PTR);
+
+        sess = lua_touserdata(L, 1);
+        error_if(sess == NULL, error, DBC_ERR_NULL_PTR);
+
+        size_t conns = reporting_connections(sess->r);
+
+        lua_pushinteger(L, conns);
+        return 1;
+
+error:
+        lua_pushboolean(L, false);
+        return 1;
+}
+
+static int l_hit_ratio(lua_State *L)
+{
+        redisReply        *r    = 0;
+        lua_web_session_s *sess = 0;
+
+        error_if(L == NULL, error, DBC_ERR_NULL_PTR);
+
+        sess = lua_touserdata(L, 1);
+        error_if(sess == NULL, error, DBC_ERR_NULL_PTR);
+
+        size_t duration = lua_tointeger(L, 2);
+
+        double hit_ratio = reporting_hit_ratio(sess->r, duration);
+
+        lua_pushnumber(L, hit_ratio);
+        return 1;
+
+error:
+        if (r) freeReplyObject(r);
+        lua_pushboolean(L, false);
+        return 1;
+}
+
+static int l_queries_per_sec(lua_State *L)
+{
+        lua_web_session_s *sess = 0;
+
+        error_if(L == NULL, error, DBC_ERR_NULL_PTR);
+
+        sess = lua_touserdata(L, 1);
+        error_if(sess == NULL, error, DBC_ERR_NULL_PTR);
+
+        size_t duration = lua_tointeger(L, 2);
+
+        size_t qps = reporting_queries_per_sec(sess->r, duration);
+
+        lua_pushinteger(L, qps);
+        return 1;
+
+error:
+        lua_pushboolean(L, false);
+        return 1;
+}
+
+static void _reporting_to_lua(redisReply *reply, lua_State *L)
+{
+        error_if(!L, error, DBC_ERR_NULL_PTR);
+        error_if(!reply || reply->elements == 0, error,
+                 "empty reply for timeseries...");
+
+        char *name;
+
+        time_t ts    = 0;
+        size_t value = 0.0;
+        lua_newtable(L);
+        for (size_t i = 0; i < reply->elements; i++) {
+                if (reply->element[i]->elements != 3) continue;
+                if (reply->element[i]->element[2]->elements == 0) continue;
+
+                // param is similar to: hit_or_miss=miss, sql=update, ...
+                name = strchr(reply->element[i]->element[0]->str, '=');
+                if (!name) continue;
+                name++;
+                debug("processing: %s", name);
+
+                lua_newtable(L);
+
+                lua_pushstring(L, "name");
+                lua_pushstring(L, name);
+                lua_settable(L, -3);
+
+                lua_pushstring(L, "data");
+                lua_newtable(L); // Array de pares
+                for (size_t j = 0; j < reply->element[i]->element[2]->elements;
+                     j++)
+                {
+                        ts = reply->element[i]
+                                     ->element[2]
+                                     ->element[j]
+                                     ->element[0]
+                                     ->integer;
+                        value = (size_t)round(atof(reply->element[i]
+                                                           ->element[2]
+                                                           ->element[j]
+                                                           ->element[1]
+                                                           ->str));
+                        debug("(%zd, %zd) -> ts: %zd val: %zd", i, j, ts,
+                              value);
+
+                        lua_newtable(L);
+
+                        lua_pushinteger(L, ts);
+                        lua_rawseti(L, -2, 1);
+
+                        lua_pushinteger(L, value);
+                        // lua_pushnumber(L, value);
+                        lua_rawseti(L, -2, 2);
+
+                        lua_rawseti(L, -2, j + 1);
+                }
+                lua_settable(L, -3); // grupo["data"] = array de pares
+                lua_rawseti(L, -2, i + 1); // Añade el grupo al array principal
+        }
+
+        return;
+
+error:
+        lua_pushboolean(L, false);
+        return;
+}
+
+#define REPORTING_INIT(L)                                \
+        lua_web_session_s *sess  = 0;                    \
+        redisReply        *reply = 0;                    \
+                                                         \
+        error_if(L == NULL, error, DBC_ERR_NULL_PTR);    \
+                                                         \
+        sess = lua_touserdata(L, 1);                     \
+        error_if(sess == NULL, error, DBC_ERR_NULL_PTR); \
+                                                         \
+        size_t last_x_secs = lua_tointeger(L, 2);        \
+        size_t n           = lua_tointeger(L, 3);
+
+#define REPORTING_END(L, reply)                    \
+        error_if(!reply, error, DBC_ERR_NULL_PTR); \
+        _reporting_to_lua(reply, L);               \
+        freeReplyObject(reply);                    \
+                                                   \
+        return 1;                                  \
+                                                   \
+error:                                             \
+        if (reply) freeReplyObject(reply);         \
+        lua_pushboolean(L, false);                 \
+        return 1;
+
+static int l_reporting_hit_and_miss(lua_State *L)
+{
+        REPORTING_INIT(L)
+        reply = reporting_hit_and_miss(sess->r, last_x_secs, n);
+        REPORTING_END(L, reply)
+}
+static int l_reporting_by_fingerprints(lua_State *L)
+{
+        REPORTING_INIT(L)
+        reply = reporting_by_fingerprints(sess->r, last_x_secs, n);
+        REPORTING_END(L, reply)
+}
+static int l_reporting_saves_and_cleans(lua_State *L)
+{
+        REPORTING_INIT(L)
+        reply = reporting_saves_and_cleans(sess->r, last_x_secs, n);
+        REPORTING_END(L, reply)
+}
+static int l_reporting_by_ips(lua_State *L)
+{
+        REPORTING_INIT(L)
+        reply = reporting_by_ips(sess->r, last_x_secs, n);
+        REPORTING_END(L, reply)
+}
+static int l_reporting_by_sql(lua_State *L)
+{
+        REPORTING_INIT(L)
+        reply = reporting_by_sql(sess->r, last_x_secs, n);
+        REPORTING_END(L, reply)
+}
+
+#undef REPORTING_INIT
+#undef REPORTING_END
+
 static void _lua_register_functions(lua_State *L)
 {
+        // -------------------------- DB Proxy -------------------------
         // DB Cache exported functions
         lua_register(L, "dbc_store_query", l_store_query);
         lua_register(L, "dbc_clean_queries_in_table", l_clean_for_table);
@@ -431,10 +740,24 @@ static void _lua_register_functions(lua_State *L)
         lua_register(L, "dbc_clean_query", l_clean_query);
         lua_register(L, "dbc_log", l_log);
 
+        // -------------------------- WEB Console -------------------------
         // Web console exported functions
         lua_register(L, "dbc_http_send", l_http_send);
         lua_register(L, "dbc_http_add_header", l_http_add_header);
         lua_register(L, "dbc_http_set_body", l_http_set_body);
+        // API for web console
+        lua_register(L, "dbc_config", l_config);
+        lua_register(L, "dbc_connections", l_connections);
+        lua_register(L, "dbc_hit_ratio", l_hit_ratio);
+        lua_register(L, "dbc_queries_per_sec", l_queries_per_sec);
+
+        lua_register(L, "dbc_reporting_hit_and_miss", l_reporting_hit_and_miss);
+        lua_register(L, "dbc_reporting_by_fingerprints",
+                     l_reporting_by_fingerprints);
+        lua_register(L, "dbc_reporting_saves_and_cleans",
+                     l_reporting_saves_and_cleans);
+        lua_register(L, "dbc_reporting_by_ips", l_reporting_by_ips);
+        lua_register(L, "dbc_reporting_by_sql", l_reporting_by_sql);
 
         return;
 }

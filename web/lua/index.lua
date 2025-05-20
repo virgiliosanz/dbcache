@@ -12,7 +12,6 @@ index = function(req, method, path)
 
   if ok then
     -- TODO: Esta cabecera debería de setearla el handler....
-    dbc.http_add_header(req, "Content-Type", "text/html; charset=UTF-8")
     response = dbc.http_send(req, 200, "OK")
   else
     response = dbc.http_send(req, 404, "Not Found")

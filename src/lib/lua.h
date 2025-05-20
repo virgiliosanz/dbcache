@@ -25,7 +25,8 @@ typedef struct lua_db_session {
 } lua_db_session_s;
 
 typedef struct lua_web_session {
-        redis_s *r;
+        redis_s        *r;
+        const config_s *cfg;
 
         struct evhttp_request *request;
         struct evkeyvalq      *headers;
@@ -47,7 +48,7 @@ lua_State *lua_new_state(void);
 lua_db_session_s *lua_db_session_alloc(redis_s *r);
 void              lua_db_session_free(lua_db_session_s *session);
 
-lua_web_session_s *lua_web_session_alloc(redis_s               *r,
+lua_web_session_s *lua_web_session_alloc(redis_s *r, const config_s *cfg,
                                          struct evhttp_request *req);
 void               lua_web_session_free(lua_web_session_s *sess);
 

@@ -1,10 +1,10 @@
 #pragma once
 
-#define REDIS_RUNCHECK(r, redis, cmd, ...)                                  \
-        debug("[REDIS] " #cmd, __VA_ARGS__);                                \
-        r = redisCommand(redis, cmd, __VA_ARGS__);                          \
-        warn_if(NULL == r || REDIS_REPLY_ERROR == r->type, "'" cmd "': %s", \
-                __VA_ARGS__, redis->errstr)
+#define REDIS_RUNCHECK(r, redis, cmd, ...)                         \
+        debug("[REDIS] " #cmd, __VA_ARGS__);                       \
+        r = redisCommand(redis, cmd, __VA_ARGS__);                 \
+        error_if(NULL == r || REDIS_REPLY_ERROR == r->type, error, \
+                 "'" cmd "': %s", __VA_ARGS__, redis->errstr)
 
 #define REDIS_ASYNC_RUNCHECK(redis, callback, callback_data, cmd, ...) \
         debug("[REDIS ASYNC] " #cmd, __VA_ARGS__);                     \

@@ -1,5 +1,4 @@
 #undef NDEBUG
-
 #include <minunit.h>
 
 #include <ctype.h>

@@ -12,28 +12,28 @@
         <div class="navbar-start">
           <div class="navbar-item">
             <span class="has-text-grey-light">DB Brand</span>
-            <strong><%= data.db_name %></strong>
+            <strong><%= config.proxy.db_name %></strong>
           </div>
           <div class="navbar-item">
             <span class="has-text-grey-light">Connect To</span>
-            <strong><%= data.db_host %>:<%= data.db_port %></strong>
+            <strong><%= config.proxy.remote_host %>:<%= config.proxy.remote_port %></strong>
           </div>
           <div class="navbar-item">
             <span class="has-text-grey-light">Listen Port</span>
-            <strong><%= data.listen_port %></strong>
+            <strong><%= config.proxy.listen_port %></strong>
           </div>
           <div class="navbar-item">
             <span class="has-text-grey-light">Redis Server</span>
-            <strong><%= data.redis_host %>:<%= data.redis_port %></strong>
+            <strong><%= config.redis.host %>:<%= config.redis.port %></strong>
           </div>
           <div class="navbar-item">
             <span class="has-text-grey-light">Redis Prefix</span>
-            <strong><%= data.redis_prefix %></strong>
+            <strong><%= config.redis.key_prefix %></strong>
           </div>
         </div>
         <div class="navbar-end">
           <div class="navbar-item has-dropdown is-hoverable">
-            <div class="navbar-link"><%= data.user %></div>
+            <div class="navbar-link"><%= session.user %></div>
             <div class="navbar-dropdown">
               <a class="navbar-item">
                 <div>

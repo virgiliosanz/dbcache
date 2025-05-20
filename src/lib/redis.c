@@ -1,4 +1,4 @@
-// #define DEBUG_HERE
+#define DEBUG_HERE
 
 #include <time.h>
 
@@ -220,6 +220,39 @@ void redis_default_cb(redisAsyncContext *c, void *reply, void *data)
         }
 
         return;
+}
+
+void redis_trace_reply(redisReply *reply, int indent)
+{
+        if (!reply) {
+                trace("%*s[NULL reply]", indent, "");
+                return;
+        }
+        switch (reply->type) {
+        case REDIS_REPLY_STRING:
+                trace("%*sSTRING: %s", indent, "", reply->str);
+                break;
+        case REDIS_REPLY_ARRAY:
+                trace("%*sARRAY (%zu elements):", indent, "", reply->elements);
+                for (size_t i = 0; i < reply->elements; ++i) {
+                        redis_trace_reply(reply->element[i], indent + 1);
+                }
+                break;
+        case REDIS_REPLY_INTEGER:
+                trace("%*sINTEGER: %lld", indent, "", reply->integer);
+                break;
+        case REDIS_REPLY_NIL:
+                trace("%*sNIL", indent, "");
+                break;
+        case REDIS_REPLY_STATUS:
+                trace("%*sSTATUS: %s", indent, "", reply->str);
+                break;
+        case REDIS_REPLY_ERROR:
+                trace("%*sERROR: %s", indent, "", reply->str);
+                break;
+        default:
+                trace("%*sUNKNOWN TYPE: %d", indent, "", reply->type);
+        }
 }
 
 // -----------------------------------------------------------------------------
@@ -684,4 +717,209 @@ void cache_clean_query(redis_s *r, const query_s *qi)
 
 error:
         return;
+}
+
+// ---------------------------------------------------------------------
+// Reporting
+size_t reporting_connections(redis_s *r)
+{
+        size_t conns = 0;
+        char   key[KEY_MAX_SIZE];
+        KEY_CONNECTIONS_COUNTER(key, r->key_prefix);
+
+        redisReply *reply = 0;
+        REDIS_RUNCHECK(reply, r->sc, "GET %s", key);
+        if (reply->str) {
+                conns = atoi(reply->str);
+        }
+        freeReplyObject(reply);
+        return conns;
+
+error:
+        if (reply) freeReplyObject(reply);
+        return conns;
+}
+
+#define _calculate_time_params(last_x_secs, n, agg_time, from, to) \
+        time(&to);                                                 \
+        from = to - last_x_secs;                                   \
+        from *= 1000;                                              \
+        to *= 1000;                                                \
+        agg_time = (to - from) / n
+
+double reporting_hit_ratio(redis_s *r, const size_t last_x_secs)
+{
+        redisReply *reply = 0;
+
+        char *agg    = "max";
+        char *reduce = "sum";
+
+        time_t agg_time, from, to;
+        _calculate_time_params(last_x_secs, 1, agg_time, from, to);
+
+        REDIS_RUNCHECK(
+                reply, r->sc,
+                "ts.mrange %ld %ld COUNT 1 AGGREGATION %s %ld FILTER db=%s type=request GROUPBY hit_or_miss REDUCE %s",
+                from, to, agg, agg_time, r->key_prefix, reduce);
+        // 0 ARRAY (2 elements):
+        //  0 ARRAY (3 elements):
+        //   0 STRING: hit_or_miss=hit
+        //   1 ARRAY (0 elements):
+        //   2 ARRAY (1 elements):
+        //    ARRAY (2 elements):
+        //   0  INTEGER: 1747660800000
+        //   1  STATUS: 2929
+        //  1 ARRAY (3 elements):
+        //   STRING: hit_or_miss=miss
+        //   ARRAY (0 elements):
+        //   ARRAY (1 elements):
+        //    ARRAY (2 elements):
+        //     INTEGER: 1747660800000
+        //     STATUS: 4370
+#ifdef DEBUG_HERE
+        redis_trace_reply(reply, 0);
+#endif
+        error_if(reply->elements == 0, error, "empty reply for timeseries...");
+
+        double hit  = 0;
+        double miss = 0;
+        for (int i = 0; i < 2; i++) {
+                if (reply->element[i]->element[2]->elements == 0) {
+                        break;
+                }
+                debug("%s", reply->element[i]->element[0]->str);
+                debug("Elements: %s",
+                      reply->element[i]->element[2]->element[0]->element[1]->str);
+                if (strstr(reply->element[i]->element[0]->str, "=hit") != NULL)
+                {
+                        hit = atof(reply->element[i]
+                                           ->element[2]
+                                           ->element[0]
+                                           ->element[1]
+                                           ->str);
+                } else {
+                        miss = atof(reply->element[i]
+                                            ->element[2]
+                                            ->element[0]
+                                            ->element[1]
+                                            ->str);
+                }
+        }
+        freeReplyObject(reply);
+
+        debug("hit: %7.2f miss: %7.2f", hit, miss);
+        double ret = (hit + miss);
+
+        ret = (ret == 0) ? 0.0 : hit / ret;
+
+        return ret;
+
+error:
+        if (reply) freeReplyObject(reply);
+        return 0.0;
+}
+
+size_t reporting_queries_per_sec(redis_s *r, const size_t last_x_secs)
+{
+        redisReply *reply = 0;
+        double      ret   = 0.0;
+
+        char *agg    = "avg";
+        char *reduce = "sum";
+
+        time_t agg_time, from, to;
+        _calculate_time_params(last_x_secs, 1, agg_time, from, to);
+
+        REDIS_RUNCHECK(
+                reply, r->sc,
+                "ts.mrange %ld %ld COUNT 1 AGGREGATION %s %ld FILTER db=%s type=request GROUPBY db REDUCE %s",
+                from, to, agg, agg_time, r->key_prefix, reduce);
+        // ARRAY (1 elements):                                                                                                                                                │
+        //   ARRAY (3 elements):                                                                                                                                              │
+        //     STRING: db=dbc:pgsql                                                                                                                                           │
+        //     ARRAY (0 elements):                                                                                                                                            │
+        //     ARRAY (1 elements):                                                                                                                                            │
+        //       ARRAY (2 elements):                                                                                                                                          │
+        //         INTEGER: 1747653900000                                                                                                                                     │
+        //         STATUS: 200.7986577181208
+#ifdef DEBUG_HERE
+        redis_trace_reply(reply, 0);
+#endif
+        error_if(reply->elements == 0, error, "empty reply for timeseries...");
+        error_if(reply->element[0]->element[2]->elements == 0, error,
+                 "empty reply for timeseries...");
+
+        if (reply->element[0]->element[2]->element[0]->elements > 1) {
+                ret = atof(reply->element[0]
+                                   ->element[2]
+                                   ->element[0]
+                                   ->element[1]
+                                   ->str);
+        }
+        freeReplyObject(reply);
+
+        return ret;
+
+error:
+        if (reply) freeReplyObject(reply);
+        return 0;
+}
+
+static redisReply *_reporting_general(redis_s *r, const size_t last_x_secs,
+                                      const size_t n, const char *type,
+                                      const char *groupby)
+{
+        redisReply *reply = 0;
+
+        char *agg    = "avg";
+        char *reduce = "sum";
+
+        time_t agg_time, from, to;
+        _calculate_time_params(last_x_secs, n, agg_time, from, to);
+        // ts.mrange - + AGGREGATION avg 30000 FILTER type=request sql=select GROUPBY hit_or_miss REDUCE sum
+        REDIS_RUNCHECK(
+                reply, r->sc,
+                "ts.mrange %ld %ld AGGREGATION %s %ld FILTER db=%s type=%s GROUPBY %s REDUCE %s",
+                from, to, agg, agg_time, r->key_prefix, type, groupby, reduce);
+        error_if(reply->elements == 0, error, "empty reply for timeseries...");
+
+#ifdef DEBUG_HERE
+        redis_trace_reply(reply, 0);
+#endif
+
+        return reply;
+
+error:
+        if (reply) freeReplyObject(reply);
+        return NULL;
+}
+
+redisReply *reporting_hit_and_miss(redis_s *r, const size_t last_x_secs,
+                                   const size_t n)
+{
+        return _reporting_general(r, last_x_secs, n, "request", "hit_or_miss");
+}
+
+redisReply *reporting_by_fingerprints(redis_s *r, const size_t last_x_secs,
+                                      const size_t n)
+{
+        return _reporting_general(r, last_x_secs, n, "request", "fingerprint");
+}
+
+redisReply *reporting_by_ips(redis_s *r, const size_t last_x_secs,
+                             const size_t n)
+{
+        return _reporting_general(r, last_x_secs, n, "request", "ip");
+}
+
+redisReply *reporting_by_sql(redis_s *r, const size_t last_x_secs,
+                             const size_t n)
+{
+        return _reporting_general(r, last_x_secs, n, "request", "sql");
+}
+
+redisReply *reporting_saves_and_cleans(redis_s *r, const size_t last_x_secs,
+                                       const size_t n)
+{
+        return _reporting_general(r, last_x_secs, n, "cache", "action");
 }

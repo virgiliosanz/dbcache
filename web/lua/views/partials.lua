@@ -4,25 +4,16 @@ local pp = require("lib.pprint")
 
 local partials = {}
 
-partials.navbar = function()
-  -- TODO: Get this data from server...
-  local data = {
-    db_name = "PgSQL",
-    db_host = "192.168.0.33",
-    db_port = 5432,
+partials.navbar = function(params)
+  local config = dbc.config(params.req)
+  -- dbc.log(pp.pprint(config))
 
-    listen_port = 54320,
+  local session = { user = "Virgilio Sanz" }
 
-    redis_host = "192.168.0.11",
-    redis_port = 6379,
-    redis_prefix = "dbc:pgsql",
-
-    user = "Virgilio Sanz",
-  }
-  return tpl.render("tpl/partials/navbar.etlua", { data = data })
+  return tpl.render("tpl/partials/navbar.etlua", { config = config, session = session })
 end
 
-partials.sidebar = function(option)
+partials.sidebar = function(params, option)
   local opt = {
     { -- dashboard
       url = "/",
@@ -51,15 +42,15 @@ partials.sidebar = function(option)
   return tpl.render("tpl/partials/sidebar.etlua", { opt = opt })
 end
 
-partials.footer = function()
-  return tpl.render("tpl/partials/footer.etlua", { data = nil })
+partials.footer = function(params)
+  return tpl.render("tpl/partials/footer.etlua", nil)
 end
 
-partials.render = function(option)
+partials.render = function(params, option)
   return {
-    navbar = partials.navbar(),
-    sidebar = partials.sidebar(option),
-    footer = partials.footer(),
+    navbar = partials.navbar(params),
+    sidebar = partials.sidebar(params, option),
+    footer = partials.footer(params),
   }
 end
 

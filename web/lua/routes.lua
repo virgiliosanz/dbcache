@@ -1,22 +1,25 @@
 local router = require("lib.router")
 local dbc = require("lib.dbc")
-local index = require("views.pages.dashboard")
+local dashboard = require("views.pages.dashboard")
 
 local r = router.new()
 
 r:match({
 
   GET = {
-    ["/hello"] = function(params)
-      dbc.http_set_body(params.req, "someone said hello")
-    end,
-
-    ["/hello/:name"] = function(params)
-      dbc.http_set_body(params.req, "hello " .. params.name)
-    end,
-
+    -- Dashboard (index)
     ["/"] = function(params)
-      dbc.http_set_body(params.req, index.render(params))
+      dbc.http_add_header(params.req, "Content-Type", "text/html; charset=UTF-8")
+      dbc.http_set_body(params.req, dashboard.render(params))
+    end,
+
+    ["/dashboard/json"] = function(params)
+      dbc.http_add_header(params.req, "Content-Type", "application/json")
+      dbc.http_set_body(params.req, dashboard.json(params))
+    end,
+    ["/dashboard/json/:d"] = function(params)
+      dbc.http_add_header(params.req, "Content-Type", "application/json")
+      dbc.http_set_body(params.req, dashboard.json(params))
     end,
   },
 

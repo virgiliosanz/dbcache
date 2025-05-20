@@ -48,8 +48,6 @@
 #endif
 #endif
 
-#define clean_errno() (errno == 0 ? "None" : strerror(errno))
-
 /**
  * Generic Macro. Do not use it directly...
  */
@@ -61,7 +59,7 @@
 
 #define print_error(level, ...)                                        \
         fprintf(stderr, "[%-5s] - [%s %d] %s() errstr='%s': ", #level, \
-                __FILENAME__, __LINE__, __func__, clean_errno());      \
+                __FILENAME__, __LINE__, __func__, strerror(errno));    \
         fprintf(stderr, __VA_ARGS__);                                  \
         fprintf(stderr, "\n");
 

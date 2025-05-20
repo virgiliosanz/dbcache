@@ -39,4 +39,42 @@ dbc.http_send = function(req, status, reason)
   return dbc_http_send(req, status, reason)
 end
 
+-- Returns a table with config_s defined en config.h
+dbc.config = function(req)
+  return dbc_config(req)
+end
+
+-- Returns the number of connections
+dbc.connections = function(req)
+  return dbc_connections(req)
+end
+
+dbc.hit_ratio = function(req, duration)
+  return dbc_hit_ratio(req, duration)
+end
+
+dbc.queries_per_sec = function(req, duration)
+  return dbc_queries_per_sec(req, duration)
+end
+
+dbc.reporting_hit_and_miss = function(req, duration, n)
+  return dbc_reporting_hit_and_miss(req, duration, n)
+end
+
+dbc.reporting_by_fingerprints = function(req, duration, n)
+  return dbc_reporting_by_fingerprints(req, duration, n)
+end
+
+dbc.reporting_saves_and_cleans = function(req, duration, n)
+  return dbc_reporting_saves_and_cleans(req, duration, n)
+end
+
+dbc.reporting_by_ips = function(req, duration, n)
+  return dbc_reporting_by_ips(req, duration, n)
+end
+
+dbc.reporting_by_sql = function(req, duration, n)
+  return dbc_reporting_by_sql(req, duration, n)
+end
+
 return dbc

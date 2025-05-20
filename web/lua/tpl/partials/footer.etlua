@@ -15,6 +15,7 @@
       </div>
       <textarea
         class="textarea"
+        id="bug_text"
         placeholder="Let us know what problems you faced."
       ></textarea>
     </section>

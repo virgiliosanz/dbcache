@@ -1,0 +1,45 @@
+/**
+ * Realiza una solicitud HTTP a una URL y devuelve el JSON parseado.
+ * @param { string } url - La URL a la que se realizará la petición.
+ * @param { number } [timeout = 5000] - Tiempo máximo de espera en milisegundos(opcional).
+ * @returns { Promise < any >} - Promesa que resuelve con el JSON parseado.
+ * @throws { Error } - Lanza errores en caso de fallo en la solicitud, timeout o parseo.
+ *
+ *
+ * Sample usage:
+ * fetchJson('https://api.example.com/data')
+ * .then(data => {
+ *   console.log('✅:', data);
+ * })
+ * .catch(error => {
+ *   console.error('❌ Error...:', error.message);
+ * });
+ *
+ */
+async function fetchJson(url, timeout = 5000) {
+    // Configura un timeout para evitar bloqueos prolongados
+    const timeoutPromise = new Promise((_, reject) => {
+        setTimeout(() => reject(new Error('Timeout!')), timeout);
+    });
+
+    // Realiza la solicitud con control de timeout
+    const response = await Promise.race([
+        fetch(url),
+        timeoutPromise
+    ]);
+
+    // Verifica si la respuesta es exitosa (código 200-299)
+    if (!response.ok) {
+        throw new Error(`Network Error: ${response.status} ${response.statusText}`);
+    }
+
+    // Parsea la respuesta JSON
+    const data = await response.json();
+
+    // Verifica si la respuesta contiene datos válidos
+    if (typeof data !== 'object' || data === null) {
+        throw new Error('Invalid JSON');
+    }
+
+    return data;
+}
