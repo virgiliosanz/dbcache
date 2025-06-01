@@ -181,7 +181,7 @@ static void _normalize_query(query_s *qi)
 
         result = pg_query_normalize(qi->query);
         if (result.error) {
-                warn("error normalizing query: %s at %d on %s",
+                warn("error normalizing query %s at %d on query: '%s'",
                      result.error->message, result.error->cursorpos, qi->query);
 
                 goto error;

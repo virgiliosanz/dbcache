@@ -100,16 +100,15 @@ char *test_cache(void)
                 cache_store_fingerprint(r, qi);
 
                 cache_load(r, qi, cache_load_cb, NULL);
-                cache_clean_query(r, qi);
 
                 cache_store_query(r, qi, stream, 0.5, 30);
-                cache_clean_for_fingerprint(r, qi);
                 cache_store_fingerprint(r, qi);
 
                 cache_store_query(r, qi, stream, 0.5, 30);
 
                 if (dsa_len(qi->tables) > 0) {
-                        cache_clean_for_table(r, dsa_string_get(qi->tables, 0));
+                        cache_clean_for_table(r, dsa_string_get(qi->tables, 0),
+                                              qi->fingerprint, "");
                 }
 
                 cache_store_query(r, qi, stream, 0.5, 0);

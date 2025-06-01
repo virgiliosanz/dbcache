@@ -61,12 +61,20 @@ dbc.reporting_hit_and_miss = function(req, duration, n)
   return dbc_reporting_hit_and_miss(req, duration, n)
 end
 
-dbc.reporting_by_fingerprints = function(req, duration, n)
-  return dbc_reporting_by_fingerprints(req, duration, n)
+dbc.reporting_requests_by_fingerprints = function(req, duration, n)
+  return dbc_reporting_requests_by_fingerprints(req, duration, n)
 end
 
-dbc.reporting_saves_and_cleans = function(req, duration, n)
-  return dbc_reporting_saves_and_cleans(req, duration, n)
+dbc.reporting_cache_by_fingerprints = function(req, duration, n)
+  return dbc_reporting_cache_by_fingerprints(req, duration, n)
+end
+
+dbc.reporting_timings_by_fingerprints = function(req, duration, n)
+  return dbc_reporting_timings_by_fingerprints(req, duration, n)
+end
+
+dbc.reporting_cache_by_action = function(req, duration, n)
+  return dbc_reporting_cache_by_action(req, duration, n)
 end
 
 dbc.reporting_by_ips = function(req, duration, n)

@@ -20,14 +20,6 @@ partials.sidebar = function(params, option)
       class = "",
     },
     {
-      url = "/tables",
-      class = "",
-    },
-    {
-      url = "/statements",
-      class = "",
-    },
-    {
       url = "/queries",
       class = "",
     },

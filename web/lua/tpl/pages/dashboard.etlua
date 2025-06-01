@@ -1,21 +1,36 @@
 <div class="column">
-  <div class="level">
-    <div class="level-right">
-      <div class="select">
-        <form>
+    <form class="block">
+    <div class="level-left">
+      <div class="level-item">
+        <label class="label" for="duration">Range</label>
+      </div>
+      <div class="level-item">
         <select name="duration" id="duration">
           <option value="60">Last Minute</option>
-          <option value="300" selected>Last 5 Minutes</option>
-          <option value="900">Last 15 minutes</option>
-          <option value="3600">Last Hour</option>
-          <option value="14400">Last 4 hours</option>
-          <option value="28800">Last 8 hours</option>
+          <option value="300" selected>5 Minutes</option>
+          <option value="900">15 minutes</option>
+          <option value="3600">One Hour</option>
+          <option value="14400">4 hours</option>
+          <option value="28800">8 hours</option>
           <option value="86400">Last Day</option>
         </select>
-        </form>
+      </div>
+      <div class="level-item">
+        <label class="label" for="refresh">Refresh</label>
+      </div>
+      <div class="level-item">
+        <select name="refresh" id="refresh">
+          <option value="0">Stop</option>
+          <option value="2">Auto</option>
+          <option value="5" selected>5 Secs</option>
+          <option value="10">10 Secs</option>
+          <option value="30">30 Secs</option>
+          <option value="60">1 Min</option>
+          <option value="300">5 Mins</option>
+        </select>
       </div>
     </div>
-  </div>
+    </form>
 
   <div class="columns">
     <div class="column">
@@ -43,11 +58,10 @@
     </div>
   </div>
 
-  <div class="columns is-multiline">
+  <div class="columns">
     <div class="column">
       <div class="card">
         <div class="card-content">
-          <!--h2 class="title is-5">Hits and Miss</h2-->
           <div id="chart-hits"></div>
           <!-- a class="button is-link is-outlined" href="customers.html"
             >Analyze</a
@@ -55,27 +69,9 @@
         </div>
       </div>
     </div>
-  </div>
-
-  <div class="columns is-multiline">
     <div class="column">
       <div class="card">
         <div class="card-content">
-          <!-- h2 class="title is-5">By Statement</h2 -->
-          <div id="chart-statements"></div>
-          <!--a class="button is-link is-outlined" href="customers.html"
-            >Analyze</a
-          -->
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="columns is-multiline">
-    <div class="column">
-      <div class="card">
-        <div class="card-content">
-          <!-- h2 class="title is-5">Saves and Cleans</h2 -->
           <div id="chart-cleans"></div>
           <!--a class="button is-link is-outlined" href="customers.html"
             >Analyze</a
@@ -85,11 +81,20 @@
     </div>
   </div>
 
-  <div class="columns is-multiline">
+  <div class="columns">
     <div class="column">
       <div class="card">
         <div class="card-content">
-          <!-- h2 class="title is-5">By IP</h2-->
+          <div id="chart-statements"></div>
+          <!--a class="button is-link is-outlined" href="customers.html"
+            >Analyze</a
+          -->
+        </div>
+      </div>
+    </div>
+    <div class="column">
+      <div class="card">
+        <div class="card-content">
           <div id="chart-ips"></div>
           <!-- a class="button is-link is-outlined" href="customers.html"
             >Analyze</a
@@ -100,5 +105,4 @@
   </div>
 
 </div>
-<script src="/js/lib.js" defer></script>
 <script src="/js/pages/dashboard.js" defer></script>

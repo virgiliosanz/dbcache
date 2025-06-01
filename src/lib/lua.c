@@ -1,6 +1,6 @@
-#include <math.h>
-#define DEBUG_HERE
+// #define DEBUG_HERE
 
+#include <math.h>
 #include <string.h>
 #include <sys/stat.h>
 
@@ -138,6 +138,7 @@ void lua_exec_callback(conf_callback_s *cb, db_s *db)
                  cb->func_name, lua_tostring(db->lua.L, -1));
 
         lua_db_session_free(sess);
+
         return;
 
 error:
@@ -278,45 +279,16 @@ static int l_clean_for_table(lua_State *L)
         error_if(!luaL_checkstring(L, 2), error, "table name is not comming");
         const char *table = luaL_checkstring(L, 2);
 
-        cache_clean_for_table(sess->r, table);
+        const char *fingerprint_exceptions;
 
-        return 0;
+        if (!luaL_checkstring(L, 3)) {
+                fingerprint_exceptions = "";
+        } else {
+                fingerprint_exceptions = luaL_checkstring(L, 3);
+        }
 
-error:
-        return luaL_error(L, "error getting cache data");
-}
-
-/**
-* call in lua as:
-*
-* - cache.clean_queries_of_type(session, query_type)
-*
-*/
-static int l_clean_for_type(lua_State *L)
-{
-        lua_db_session_s *sess = lua_touserdata(L, 1);
-        error_if(sess == NULL, error, DBC_ERR_NULL_PTR);
-
-        cache_clean_for_fingerprint(sess->r, sess->qi);
-
-        return 0;
-
-error:
-        return luaL_error(L, "error getting cache data");
-}
-
-/**
-* call in lua as:
-*
-* - cache.clean_query(session, query_id)
-*
-*/
-static int l_clean_query(lua_State *L)
-{
-        lua_db_session_s *sess = lua_touserdata(L, 1);
-        error_if(sess == NULL, error, DBC_ERR_NULL_PTR);
-
-        cache_clean_query(sess->r, sess->qi);
+        cache_clean_for_table(sess->r, table, sess->qi->fingerprint,
+                              fingerprint_exceptions);
 
         return 0;
 
@@ -702,16 +674,31 @@ static int l_reporting_hit_and_miss(lua_State *L)
         reply = reporting_hit_and_miss(sess->r, last_x_secs, n);
         REPORTING_END(L, reply)
 }
-static int l_reporting_by_fingerprints(lua_State *L)
+static int l_reporting_requests_by_fingerprints(lua_State *L)
 {
         REPORTING_INIT(L)
-        reply = reporting_by_fingerprints(sess->r, last_x_secs, n);
+        reply = reporting_requests_by_fingerprints(sess->r, last_x_secs, n);
         REPORTING_END(L, reply)
 }
-static int l_reporting_saves_and_cleans(lua_State *L)
+
+static int l_reporting_cache_by_fingerprints(lua_State *L)
 {
         REPORTING_INIT(L)
-        reply = reporting_saves_and_cleans(sess->r, last_x_secs, n);
+        reply = reporting_cache_by_fingerprints(sess->r, last_x_secs, n);
+        REPORTING_END(L, reply)
+}
+
+static int l_reporting_timings_by_fingerprints(lua_State *L)
+{
+        REPORTING_INIT(L)
+        reply = reporting_timings_by_fingerprints(sess->r, last_x_secs, n);
+        REPORTING_END(L, reply)
+}
+
+static int l_reporting_cache_by_action(lua_State *L)
+{
+        REPORTING_INIT(L)
+        reply = reporting_cache_by_action(sess->r, last_x_secs, n);
         REPORTING_END(L, reply)
 }
 static int l_reporting_by_ips(lua_State *L)
@@ -736,8 +723,6 @@ static void _lua_register_functions(lua_State *L)
         // DB Cache exported functions
         lua_register(L, "dbc_store_query", l_store_query);
         lua_register(L, "dbc_clean_queries_in_table", l_clean_for_table);
-        lua_register(L, "dbc_clean_queries_of_type", l_clean_for_type);
-        lua_register(L, "dbc_clean_query", l_clean_query);
         lua_register(L, "dbc_log", l_log);
 
         // -------------------------- WEB Console -------------------------
@@ -745,6 +730,7 @@ static void _lua_register_functions(lua_State *L)
         lua_register(L, "dbc_http_send", l_http_send);
         lua_register(L, "dbc_http_add_header", l_http_add_header);
         lua_register(L, "dbc_http_set_body", l_http_set_body);
+
         // API for web console
         lua_register(L, "dbc_config", l_config);
         lua_register(L, "dbc_connections", l_connections);
@@ -752,12 +738,19 @@ static void _lua_register_functions(lua_State *L)
         lua_register(L, "dbc_queries_per_sec", l_queries_per_sec);
 
         lua_register(L, "dbc_reporting_hit_and_miss", l_reporting_hit_and_miss);
-        lua_register(L, "dbc_reporting_by_fingerprints",
-                     l_reporting_by_fingerprints);
-        lua_register(L, "dbc_reporting_saves_and_cleans",
-                     l_reporting_saves_and_cleans);
+
+        lua_register(L, "dbc_reporting_cache_by_action",
+                     l_reporting_cache_by_action);
         lua_register(L, "dbc_reporting_by_ips", l_reporting_by_ips);
         lua_register(L, "dbc_reporting_by_sql", l_reporting_by_sql);
+
+        // queries info
+        lua_register(L, "dbc_reporting_requests_by_fingerprints",
+                     l_reporting_requests_by_fingerprints);
+        lua_register(L, "dbc_reporting_cache_by_fingerprints",
+                     l_reporting_cache_by_fingerprints);
+        lua_register(L, "dbc_reporting_timings_by_fingerprints",
+                     l_reporting_timings_by_fingerprints);
 
         return;
 }

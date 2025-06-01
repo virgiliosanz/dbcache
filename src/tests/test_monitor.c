@@ -62,8 +62,6 @@ char *test_add_events(void)
                 test_query++;
         }
 
-        monitor_cleaned(r, qi->fingerprint, 50);
-
         query_free(qi);
 
         return 0;

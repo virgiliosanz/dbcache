@@ -4,11 +4,14 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title><%= page.title %></title>
-    <link rel="stylesheet" href="icons/css/all.min.css" />
-    <link rel="stylesheet" href="css/bulma-0.6.1.css" />
+    <link rel="stylesheet" href="/css/bulma-0.6.1.css" />
+    <link rel="stylesheet" href="/icons/css/all.min.css" />
+    <link rel="stylesheet" href="/js/datatables/datatables.min.css" />
   </head>
   <body>
-    <script src="js/apexcharts/apexcharts.min.js"></script>
+    <script src="/js/apexcharts/apexcharts.min.js"></script>
+    <script src="/js/datatables/datatables.min.js"></script>
+    <script src="/js/lib.js"></script>
     <%- partials.navbar %>
     <section class="section">
       <div class="columns">

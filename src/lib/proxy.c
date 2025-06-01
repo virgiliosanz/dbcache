@@ -81,7 +81,7 @@ void proxy_serve(config_s *cfg)
         event_free(sigterm);
         event_base_free(base);
 
-        redis_free(proxy.r);
+        redis_async_free(proxy.r);
 
         libevent_global_shutdown();
 

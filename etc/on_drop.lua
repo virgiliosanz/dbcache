@@ -18,6 +18,6 @@ on_drop = function(query_info, session)
   --   )
   -- )
   for _, v in pairs(query_info.tables) do
-    cache.clean_queries_using_table(session, v)
+    cache.clean_queries_using_table(session, v, "")
   end
 end

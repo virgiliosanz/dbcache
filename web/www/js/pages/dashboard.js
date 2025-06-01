@@ -3,14 +3,14 @@ function createGraph(div, title) {
     var options = {
         chart: {
             type: 'area',
-            stacked: true,
+            stacked: false,
             zoom: {
                 enabled: false
             },
             animations: {
                 enabled: false
             },
-            height: 400,
+            height: 350,
         },
         dataLabels: {
             enabled: false,
@@ -48,6 +48,12 @@ function createGraph(div, title) {
             align: 'left',
             text: title,
         },
+
+        legend: {
+            position: 'top',
+            horizontalAlign: 'right',
+
+        },
         series: [],
         noData: {
             text: 'Loading...'
@@ -59,7 +65,7 @@ function createGraph(div, title) {
     return chart
 }
 
-var page = {
+const page = {
     hits_chart: createGraph("#chart-hits", "Hits and Misses"),
     cleans_chart: createGraph("#chart-cleans", "Saves and Cleans"),
     sql_chart: createGraph("#chart-statements", "By SQL"),
@@ -91,16 +97,28 @@ var page = {
     }
 }
 
-page.refresh();
 
 function refresh() {
+    // console.log(new Date().toLocaleString());
     page.refresh();
 }
 
-const intervalo = setInterval(refresh, 1500);
-
 const selectDuration = document.getElementById("duration");
 selectDuration.addEventListener("change", function (event) {
+    // console.log("change duration");
     page.secs_to_show = event.target.value;
     page.refresh();
 });
+
+const selectRefresh = document.getElementById("refresh");
+selectRefresh.addEventListener("change", function (event) {
+    // console.log("change refresh")
+    window.clearInterval(interval)
+    if (event.target.value > 0) {
+        interval = window.setInterval(refresh, event.target.value * 1000);
+        page.refresh();
+    }
+});
+
+page.refresh();
+let interval = window.setInterval(refresh, selectRefresh.value * 1000);

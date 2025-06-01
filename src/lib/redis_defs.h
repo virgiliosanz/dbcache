@@ -107,8 +107,9 @@
                         hit_or_miss, ip_addr)
 
 // TS: queries cleaned for fingerprint
-#define KEY_FINGERPRINT_QUERIES_CLEANED(buff, key_fingerprint) \
-        snprintf_nowarn(buff, KEY_MAX_SIZE, "%s:cleaned", key_fingerprint)
+#define KEY_FINGERPRINT_QUERIES_CLEANED(buff, key_fingerprint, fired_by)      \
+        snprintf_nowarn(buff, KEY_MAX_SIZE, "%s:cleaned:%s", key_fingerprint, \
+                        fired_by)
 
 // TS: queries cached for fingerprint
 #define KEY_FINGERPRINT_QUERIES_CACHED(buff, key_fingerprint) \

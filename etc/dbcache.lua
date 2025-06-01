@@ -15,16 +15,10 @@ cache.store_query = function(data, ttl)
   dbc_store_query(data, ttl)
 end
 
-cache.clean_query = function(data, query_id)
-  dbc_clean_query(data, query_id)
-end
-
-cache.clean_queries_using_table = function(data, table_name)
-  dbc_clean_queries_in_table(data, table_name)
-end
-
-cache.clean_queries_of_type = function(data, fingerprint)
-  dbc_clean_queries_of_type(data, fingerprint)
+-- Delete all queries using table except of type exception.
+-- Concatenate strings if more than one exception is needed
+cache.clean_queries_using_table = function(data, table_name, exceptions)
+  dbc_clean_queries_in_table(data, table_name, exceptions)
 end
 
 return cache

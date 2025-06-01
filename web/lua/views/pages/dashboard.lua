@@ -22,6 +22,8 @@ M.json = function(params)
     secs = params.d
   end
 
+  local num_values = 50
+
   local data = {
     globals = {
       last_x_secs = secs,
@@ -30,11 +32,11 @@ M.json = function(params)
       queries_per_sec = dbc.queries_per_sec(params.req, secs),
     },
     reports = {
-      hit_and_miss = dbc.reporting_hit_and_miss(params.req, secs, 20),
-      -- by_finger_prints = dbc.reporting_by_fingerprints(params.req, secs, 20),
-      saves_and_cleans = dbc.reporting_saves_and_cleans(params.req, secs, 20),
-      by_ips = dbc.reporting_by_ips(params.req, secs, 20),
-      by_sql = dbc.reporting_by_sql(params.req, secs, 20),
+      hit_and_miss = dbc.reporting_hit_and_miss(params.req, secs, num_values),
+      -- by_finger_prints = dbc.reporting_by_fingerprints(params.req, secs, num_values),
+      saves_and_cleans = dbc.reporting_cache_by_action(params.req, secs, num_values),
+      by_ips = dbc.reporting_by_ips(params.req, secs, num_values),
+      by_sql = dbc.reporting_by_sql(params.req, secs, num_values),
     },
   }
 
