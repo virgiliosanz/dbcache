@@ -1,4 +1,4 @@
-// #define DEBUG_HERE
+#define DEBUG_HERE
 
 #include <time.h>
 
@@ -20,9 +20,9 @@
 #define redis_cb redis_default_cb
 #endif
 
-#define ONE_MINUTE ((size_t)60)
-#define ONE_HOUR (60 * ONE_MINUTE)
-#define ONE_DAY (24 * ONE_HOUR)
+#define ONE_DAY "86400"
+#define MAX_NUMBER_SIZE_AS_STR (128)
+#define TO_MILLISEC(SECS) ((SECS) * 1000)
 
 typedef struct redis_session {
         redis_s *r;
@@ -55,6 +55,8 @@ static void _clean_fingerprints_cb(redisAsyncContext *c, void *reply, void *d);
 
 static void _monitor_cleaned(redisAsyncContext *c, const char *key_fingerprint,
                              const char *fired_by, const int n_queries);
+static const char *_now_in_ms(void);
+
 // -----------------------------------------------------------------------------
 // Generic Redis functions
 // -----------------------------------------------------------------------------
@@ -223,7 +225,7 @@ void monitor_trace(redis_s *r, const query_s *qi, const bool is_hit,
         error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
 
         const char *hit_or_miss = is_hit ? "hit" : "miss";
-        size_t      now_in_ms   = time(NULL) * 1000L;
+        const char *now_in_ms   = _now_in_ms();
 
         char key_fingerprint[KEY_MAX_SIZE];
         char key_metric[KEY_MAX_SIZE];
@@ -231,24 +233,27 @@ void monitor_trace(redis_s *r, const query_s *qi, const bool is_hit,
         KEY_FINGERPRINT(key_fingerprint, r->key_prefix, qi->fingerprint);
         KEY_LIVE_FINGERPRINT(key_metric, key_fingerprint, hit_or_miss, ip_addr);
 
-        REDIS_ASYNC_RUNCHECK(
-                r->ac, redis_cb, NULL,
-                "TS.ADD %s %ld 1 RETENTION %ld DUPLICATE_POLICY SUM LABELS db %s "
-                "type request hit_or_miss %s fingerprint %s sql %s ip %s",
-                key_metric, now_in_ms, ONE_DAY * 1000L, r->key_prefix,
-                hit_or_miss, qi->fingerprint, query_type_str(qi->type),
-                ip_addr);
+#define REDISFMT                                                                                                                 \
+        "TS.ADD %s %s 1 RETENTION %s DUPLICATE_POLICY SUM LABELS db %s type request hit_or_miss %s fingerprint %s sql %s ip %s", \
+                key_metric, now_in_ms, ONE_DAY, r->key_prefix, hit_or_miss,                                                      \
+                qi->fingerprint, query_type_str(qi->type), ip_addr
+        debug(REDISFMT);
+        redisAsyncCommand(r->ac, redis_cb, NULL, REDISFMT);
+#undef REDISFMT
 
         /* // Do not store 0 or near 0 times... */
+        char duration_s[MAX_NUMBER_SIZE_AS_STR];
+        sprintf(duration_s, "%.3f", duration);
         KEY_LIVE_TIME_FINGERPRINT(key_metric, key_fingerprint, ip_addr);
-        REDIS_ASYNC_RUNCHECK(
-                r->ac, redis_cb, NULL,
-                "TS.ADD %s %ld %f RETENTION %ld DUPLICATE_POLICY MAX "
-                "LABELS db %s type timing hit_or_miss %s fingerprint %s "
-                "sql %s ip %s",
-                key_metric, now_in_ms, duration, ONE_DAY * 1000L, r->key_prefix,
-                hit_or_miss, qi->fingerprint, query_type_str(qi->type),
-                ip_addr);
+
+#define REDISFMT                                                                                                                 \
+        "TS.ADD %s %s %s RETENTION %s DUPLICATE_POLICY MAX LABELS db %s type timing hit_or_miss %s fingerprint %s sql %s ip %s", \
+                key_metric, now_in_ms, duration_s, ONE_DAY, r->key_prefix,                                                       \
+                hit_or_miss, qi->fingerprint, query_type_str(qi->type),                                                          \
+                ip_addr
+        debug(REDISFMT);
+        redisAsyncCommand(r->ac, redis_cb, NULL, REDISFMT);
+#undef REDISFMT
 
 error:
         return;
@@ -260,7 +265,7 @@ error:
  */
 void monitor_cached(redis_s *r, const char *fingerprint)
 {
-        size_t now_in_ms = time(NULL) * 1000L;
+        const char *now_in_ms = _now_in_ms();
 
         error_if(!r, error, DBC_ERR_NULL_PTR);
         error_if(!fingerprint, error, DBC_ERR_NULL_PTR);
@@ -271,12 +276,12 @@ void monitor_cached(redis_s *r, const char *fingerprint)
         KEY_FINGERPRINT(key_fingerprint, r->key_prefix, fingerprint);
         KEY_FINGERPRINT_QUERIES_CACHED(key_metric, key_fingerprint);
 
-        REDIS_ASYNC_RUNCHECK(
-                r->ac, redis_cb, NULL,
-                "TS.ADD %s %ld 1 RETENTION %ld DUPLICATE_POLICY SUM "
-                "LABELS db %s type cache action cached fingerprint %s",
-                key_metric, now_in_ms, ONE_DAY * 1000L, r->key_prefix,
-                fingerprint);
+#define REDISFMT                                                                                                 \
+        "TS.ADD %s %s 1 RETENTION %s DUPLICATE_POLICY SUM LABELS db %s type cache action cached fingerprint %s", \
+                key_metric, now_in_ms, ONE_DAY, r->key_prefix, fingerprint
+        debug(REDISFMT);
+        redisAsyncCommand(r->ac, redis_cb, NULL, REDISFMT);
+#undef REDISFMT
 
 error:
         return;
@@ -291,10 +296,16 @@ void monitor_connection_opened(redis_s *r, const char *ip_addr)
         char key[KEY_MAX_SIZE];
 
         KEY_CONNECTIONS_COUNTER(key, r->key_prefix);
-        REDIS_ASYNC_RUNCHECK(r->ac, redis_cb, NULL, "INCRBY %s 1", key);
+#define REDISFMT "INCRBY %s 1", key
+        debug(REDISFMT);
+        redisAsyncCommand(r->ac, redis_cb, NULL, REDISFMT);
+#undef REDISFMT
 
         KEY_CONNECTION_IPS(key, r->key_prefix);
-        REDIS_ASYNC_RUNCHECK(r->ac, redis_cb, NULL, "SADD %s %s", key, ip_addr);
+#define REDISFMT "SADD %s %s", key, ip_addr
+        debug(REDISFMT);
+        redisAsyncCommand(r->ac, redis_cb, NULL, REDISFMT);
+#undef REDISFMT
 }
 
 /**
@@ -306,10 +317,16 @@ void monitor_connection_closed(redis_s *r, const char *ip_addr)
         char key[KEY_MAX_SIZE];
 
         KEY_CONNECTIONS_COUNTER(key, r->key_prefix);
-        REDIS_ASYNC_RUNCHECK(r->ac, redis_cb, NULL, "INCRBY %s -1", key);
+#define REDISFMT "INCRBY %s -1", key
+        debug(REDISFMT);
+        redisAsyncCommand(r->ac, redis_cb, NULL, REDISFMT);
+#undef REDISFMT
 
         KEY_CONNECTION_IPS(key, r->key_prefix);
-        REDIS_ASYNC_RUNCHECK(r->ac, redis_cb, NULL, "SREM %s %s", key, ip_addr);
+#define REDISFMT "SREM %s %s", key, ip_addr
+        debug(REDISFMT);
+        redisAsyncCommand(r->ac, redis_cb, NULL, REDISFMT);
+#undef REDISFMT
 }
 
 // -----------------------------------------------------------------------------
@@ -328,7 +345,11 @@ void cache_load(redis_s *r, const query_s *qi, redisCallbackFn *cb, void *data)
         char key_query[KEY_MAX_SIZE];
         KEY_FINGERPRINT(key_fingerprint, r->key_prefix, qi->fingerprint);
         KEY_QUERY(key_query, key_fingerprint, qi->key);
-        REDIS_ASYNC_RUNCHECK(r->ac, cb, data, "HGET %s cache_data", key_query);
+
+#define REDISFMT "HGET %s cache_data", key_query
+        debug(REDISFMT);
+        redisAsyncCommand(r->ac, cb, data, REDISFMT);
+#undef REDISFMT
 }
 
 // ============================================================
@@ -356,25 +377,32 @@ void cache_store_query(redis_s *r, const query_s *qi,
         KEY_FINGERPRINT(key_fingerprint, r->key_prefix, qi->fingerprint);
         KEY_QUERY(key_query, key_fingerprint, qi->key);
 
-        debug("[REDIS] HSET %s fingerprint %s duration %f sql %20s... cache_data "
-              "(binary data)",
-              key_query, key_fingerprint, duration_millis, qi->query);
-        redisAsyncCommand(
-                r->ac, redis_cb, NULL,
-                "HSET %s fingerprint %s duration %f sql %s cache_data %b",
-                key_query, key_fingerprint, duration_millis, qi->query,
-                ds_str(stream), ds_len(stream));
+        char duration_s[MAX_NUMBER_SIZE_AS_STR];
+        sprintf(duration_s, "%.3f", duration_millis);
 
+#define REDISFMT "HSET %s fingerprint %s duration %s "
+        debug(REDISFMT "sql '%s' cached_data", key_query, key_fingerprint,
+              duration_s, qi->query);
+        redisAsyncCommand(r->ac, redis_cb, NULL,
+                          REDISFMT "sql %s cache_data %b", key_query,
+                          key_fingerprint, duration_s, qi->query,
+                          ds_str(stream), ds_len(stream));
+#undef REDISFMT
+
+        sprintf(duration_s, "%ld", ttl);
+#define REDISFMT "EXPIRE %s %s", key_query, duration_s
         if (ttl > 0) {
-                REDIS_ASYNC_RUNCHECK(r->ac, redis_cb, NULL, "EXPIRE %s %ld",
-                                     key_query, ttl);
+                debug(REDISFMT);
+                redisAsyncCommand(r->ac, redis_cb, NULL, REDISFMT);
         }
+#undef REDISFMT
 
-        // Add query to list of query type
         char key_queries_in_fingerprint[KEY_MAX_SIZE];
         KEY_QUERIES_IN_FINGERPRINT(key_queries_in_fingerprint, key_fingerprint);
-        REDIS_ASYNC_RUNCHECK(r->ac, redis_cb, NULL, "SADD %s %s",
-                             key_queries_in_fingerprint, key_query);
+#define REDISFMT "SADD %s %s", key_queries_in_fingerprint, key_query
+        debug(REDISFMT);
+        redisAsyncCommand(r->ac, redis_cb, NULL, REDISFMT);
+#undef REDISFMT
 
 error:
         return;
@@ -394,8 +422,10 @@ void cache_store_fingerprint(redis_s *r, const query_s *qi)
         sess->qi              = query_copy(qi);
 
         KEY_FINGERPRINT(sess->key, r->key_prefix, qi->fingerprint);
-        REDIS_ASYNC_RUNCHECK(r->ac, _store_fingerprint_cb, sess, "EXISTS %s",
-                             sess->key);
+#define REDISFMT "EXISTS %s", sess->key
+        debug(REDISFMT);
+        redisAsyncCommand(r->ac, _store_fingerprint_cb, sess, REDISFMT);
+#undef REDISFMT
 
 error:
         return;
@@ -428,8 +458,10 @@ void cache_clean_for_table(redis_s *r, const char *table_name,
         char key_fingerprints_in_table[KEY_MAX_SIZE];
         KEY_FINGERPRINTS_IN_TABLE(key_fingerprints_in_table, r->key_prefix,
                                   table_name);
-        REDIS_ASYNC_RUNCHECK(r->ac, _clean_fingerprints_cb, ctx, "SMEMBERS %s",
-                             key_fingerprints_in_table);
+#define REDISFMT "SMEMBERS %s", key_fingerprints_in_table
+        debug(REDISFMT);
+        redisAsyncCommand(r->ac, _clean_fingerprints_cb, ctx, REDISFMT);
+#undef REDISFMT
 
         return;
 
@@ -446,12 +478,18 @@ error:
 // ---------------------------------------------------------------------
 size_t reporting_connections(redis_s *r)
 {
-        size_t conns = 0;
-        char   key[KEY_MAX_SIZE];
+        size_t      conns = 0;
+        redisReply *reply = 0;
+
+        char key[KEY_MAX_SIZE];
         KEY_CONNECTIONS_COUNTER(key, r->key_prefix);
 
-        redisReply *reply = 0;
-        REDIS_RUNCHECK(reply, r->sc, "GET %s", key);
+#define REDISFMT "GET %s", key
+        debug(REDISFMT);
+        reply = redisCommand(r->sc, REDISFMT);
+        error_if(!reply || REDIS_REPLY_ERROR == reply->type, error, REDISFMT);
+#undef REDISFMT
+
         if (reply->str) {
                 conns = atoi(reply->str);
         }
@@ -463,31 +501,32 @@ error:
         return conns;
 }
 
-#define _calculate_time_params(last_x_secs, n, agg_time, from, to) \
-        time(&to);                                                 \
-        from = to - last_x_secs;                                   \
-        from *= 1000;                                              \
-        to *= 1000;                                                \
-        agg_time = (to - from) / n
-
 double reporting_hit_ratio(redis_s *r, const size_t last_x_secs)
 {
         redisReply *reply = 0;
 
-        char *agg    = "max";
-        char *reduce = "sum";
+        char *agg    = "SUM";
+        char *reduce = "SUM";
 
-        time_t agg_time, from, to;
-        _calculate_time_params(last_x_secs, 1, agg_time, from, to);
+        char from[MAX_NUMBER_SIZE_AS_STR];
+        sprintf(from, "%zu", TO_MILLISEC(time(NULL) - last_x_secs));
 
-        // REDIS_RUNCHECK(
-        //         reply, r->sc,
-        //         "ts.mrange %ld %ld COUNT 1 AGGREGATION %s %ld FILTER db=%s type=request GROUPBY hit_or_miss REDUCE %s",
-        //         from, to, agg, agg_time, r->key_prefix, reduce);
-        REDIS_RUNCHECK(
-                reply, r->sc,
-                "ts.mrange %ld + COUNT 1 AGGREGATION %s %ld FILTER db=%s type=request GROUPBY hit_or_miss REDUCE %s",
-                from, agg, agg_time, r->key_prefix, reduce);
+        char agg_time[MAX_NUMBER_SIZE_AS_STR];
+        sprintf(agg_time, "%zu", TO_MILLISEC(last_x_secs));
+
+#define REDISFMT                                                                                            \
+        "ts.mrange %s + COUNT 1 AGGREGATION %s %s FILTER db=%s type=request GROUPBY hit_or_miss REDUCE %s", \
+                from, agg, agg_time, r->key_prefix, reduce
+        debug(REDISFMT);
+        reply = redisCommand(r->sc, REDISFMT);
+        error_if(!reply || REDIS_REPLY_ERROR == reply->type, error, REDISFMT);
+#undef REDISFMT
+
+#ifdef DEBUG_HERE
+        redis_trace_reply(reply, 0);
+#endif
+        error_if(reply->elements == 0, error, "empty reply for timeseries...");
+
         // 0 ARRAY (2 elements):
         //  0 ARRAY (3 elements):
         //   0 STRING: hit_or_miss=hit
@@ -503,10 +542,6 @@ double reporting_hit_ratio(redis_s *r, const size_t last_x_secs)
         //    ARRAY (2 elements):
         //     INTEGER: 1747660800000
         //     STATUS: 4370
-#ifdef DEBUG_HERE
-        redis_trace_reply(reply, 0);
-#endif
-        error_if(reply->elements == 0, error, "empty reply for timeseries...");
 
         double hit  = 0;
         double miss = 0;
@@ -515,7 +550,7 @@ double reporting_hit_ratio(redis_s *r, const size_t last_x_secs)
                         break;
                 }
                 debug("%s", reply->element[i]->element[0]->str);
-                debug("Elements: %s",
+                debug("hitratio: %s",
                       reply->element[i]->element[2]->element[0]->element[1]->str);
                 if (strstr(reply->element[i]->element[0]->str, "=hit") != NULL)
                 {
@@ -535,9 +570,9 @@ double reporting_hit_ratio(redis_s *r, const size_t last_x_secs)
         freeReplyObject(reply);
 
         debug("hit: %7.2f miss: %7.2f", hit, miss);
-        double ret = (hit + miss);
 
-        ret = (ret == 0) ? 0.0 : hit / ret;
+        double ret = (hit + miss);
+        ret        = (ret == 0) ? 0.0 : hit / ret;
 
         return ret;
 
@@ -554,17 +589,24 @@ size_t reporting_queries_per_sec(redis_s *r, const size_t last_x_secs)
         char *agg    = "avg";
         char *reduce = "sum";
 
-        time_t agg_time, from, to;
-        _calculate_time_params(last_x_secs, 1, agg_time, from, to);
+        char from[MAX_NUMBER_SIZE_AS_STR];
+        sprintf(from, "%zu", TO_MILLISEC(time(NULL) - last_x_secs));
 
-        // REDIS_RUNCHECK(
-        //         reply, r->sc,
-        //         "ts.mrange %ld %ld COUNT 1 AGGREGATION %s %ld FILTER db=%s type=request GROUPBY db REDUCE %s",
-        //         from, to, agg, agg_time, r->key_prefix, reduce);
-        REDIS_RUNCHECK(
-                reply, r->sc,
-                "ts.mrange %ld + COUNT 1 AGGREGATION %s %ld FILTER db=%s type=request GROUPBY db REDUCE %s",
-                from, agg, agg_time, r->key_prefix, reduce);
+        char agg_time[MAX_NUMBER_SIZE_AS_STR];
+        sprintf(agg_time, "%zu", TO_MILLISEC(last_x_secs));
+
+#define REDISFMT                                                                                   \
+        "ts.mrange %s + COUNT 1 AGGREGATION %s %s FILTER db=%s type=request GROUPBY db REDUCE %s", \
+                from, agg, agg_time, r->key_prefix, reduce
+        debug(REDISFMT);
+        reply = redisCommand(r->sc, REDISFMT);
+        error_if(!reply || REDIS_REPLY_ERROR == reply->type, error, REDISFMT);
+#undef REDISFMT
+
+#ifdef DEBUG_HERE
+        redis_trace_reply(reply, 0);
+#endif
+
         // ARRAY (1 elements):                                                                                                                                                │
         //   ARRAY (3 elements):                                                                                                                                              │
         //     STRING: db=dbc:pgsql                                                                                                                                           │
@@ -573,9 +615,6 @@ size_t reporting_queries_per_sec(redis_s *r, const size_t last_x_secs)
         //       ARRAY (2 elements):                                                                                                                                          │
         //         INTEGER: 1747653900000                                                                                                                                     │
         //         STATUS: 200.7986577181208
-#ifdef DEBUG_HERE
-        redis_trace_reply(reply, 0);
-#endif
         if (reply->elements == 0 ||
             reply->element[0]->element[2]->elements == 0)
         {
@@ -608,24 +647,44 @@ redisReply *reporting_mrange(redis_s *r, const size_t last_x_secs,
         redisReply *reply = 0;
         error_if(!r, error, DBC_ERR_NULL_PTR);
 
-        time_t agg_time, from, to;
-        _calculate_time_params(last_x_secs, n, agg_time, from, to);
-        // ts.mrange - + AGGREGATION avg 30000 FILTER type=request sql=select GROUPBY hit_or_miss REDUCE sum
-        // REDIS_RUNCHECK(
-        //         reply, r->sc,
-        //         "ts.mrange %ld %ld AGGREGATION %s %ld count %ld FILTER db=%s %s GROUPBY %s REDUCE %s",
-        //         from, to, agg, agg_time, n, r->key_prefix, filter, groupby,
-        //         reduce);
-        REDIS_RUNCHECK(
-                reply, r->sc,
-                "ts.mrange %ld + AGGREGATION %s %ld count %ld FILTER db=%s %s GROUPBY %s REDUCE %s",
-                from, aggregation, agg_time, n, r->key_prefix, filter, groupby,
+        char cmd[1024];
+        sprintf(cmd,
+                "ts.mrange %zu + AGGREGATION %s %zu count %zu FILTER db=%s %s GROUPBY %s REDUCE %s",
+                TO_MILLISEC(time(NULL) - last_x_secs), aggregation,
+                TO_MILLISEC(last_x_secs) / n, n, r->key_prefix, filter, groupby,
                 reduce);
-        warn_if(reply->elements == 0, "empty reply for timeseries...");
+        debug("%s", cmd);
+        reply = redisCommand(r->sc, cmd);
+        error_if(!reply || REDIS_REPLY_ERROR == reply->type, error, "%s", cmd);
 
 #ifdef DEBUG_HERE
+        // debug("Redis: type: %d err: %d errstr: '%s' elements: %zu int: %lld str: '%s' vtype: '%s' len: %zu",
+        //       reply->type, r->sc->err, r->sc->errstr, reply->elements,
+        //       reply->integer, reply->str, reply->vtype, reply->len);
         redis_trace_reply(reply, 0);
 #endif
+
+        warn_if(reply->elements == 0, "empty reply for timeseries...");
+
+        return reply;
+
+error:
+        if (reply) freeReplyObject(reply);
+        return NULL;
+}
+
+redisReply *reporting_fingerprint_info(redis_s *r, const char *fingerprint)
+{
+        redisReply *reply;
+
+        char key_fingerprint[KEY_MAX_SIZE];
+
+        KEY_FINGERPRINT(key_fingerprint, r->key_prefix, fingerprint);
+#define REDISFMT "HGETALL %s", key_fingerprint
+        debug(REDISFMT);
+        reply = redisCommand(r->sc, REDISFMT);
+        error_if(!reply || REDIS_REPLY_ERROR == reply->type, error, REDISFMT);
+#undef REDISFMT
 
         return reply;
 
@@ -742,15 +801,20 @@ static void _monitor_cleaned(redisAsyncContext *c, const char *key_fingerprint,
         KEY_PREFIX_FROM_KEY_FINGERPRINT(key_prefix, key_fingerprint,
                                         key_fingerprint_len);
 
-        char   key_metric[KEY_MAX_SIZE];
-        size_t now_in_ms = time(NULL) * 1000L;
+        char        key_metric[KEY_MAX_SIZE];
+        const char *now_in_ms = _now_in_ms();
+
+        char nq_s[12];
+        sprintf(nq_s, "%d", n_queries);
+
         KEY_FINGERPRINT_QUERIES_CLEANED(key_metric, key_fingerprint, fired_by);
-        REDIS_ASYNC_RUNCHECK(
-                c, redis_cb, NULL,
-                "TS.ADD %s %ld %d RETENTION %ld DUPLICATE_POLICY SUM "
-                "LABELS db %s type cache action clean fingerprint %s fired_by %s",
-                key_metric, now_in_ms, n_queries, ONE_DAY * 1000L, key_prefix,
-                fingerprint, fired_by);
+#define REDISFMT                                                                                                             \
+        "TS.ADD %s %s %s RETENTION %s DUPLICATE_POLICY SUM LABELS db %s type cache action clean fingerprint %s fired_by %s", \
+                key_metric, now_in_ms, nq_s, ONE_DAY, key_prefix, fingerprint,                                               \
+                fired_by
+        debug(REDISFMT);
+        redisAsyncCommand(c, redis_cb, NULL, REDISFMT);
+#undef REDISFMT
 
 error:
         return;
@@ -790,16 +854,22 @@ static void _store_fingerprint_cb(redisAsyncContext *c, void *redis_reply,
                       rs->qi->fingerprint);
                 goto error;
         }
+
         char *key_fingerprint = rs->key;
-        REDIS_ASYNC_RUNCHECK(c, redis_cb, NULL, "HSET %s type %s sql %s",
-                             key_fingerprint, query_type_str(rs->qi->type),
-                             rs->qi->normalized);
+#define REDISFMT                                   \
+        "HSET %s type %s sql %s", key_fingerprint, \
+                query_type_str(rs->qi->type), rs->qi->normalized
+        debug(REDISFMT);
+        redisAsyncCommand(c, redis_cb, NULL, REDISFMT);
+#undef REDISFMT
 
         char key_fingerprints_in_type[KEY_MAX_SIZE];
         KEY_FINGERPRINTS_IN_TYPE(key_fingerprints_in_type, rs->r->key_prefix,
                                  query_type_str(rs->qi->type));
-        REDIS_ASYNC_RUNCHECK(c, redis_cb, NULL, "SADD %s %s",
-                             key_fingerprints_in_type, key_fingerprint);
+#define REDISFMT "SADD %s %s", key_fingerprints_in_type, key_fingerprint
+        debug(REDISFMT);
+        redisAsyncCommand(c, redis_cb, NULL, REDISFMT);
+#undef REDISFMT
 
         char key_fingerprints_in_table[KEY_MAX_SIZE];
         char key_tables_list[KEY_MAX_SIZE];
@@ -813,22 +883,28 @@ static void _store_fingerprint_cb(redisAsyncContext *c, void *redis_reply,
                         s = dsa_string_get(rs->qi->tables, i);
                         KEY_FINGERPRINTS_IN_TABLE(key_fingerprints_in_table,
                                                   rs->r->key_prefix, s);
-                        REDIS_ASYNC_RUNCHECK(c, redis_cb, NULL, "SADD %s %s",
-                                             key_fingerprints_in_table,
-                                             key_fingerprint);
+#define REDISFMT "SADD %s %s", key_fingerprints_in_table, key_fingerprint
+                        debug(REDISFMT);
+                        redisAsyncCommand(c, redis_cb, NULL, REDISFMT);
+#undef REDISFMT
 
                         KEY_TABLES_LIST(key_tables_list, rs->r->key_prefix);
-                        REDIS_ASYNC_RUNCHECK(c, redis_cb, NULL, "SADD %s %s",
-                                             key_tables_list, s);
+#define REDISFMT "SADD %s %s", key_tables_list, s
+                        debug(REDISFMT);
+                        redisAsyncCommand(c, redis_cb, NULL, REDISFMT);
+#undef REDISFMT
 
                         KEY_TABLES_IN_FINGERPRINT(key_tables_in_fingerprint,
                                                   key_fingerprint);
-                        REDIS_ASYNC_RUNCHECK(c, redis_cb, NULL, "SADD %s %s",
-                                             key_tables_in_fingerprint, s);
+#define REDISFMT "SADD %s %s", key_tables_in_fingerprint, s
+                        debug(REDISFMT);
+                        redisAsyncCommand(c, redis_cb, NULL, REDISFMT);
+#undef REDISFMT
                 }
         }
 
-        REDIS_ASYNC_RUNCHECK(c, _free_redis_session_cb, rs, "%s", "PING");
+        debug("PING");
+        redisAsyncCommand(c, _free_redis_session_cb, rs, "PING");
 
         return;
 
@@ -871,11 +947,13 @@ static void _clean_queries_cb(redisAsyncContext *c, void *reply, void *data)
                 goto check_pending;
         }
 
+#define REDISFMT "DEL %s", r->element[i]->str
         for (size_t i = 0; i < r->elements; i++) {
                 ctx->pending++;
-                REDIS_ASYNC_RUNCHECK(c, _del_query_cb, ctx, "DEL %s",
-                                     r->element[i]->str);
+                debug(REDISFMT);
+                redisAsyncCommand(c, _del_query_cb, ctx, REDISFMT);
         }
+#undef REDISFMT
 
         char key_fingerprint[KEY_MAX_SIZE];
         KEY_FINGERPRINT_FROM_QUERY_KEY(key_fingerprint, r->element[0]->str,
@@ -919,11 +997,16 @@ static void _clean_fingerprints_cb(redisAsyncContext *c, void *reply,
                 ctx->pending++;
                 KEY_QUERIES_IN_FINGERPRINT(key_queries_in_fingerprint,
                                            r->element[i]->str);
-                REDIS_ASYNC_RUNCHECK(c, _clean_queries_cb, ctx, "SMEMBERS %s",
-                                     key_queries_in_fingerprint);
 
-                REDIS_ASYNC_RUNCHECK(c, redis_cb, NULL, "DEL %s",
-                                     key_queries_in_fingerprint);
+#define REDISFMT "SMEMBERS %s", key_queries_in_fingerprint
+                debug(REDISFMT);
+                redisAsyncCommand(c, _clean_queries_cb, ctx, REDISFMT);
+#undef REDISFMT
+
+#define REDISFMT "DEL %s", key_queries_in_fingerprint
+                debug(REDISFMT);
+                redisAsyncCommand(c, redis_cb, NULL, REDISFMT);
+#undef REDISFMT
         }
 
         if (ctx->pending == 0) {
@@ -959,4 +1042,11 @@ static void _free_clean_ctx(clean_ctx_s *ctx)
         ALLOC_FREE(ctx->fired_by);
         ALLOC_FREE(ctx->exceptions);
         ALLOC_FREE(ctx);
+}
+
+static const char *_now_in_ms(void)
+{
+        static char now[256];
+        sprintf(now, "%zu", TO_MILLISEC(time(NULL)));
+        return now;
 }

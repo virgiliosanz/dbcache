@@ -668,39 +668,14 @@ error:                                             \
         lua_pushboolean(L, false);                 \
         return 1;
 
+// Dashboard exported functions
 static int l_reporting_hit_and_miss(lua_State *L)
 {
         REPORTING_INIT(L)
         reply = reporting_hit_and_miss(sess->r, last_x_secs, n);
         REPORTING_END(L, reply)
 }
-static int l_reporting_requests_by_fingerprints(lua_State *L)
-{
-        REPORTING_INIT(L)
-        reply = reporting_requests_by_fingerprints(sess->r, last_x_secs, n);
-        REPORTING_END(L, reply)
-}
 
-static int l_reporting_cache_by_fingerprints(lua_State *L)
-{
-        REPORTING_INIT(L)
-        reply = reporting_cache_by_fingerprints(sess->r, last_x_secs, n);
-        REPORTING_END(L, reply)
-}
-
-static int l_reporting_timings_by_fingerprints(lua_State *L)
-{
-        REPORTING_INIT(L)
-        reply = reporting_timings_by_fingerprints(sess->r, last_x_secs, n);
-        REPORTING_END(L, reply)
-}
-
-static int l_reporting_cache_by_action(lua_State *L)
-{
-        REPORTING_INIT(L)
-        reply = reporting_cache_by_action(sess->r, last_x_secs, n);
-        REPORTING_END(L, reply)
-}
 static int l_reporting_by_ips(lua_State *L)
 {
         REPORTING_INIT(L)
@@ -713,9 +688,72 @@ static int l_reporting_by_sql(lua_State *L)
         reply = reporting_by_sql(sess->r, last_x_secs, n);
         REPORTING_END(L, reply)
 }
+static int l_reporting_cache_by_action(lua_State *L)
+{
+        REPORTING_INIT(L)
+        reply = reporting_cache_by_action(sess->r, last_x_secs, n);
+        REPORTING_END(L, reply)
+}
 
+// queries exported functions
+static int l_reporting_misses_by_fingerprints(lua_State *L)
+{
+        REPORTING_INIT(L)
+        reply = reporting_misses_by_fingerprints(sess->r, last_x_secs, n);
+        REPORTING_END(L, reply)
+}
+static int l_reporting_hits_by_fingerprints(lua_State *L)
+{
+        REPORTING_INIT(L)
+        reply = reporting_hits_by_fingerprints(sess->r, last_x_secs, n);
+        REPORTING_END(L, reply)
+}
+static int l_reporting_cached_by_fingerprints(lua_State *L)
+{
+        REPORTING_INIT(L)
+        reply = reporting_cached_by_fingerprints(sess->r, last_x_secs, n);
+        REPORTING_END(L, reply)
+}
+static int l_reporting_cleans_by_fingerprints(lua_State *L)
+{
+        REPORTING_INIT(L)
+        reply = reporting_cleans_by_fingerprints(sess->r, last_x_secs, n);
+        REPORTING_END(L, reply)
+}
 #undef REPORTING_INIT
 #undef REPORTING_END
+
+static int l_fingerprint_info(lua_State *L)
+{
+        lua_web_session_s *sess  = 0;
+        redisReply        *reply = 0;
+
+        error_if(L == NULL, error, DBC_ERR_NULL_PTR);
+
+        sess = lua_touserdata(L, 1);
+        error_if(sess == NULL, error, DBC_ERR_NULL_PTR);
+
+        const char *fingerprint = lua_tostring(L, 2);
+
+        reply = reporting_fingerprint_info(sess->r, fingerprint);
+        error_if(!reply, error, DBC_ERR_NULL_PTR);
+
+        lua_newtable(L);
+        for (size_t i = 0; i < reply->elements; i += 2) {
+                lua_pushstring(L, reply->element[i]->str);
+                lua_pushstring(L, reply->element[i + 1]->str);
+                lua_settable(L, -3);
+        }
+
+        freeReplyObject(reply);
+
+        return 1;
+
+error:
+        if (reply) freeReplyObject(reply);
+        lua_pushboolean(L, false);
+        return 1;
+}
 
 static void _lua_register_functions(lua_State *L)
 {
@@ -745,12 +783,16 @@ static void _lua_register_functions(lua_State *L)
         lua_register(L, "dbc_reporting_by_sql", l_reporting_by_sql);
 
         // queries info
-        lua_register(L, "dbc_reporting_requests_by_fingerprints",
-                     l_reporting_requests_by_fingerprints);
-        lua_register(L, "dbc_reporting_cache_by_fingerprints",
-                     l_reporting_cache_by_fingerprints);
-        lua_register(L, "dbc_reporting_timings_by_fingerprints",
-                     l_reporting_timings_by_fingerprints);
+        lua_register(L, "dbc_reporting_misses_by_fingerprints",
+                     l_reporting_misses_by_fingerprints);
+        lua_register(L, "dbc_reporting_hits_by_fingerprints",
+                     l_reporting_hits_by_fingerprints);
+        lua_register(L, "dbc_reporting_cached_by_fingerprints",
+                     l_reporting_cached_by_fingerprints);
+        lua_register(L, "dbc_reporting_cleans_by_fingerprints",
+                     l_reporting_cleans_by_fingerprints);
+
+        lua_register(L, "dbc_fingerprint_info", l_fingerprint_info);
 
         return;
 }

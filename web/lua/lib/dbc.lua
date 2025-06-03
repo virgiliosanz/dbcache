@@ -44,45 +44,55 @@ dbc.config = function(req)
   return dbc_config(req)
 end
 
--- Returns the number of connections
-dbc.connections = function(req)
+dbc.fingerprint_info = function(req, fingerprint)
+  return dbc_fingerprint_info(req, fingerprint)
+end
+
+dbc.reporting = {}
+-- Dashboard
+dbc.reporting.connections = function(req)
   return dbc_connections(req)
 end
 
-dbc.hit_ratio = function(req, duration)
+dbc.reporting.hit_ratio = function(req, duration)
   return dbc_hit_ratio(req, duration)
 end
 
-dbc.queries_per_sec = function(req, duration)
+dbc.reporting.queries_per_sec = function(req, duration)
   return dbc_queries_per_sec(req, duration)
 end
 
-dbc.reporting_hit_and_miss = function(req, duration, n)
+dbc.reporting.hit_and_miss = function(req, duration, n)
   return dbc_reporting_hit_and_miss(req, duration, n)
 end
 
-dbc.reporting_requests_by_fingerprints = function(req, duration, n)
-  return dbc_reporting_requests_by_fingerprints(req, duration, n)
-end
-
-dbc.reporting_cache_by_fingerprints = function(req, duration, n)
-  return dbc_reporting_cache_by_fingerprints(req, duration, n)
-end
-
-dbc.reporting_timings_by_fingerprints = function(req, duration, n)
-  return dbc_reporting_timings_by_fingerprints(req, duration, n)
-end
-
-dbc.reporting_cache_by_action = function(req, duration, n)
+dbc.reporting.cache_by_action = function(req, duration, n)
   return dbc_reporting_cache_by_action(req, duration, n)
 end
 
-dbc.reporting_by_ips = function(req, duration, n)
+dbc.reporting.by_ips = function(req, duration, n)
   return dbc_reporting_by_ips(req, duration, n)
 end
 
-dbc.reporting_by_sql = function(req, duration, n)
+dbc.reporting.by_sql = function(req, duration, n)
   return dbc_reporting_by_sql(req, duration, n)
+end
+
+-- queries:
+dbc.reporting.hits_by_fingerprints = function(req, duration, n)
+  return dbc_reporting_hits_by_fingerprints(req, duration, n)
+end
+
+dbc.reporting.misses_by_fingerprints = function(req, duration, n)
+  return dbc_reporting_misses_by_fingerprints(req, duration, n)
+end
+
+dbc.reporting.cached_by_fingerprints = function(req, duration, n)
+  return dbc_reporting_cached_by_fingerprints(req, duration, n)
+end
+
+dbc.reporting.cleans_by_fingerprints = function(req, duration, n)
+  return dbc_reporting_cleans_by_fingerprints(req, duration, n)
 end
 
 return dbc

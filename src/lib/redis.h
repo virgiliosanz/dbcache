@@ -58,13 +58,13 @@ redisReply *reporting_mrange(redis_s *r, const size_t last_x_secs,
                              const size_t n, const char *aggregation,
                              const char *reduce, const char *filter,
                              const char *groupby);
+redisReply *reporting_fingerprint_info(redis_s *r, const char *fingerprint);
 
 //--------------------- graphs -> dasboard
 // group by hit_or_miss filter by request
 #define reporting_hit_and_miss(r, last_x_secs, n)                         \
         reporting_mrange(r, last_x_secs, n, "avg", "sum", "type=request", \
                          "hit_or_miss")
-
 // group by ip filter by requests
 #define reporting_by_ips(r, last_x_secs, n) \
         reporting_mrange(r, last_x_secs, n, "avg", "sum", "type=request", "ip")
@@ -73,43 +73,24 @@ redisReply *reporting_mrange(redis_s *r, const size_t last_x_secs,
 #define reporting_by_sql(r, last_x_secs, n) \
         reporting_mrange(r, last_x_secs, n, "avg", "sum", "type=request", "sql")
 
-// group by fingerprint filter by request
-#define reporting_requests_by_fingerprints(r, last_x_secs, n)             \
-        reporting_mrange(r, last_x_secs, n, "avg", "sum", "type=request", \
-                         "fingerprint")
-
-// group by fingerprint filter by timings
-#define reporting_timings_by_fingerprints(r, last_x_secs, n)             \
-        reporting_mrange(r, last_x_secs, n, "avg", "sum", "type=timing", \
-                         "fingerprint")
-
 // group by cache action filter by cache action
 #define reporting_cache_by_action(r, last_x_secs, n)                    \
         reporting_mrange(r, last_x_secs, n, "avg", "sum", "type=cache", \
                          "action")
 
-// group by fingerprint filter by cache action
-#define reporting_cache_by_fingerprints(r, last_x_secs, n)              \
-        reporting_mrange(r, last_x_secs, n, "avg", "sum", "type=cache", \
-                         "fingerprint")
-
 //--------------------- lists -> table report
-// filter by type=request & hit_or_miss=miss group by fingerprint
 #define reporting_misses_by_fingerprints(r, last_x_secs, n) \
         reporting_mrange(r, last_x_secs, n, "sum", "sum",   \
                          "type=request hit_or_miss=miss", "fingerprint")
 
-// filter by type request & hit_or_miss=hit group by fingerprint
 #define reporting_hits_by_fingerprints(r, last_x_secs, n) \
         reporting_mrange(r, last_x_secs, n, "sum", "sum", \
                          "type=request hit_or_miss=hit", "fingerprint")
 
-// filter by type=cache action=cached group by fingerprint
 #define reporting_cached_by_fingerprints(r, last_x_secs, n) \
         reporting_mrange(r, last_x_secs, n, "sum", "sum",   \
                          "type=cache action=cached", "fingerprint")
 
-// filter by type=cache action=clean group by fingerprint
 #define reporting_cleans_by_fingerprints(r, last_x_secs, n) \
         reporting_mrange(r, last_x_secs, n, "sum", "sum",   \
                          "type=cache action=clean", "fingerprint")

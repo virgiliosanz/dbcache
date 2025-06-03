@@ -22,6 +22,7 @@
 /* #include <proxy/db/mysql.h> */
 /* #include <proxy/db/oracle.h> */
 
+// TODO: Modificar el tiempo de ejecución de request a miliseconds (size_t)
 static void _db_implementation_alloc(db_s *db, const config_s *cfg);
 static void _db_implementation_free(db_s *db);
 

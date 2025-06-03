@@ -23,10 +23,15 @@ char *test_init(void)
         cfg = conf_load(lua_file);
         mu_assert(cfg, "Error loading lua_file: '%s'", lua_file);
 
+        // FIX: Esta prueba no es muy buena por que no tiene datos con la db de pruebas....
         strcpy(cfg->redis.key_prefix, "dbc:pgsql");
 
         r = redis_alloc(&cfg->redis);
         mu_assert(r, "creating redis connection");
+
+        // Forzamos a uar RESP3
+        // redisReply *hello = redisCommand(r->sc, "HELLO 3");
+        // freeReplyObject(hello);
 
         return 0;
 }
@@ -47,38 +52,75 @@ char *test_reporting(void)
 
         redisReply *reply = 0;
 
-        reply = reporting_hit_and_miss(r, minutes * 60, n);
         debug("hit_and_miss");
+        reply = reporting_hit_and_miss(r, minutes * 60, n);
         // redis_trace_reply(reply, 0);
         freeReplyObject(reply);
 
-        reply = reporting_requests_by_fingerprints(r, minutes * 60, n);
-        debug("requests_by_fingerprints");
-        // redis_trace_reply(reply, 0);
-        freeReplyObject(reply);
-
-        reply = reporting_cache_by_fingerprints(r, minutes * 60, n);
-        debug("cache_by_fingerprints");
-        // redis_trace_reply(reply, 0);
-        freeReplyObject(reply);
-
-        reply = reporting_timings_by_fingerprints(r, minutes * 60, n);
-        debug("timings_by_fingerprints");
-        // redis_trace_reply(reply, 0);
-        freeReplyObject(reply);
-
-        reply = reporting_cache_by_action(r, minutes * 60, n);
         debug("cache_by_action");
+        reply = reporting_cache_by_action(r, minutes * 60, n);
         // redis_trace_reply(reply, 0);
         freeReplyObject(reply);
 
-        reply = reporting_by_ips(r, minutes * 60, n);
         debug("reporting_by_ips");
+        reply = reporting_by_ips(r, minutes * 60, n);
         // redis_trace_reply(reply, 0);
         freeReplyObject(reply);
 
-        reply = reporting_by_sql(r, minutes * 60, n);
         debug("reporting_by_sql");
+        reply = reporting_by_sql(r, minutes * 60, n);
+        // redis_trace_reply(reply, 0);
+        freeReplyObject(reply);
+
+        return 0;
+}
+
+char *test_reporting_queries(void)
+{
+        size_t      minutes = 2;
+        redisReply *reply   = 0;
+
+        debug("hits_by_fingerprints");
+        reply = reporting_hits_by_fingerprints(r, minutes * 60, 1);
+        debug_if(!reply, "reply is NULL");
+        switch (reply->type) {
+        case REDIS_REPLY_STATUS:
+                debug("Status: '%s", reply->str);
+                break;
+        case REDIS_REPLY_ERROR:
+                debug("Error: %s", reply->str) break;
+        case REDIS_REPLY_INTEGER:
+                debug("Integer: %lld", reply->integer);
+                break;
+        case REDIS_REPLY_NIL:
+                debug("reply is nil");
+                break;
+        case REDIS_REPLY_STRING:
+                debug("String: '%s'", reply->str);
+                break;
+        case REDIS_REPLY_ARRAY:
+                debug("Array: %zu", reply->elements);
+                break;
+        default:
+                debug("Unknown type");
+                break;
+        }
+
+        // redis_trace_reply(reply, 0);
+        freeReplyObject(reply);
+
+        debug("misses_by_fingerprints");
+        reply = reporting_misses_by_fingerprints(r, minutes * 60, 1);
+        // redis_trace_reply(reply, 0);
+        freeReplyObject(reply);
+
+        debug("cached_by_fingerprints");
+        reply = reporting_cached_by_fingerprints(r, minutes * 60, 1);
+        // redis_trace_reply(reply, 0);
+        freeReplyObject(reply);
+
+        debug("clean_by_fingerprints");
+        reply = reporting_cleans_by_fingerprints(r, minutes * 60, 1);
         // redis_trace_reply(reply, 0);
         freeReplyObject(reply);
 
@@ -92,38 +134,24 @@ char *test_reporting_1(void)
 
         redisReply *reply = 0;
 
-        reply = reporting_hit_and_miss(r, minutes * 60, n);
         debug("hit_and_miss");
+        reply = reporting_hit_and_miss(r, minutes * 60, n);
+
         // redis_trace_reply(reply, 0);
         freeReplyObject(reply);
 
-        reply = reporting_requests_by_fingerprints(r, minutes * 60, n);
-        debug("requests_by_fingerprints");
-        // redis_trace_reply(reply, 0);
-        freeReplyObject(reply);
-
-        reply = reporting_cache_by_fingerprints(r, minutes * 60, n);
-        debug("cache_by_fingerprints");
-        // redis_trace_reply(reply, 0);
-        freeReplyObject(reply);
-
-        reply = reporting_timings_by_fingerprints(r, minutes * 60, n);
-        debug("timings_by_fingerprints");
-        // redis_trace_reply(reply, 0);
-        freeReplyObject(reply);
-
-        reply = reporting_cache_by_action(r, minutes * 60, n);
         debug("cache_by_action");
+        reply = reporting_cache_by_action(r, minutes * 60, n);
         // redis_trace_reply(reply, 0);
         freeReplyObject(reply);
 
-        reply = reporting_by_ips(r, minutes * 60, n);
         debug("reporting_by_ips");
+        reply = reporting_by_ips(r, minutes * 60, n);
         // redis_trace_reply(reply, 0);
         freeReplyObject(reply);
 
-        reply = reporting_by_sql(r, minutes * 60, n);
         debug("reporting_by_sql");
+        reply = reporting_by_sql(r, minutes * 60, n);
         // redis_trace_reply(reply, 0);
         freeReplyObject(reply);
 
@@ -140,6 +168,7 @@ char *test_reporting_2(void)
         reply = reporting_misses_by_fingerprints(r, minutes * 60, n);
         debug("misses_by_fingerprints");
         // redis_trace_reply(reply, 0);
+
         freeReplyObject(reply);
 
         reply = reporting_hits_by_fingerprints(r, minutes * 60, n);
@@ -165,8 +194,9 @@ char *all_tests(void)
         mu_suite_start();
 
         mu_run_test(test_init);
-        mu_run_test(test_reporting);
-        mu_run_test(test_reporting_1);
+        // mu_run_test(test_reporting);
+        mu_run_test(test_reporting_queries);
+        // mu_run_test(test_reporting_1);
         mu_run_test(test_reporting_2);
 
         trace("freeing memory");

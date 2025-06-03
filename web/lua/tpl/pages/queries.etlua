@@ -6,13 +6,9 @@
     </div>
     <div class="level-item select">
       <select name="duration" id="duration">
-          <option value="60">Last Minute</option>
-          <option value="300" selected>5 Minutes</option>
-          <option value="900">15 minutes</option>
-          <option value="3600">One Hour</option>
-          <option value="14400">4 hours</option>
-          <option value="28800">8 hours</option>
-          <option value="86400">Last Day</option>
+          <% for _, value in ipairs(duration) do %>
+          <option value="<%= value.secs %>" <%= value.selected %> ><%= value.desc %></option>
+          <% end %>
       </select>
     </div>
   </div>
@@ -22,6 +18,7 @@
       <thead>
         <tr>
           <th>Id</th>
+          <th>Type</th>
           <th>SQL</th>
           <th>Requests</th>
           <th>Hit Ratio</th>
@@ -43,118 +40,17 @@
       </tfoot>
       -->
       <tbody>
+      <% for fingerprint, data in pairs(queries) do %>
         <tr>
-          <td> <a href="edit-customer.html"> be4a15867a5c9e12 </a> </td>
-          <td><code>select * from table1 join table2 on table1.id = table2.id</code></td>
-          <td>124</td>
-          <td>57,4</td>
-          <td>25</td>
-          <td>10</td>
+          <td> <a href="/query/<%= fingerprint %>"> <%= fingerprint %></a> </td>
+          <td><%= data.stmt %></td>
+          <td><code><%= data.sql  %></code></td>
+          <td><%= data.requests %></td>
+          <td><%= data.hit_ratio %></td>
+          <td><%= data.cached %></td>
+          <td><%= data.cleans %></td>
         </tr>
-        <tr>
-          <td> <a href="edit-customer.html"> be4a15867a5c9e12 </a> </td>
-          <td><code>select * from table1 join table2 on table1.id = table2.id</code></td>
-          <td>92</td>
-          <td>57,4</td>
-          <td>25</td>
-          <td>10</td>
-        </tr>
-        <tr>
-          <td> <a href="edit-customer.html"> be4a15867a5c9e12 </a> </td>
-          <td><code>select * from table1 join table2 on table1.id = table2.id</code></td>
-          <td>92</td>
-          <td>57,4</td>
-          <td>25</td>
-          <td>10</td>
-        </tr>
-        <tr>
-          <td> <a href="edit-customer.html"> be4a15867a5c9e12 </a> </td>
-          <td><code>select * from table1 join table2 on table1.id = table2.id</code></td>
-          <td>124</td>
-          <td>57,4</td>
-          <td>25</td>
-          <td>10</td>
-        </tr>
-        <tr>
-          <td> <a href="edit-customer.html"> be4a15867a5c9e12 </a> </td>
-          <td><code>select * from table1 join table2 on table1.id = table2.id</code></td>
-          <td>124</td>
-          <td>57,4</td>
-          <td>25</td>
-          <td>10</td>
-        </tr>
-        <tr>
-          <td> <a href="edit-customer.html"> be4a15867a5c9e12 </a> </td>
-          <td><code>select * from table1 join table2 on table1.id = table2.id</code></td>
-          <td>92</td>
-          <td>57,4</td>
-          <td>25</td>
-          <td>10</td>
-        </tr>
-        <tr>
-          <td> <a href="edit-customer.html"> be4a15867a5c9e12 </a> </td>
-          <td><code>select * from table1 join table2 on table1.id = table2.id</code></td>
-          <td>124</td>
-          <td>57,4</td>
-          <td>25</td>
-          <td>10</td>
-        </tr>
-        <tr>
-          <td> <a href="edit-customer.html"> be4a15867a5c9e12 </a> </td>
-          <td><code>select * from table1 join table2 on table1.id = table2.id</code></td>
-          <td>92</td>
-          <td>57,4</td>
-          <td>25</td>
-          <td>10</td>
-        </tr>
-        <tr>
-          <td> <a href="edit-customer.html"> be4a15867a5c9e12 </a> </td>
-          <td><code>select * from table1 join table2 on table1.id = table2.id</code></td>
-          <td>124</td>
-          <td>57,4</td>
-          <td>25</td>
-          <td>10</td>
-        </tr>
-        <tr>
-          <td> <a href="edit-customer.html"> be4a15867a5c9e12 </a> </td>
-          <td><code>select * from table1 join table2 on table1.id = table2.id</code></td>
-          <td>92</td>
-          <td>57,4</td>
-          <td>25</td>
-          <td>10</td>
-        </tr>
-        <tr>
-          <td> <a href="edit-customer.html"> be4a15867a5c9e12 </a> </td>
-          <td><code>select * from table1 join table2 on table1.id = table2.id</code></td>
-          <td>124</td>
-          <td>57,4</td>
-          <td>25</td>
-          <td>10</td>
-        </tr>
-        <tr>
-          <td> <a href="edit-customer.html"> be4a15867a5c9e12 </a> </td>
-          <td><code>select * from table1 join table2 on table1.id = table2.id</code></td>
-          <td>92</td>
-          <td>57,4</td>
-          <td>25</td>
-          <td>10</td>
-        </tr>
-        <tr>
-          <td> <a href="edit-customer.html"> be4a15867a5c9e12 </a> </td>
-          <td><code>select * from table1 join table2 on table1.id = table2.id</code></td>
-          <td>124</td>
-          <td>57,4</td>
-          <td>25</td>
-          <td>10</td>
-        </tr>
-        <tr>
-          <td> <a href="edit-customer.html"> be4a15867a5c9e12 </a> </td>
-          <td><code>select * from table1 join table2 on table1.id = table2.id</code></td>
-          <td>92</td>
-          <td>57,4</td>
-          <td>25</td>
-          <td>10</td>
-        </tr>
+      <% end %>
       </tbody>
     </table>
   </div>

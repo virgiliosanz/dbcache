@@ -1,14 +1,20 @@
 #pragma once
 
-#define REDIS_RUNCHECK(r, redis, cmd, ...)                         \
-        debug("[REDIS] " #cmd, __VA_ARGS__);                       \
-        r = redisCommand(redis, cmd, __VA_ARGS__);                 \
-        error_if(NULL == r || REDIS_REPLY_ERROR == r->type, error, \
-                 "'" cmd "': %s", __VA_ARGS__, redis->errstr)
+// 16Kb
+#define REDIS_CMD_MAX_SIZE_NUSAR (16384)
 
-#define REDIS_ASYNC_RUNCHECK(redis, callback, callback_data, cmd, ...) \
-        debug("[REDIS ASYNC] " #cmd, __VA_ARGS__);                     \
-        redisAsyncCommand(redis, callback, callback_data, cmd, __VA_ARGS__);
+#define REDIS_RUNCHECK_NOUSAR(buffer, r, redis, cmd, ...)                      \
+        sprintf(buffer, cmd, __VA_ARGS__);                                     \
+        debug("[REDIS] %s", buffer);                                           \
+        r = redisCommand(redis, buffer);                                       \
+        error_if(NULL == r || REDIS_REPLY_ERROR == r->type, error, "'%s': %s", \
+                 buffer, redis->errstr)
+
+#define REDIS_ASYNC_RUNCHECK_NOUSAR(buffer, redis, callback, callback_data, \
+                                    cmd, ...)                               \
+        sprintf(buffer, cmd, __VA_ARGS__);                                  \
+        debug("[REDIS ASYNC] '%s'", buffer);                                \
+        redisAsyncCommand(redis, callback, callback_data, buffer);
 
 // ============================================================
 // KEYS MACROS

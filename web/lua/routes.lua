@@ -28,6 +28,11 @@ r:match({
       dbc.http_add_header(params.req, "Content-Type", "text/html; charset=UTF-8")
       dbc.http_set_body(params.req, queries.render(params))
     end,
+
+    ["/queries/:d"] = function(params)
+      dbc.http_add_header(params.req, "Content-Type", "text/html; charset=UTF-8")
+      dbc.http_set_body(params.req, queries.render(params))
+    end,
   },
 
   POST = {
