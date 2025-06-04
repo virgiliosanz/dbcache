@@ -60,27 +60,6 @@ local fingerprints_info = function(params, secs)
   return queries
 end
 
-local options_selected = function(secs)
-  dbc.log(secs)
-  local options = {
-    { secs = 60,    desc = "Last Minute" },
-    { secs = 300,   desc = "5 Minutes" },
-    { secs = 900,   desc = "15 Minutes" },
-    { secs = 3600,  desc = "One Hour" },
-    { secs = 14400, desc = "4 Hours" },
-    { secs = 28800, desc = "8 Hours" },
-    { secs = 86400, desc = "Last Day" },
-  }
-  for i, option in ipairs(options) do
-    if option.secs == secs then
-      options[i].selected = "selected"
-    else
-      options[i].selected = ""
-    end
-  end
-  return options
-end
-
 M.render = function(params)
   local secs = 300
   if params["d"] ~= nil then
@@ -88,10 +67,9 @@ M.render = function(params)
   end
 
   local queries = fingerprints_info(params, secs)
-  local duration = options_selected(secs)
+  -- local duration = options_selected(secs)
 
-  dbc.log(pp.pprint(duration))
-  local content = tpl.render("tpl/pages/queries.etlua", { queries = queries, duration = duration })
+  local content = tpl.render("tpl/pages/queries.etlua", { queries = queries, secs = secs })
 
   local partials = view_partials.render(params, 2)
   local page = { title = "Queries", content = content }

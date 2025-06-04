@@ -1,18 +1,4 @@
 <div class="column">
-  <form class="block">
-  <div class="level-left">
-    <div class="level-item">
-      <label class="label" for="duration">Range</label>
-    </div>
-    <div class="level-item select">
-      <select name="duration" id="duration">
-          <% for _, value in ipairs(duration) do %>
-          <option value="<%= value.secs %>" <%= value.selected %> ><%= value.desc %></option>
-          <% end %>
-      </select>
-    </div>
-  </div>
-  </form>
   <div class="block">
     <table id="queries" class="table is-striped is-hoverable is-fullwidth">
       <thead>
@@ -46,7 +32,7 @@
           <td><%= data.stmt %></td>
           <td><code><%= data.sql  %></code></td>
           <td><%= data.requests %></td>
-          <td><%= data.hit_ratio %></td>
+          <td><progress value="<%= data.hit_ratio %>" max="100"></progress></td>
           <td><%= data.cached %></td>
           <td><%= data.cleans %></td>
         </tr>
@@ -55,4 +41,86 @@
     </table>
   </div>
 </div>
-<script src="/js/pages/queries.js" defer></script>
+<script defer>
+DataTable.feature.register('toolbar', function (settings, opts) {
+  // Crear el formulario
+  const form = document.createElement('form');
+  form.className = 'block';
+
+  // Crear el div principal
+  const divLevelLeft = document.createElement('div');
+  divLevelLeft.className = 'level-left';
+
+  // Primer level-item: label
+  const divLabelItem = document.createElement('div');
+  divLabelItem.className = 'level-item';
+
+  const label = document.createElement('label');
+  label.className = 'label';
+  label.htmlFor = 'duration';
+  label.textContent = 'Range';
+
+  divLabelItem.appendChild(label);
+
+  // Segundo level-item: select
+  const divSelectItem = document.createElement('div');
+  divSelectItem.className = 'level-item select';
+
+  const select = document.createElement('select');
+  select.name = 'duration';
+  select.id = 'duration';
+
+  // Opciones del select
+  const options = [
+    { value: '60', text: 'Last Minute' },
+    { value: '300', text: '5 Minutes' },
+    { value: '900', text: '15 Minutes' },
+    { value: '3600', text: 'One Hour' },
+    { value: '14400', text: '4 Hours' },
+    { value: '28800', text: '8 Hours'},
+    { value: '86400', text: 'Last Day' }
+  ];
+
+  // const secs = getSecondsFromUrl()
+  options.forEach(opt => {
+    const option = document.createElement('option');
+    option.value = opt.value;
+    option.textContent = opt.text;
+    // if (opt.selected) option.selected = true;
+    if (opt.value == <%= secs %>) option.selected = true;
+    select.appendChild(option);
+  });
+
+  divSelectItem.appendChild(select);
+
+  // Montar toda la estructura
+  divLevelLeft.appendChild(divLabelItem);
+  divLevelLeft.appendChild(divSelectItem);
+  form.appendChild(divLevelLeft);
+
+
+  return form
+}
+);
+
+
+new DataTable('#queries', {
+    paging: false,
+    scrollCollapse: false,
+    scrollY: '256vh',
+    scrollX: false,
+    stateSave: true,
+    layout: {
+        topStart: {
+            toolbar: {
+                text: 'My custom toolbar!'
+            }
+        }
+    }
+});
+
+
+document.getElementById('duration').onchange = function () {
+    window.location = "/queries/" + this.value;
+};
+</script>

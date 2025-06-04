@@ -43,3 +43,70 @@ async function fetchJson(url, timeout = 5000) {
 
     return data;
 }
+
+function createGraph(div, title, height) {
+    var options = {
+        chart: {
+            type: 'area',
+            stacked: false,
+            zoom: {
+                enabled: false
+            },
+            animations: {
+                enabled: false
+            },
+            height: height,
+        },
+        dataLabels: {
+            enabled: false,
+        },
+        stroke: {
+            curve: 'smooth',
+        },
+        xaxis: {
+            labels: {
+                formatter: function (value) {
+                    d = new Date(value);
+                    return d.toString().slice(16, 24);
+                },
+            },
+        },
+        tooltip: {
+            x: {
+                formatter: function (value) {
+                    d = new Date(value);
+                    return d.toString().slice(16, 24);
+                },
+            },
+        },
+        fill: {
+            type: 'gradient',
+            gradient: {
+                shadeIntensity: 1,
+                inverseColors: false,
+                opacityFrom: 0.45,
+                opacityTo: 0.05,
+                stops: [20, 100, 100, 100]
+            },
+        },
+        title: {
+            align: 'left',
+            text: title,
+        },
+
+        legend: {
+            position: 'top',
+            horizontalAlign: 'right',
+
+        },
+        series: [],
+        noData: {
+            text: 'Loading...'
+        }
+    };
+
+    var chart = new ApexCharts(document.querySelector(div), options);
+    chart.render();
+    return chart
+}
+
