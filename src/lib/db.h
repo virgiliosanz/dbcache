@@ -16,7 +16,7 @@
 typedef struct proxy          proxy_s;
 typedef struct query          query_s;
 typedef struct dynamic_string dynamic_string_s;
-typedef struct redis          redis_s;
+typedef struct redis_async    redis_async_s;
 typedef struct lua_db_session lua_db_session_s;
 
 typedef struct db_net {
@@ -68,7 +68,7 @@ typedef struct db {
         db_impl_s    impl;
         db_lua_s     lua;
 
-        redis_s *r;
+        redis_async_s *r;
 } db_s;
 
 // The proxy calls this functions on open and close connection

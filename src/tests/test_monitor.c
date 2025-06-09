@@ -21,7 +21,7 @@
 char              *lua_file = "etc/test/test_db.lua";
 config_s          *cfg      = 0;
 struct event_base *base     = 0;
-redis_s           *r        = 0;
+redis_async_s     *r        = 0;
 
 int rand_v(int min, int max)
 {
@@ -69,7 +69,7 @@ char *test_add_events(void)
 
 static void close_cb(redisAsyncContext *c, void *r, void *privdata)
 {
-        redis_s *redis = privdata;
+        redis_async_s *redis = privdata;
 
         redisReply *reply = r;
         if (!reply) {
@@ -79,7 +79,7 @@ static void close_cb(redisAsyncContext *c, void *r, void *privdata)
                 trace("reply: %s\n", reply->str);
         }
 
-        redis_free(redis);
+        redis_async_free(redis);
 }
 
 char *test_end(void)
@@ -100,7 +100,7 @@ char *all_tests(void)
         event_base_dispatch(base);
 
         conf_free(cfg);
-        redis_free(r);
+        redis_async_free(r);
         event_base_free(base);
 
         pg_query_exit();

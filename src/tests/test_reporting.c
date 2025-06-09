@@ -16,7 +16,7 @@
 char              *lua_file = "etc/test/test_db.lua";
 config_s          *cfg      = 0;
 struct event_base *base     = 0;
-redis_s           *r        = 0;
+redis_sync_s      *r        = 0;
 
 char *test_init(void)
 {
@@ -26,7 +26,7 @@ char *test_init(void)
         // FIX: Esta prueba no es muy buena por que no tiene datos con la db de pruebas....
         strcpy(cfg->redis.key_prefix, "dbc:pgsql");
 
-        r = redis_alloc(&cfg->redis);
+        r = redis_sync_alloc(&cfg->redis);
         mu_assert(r, "creating redis connection");
 
         // Forzamos a uar RESP3
@@ -201,7 +201,7 @@ char *all_tests(void)
 
         trace("freeing memory");
 
-        redis_free(r);
+        redis_sync_free(r);
         conf_free(cfg);
 
         return NULL;

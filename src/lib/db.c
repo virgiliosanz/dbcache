@@ -99,7 +99,8 @@ void db_free(db_s *db)
         _free_callbacks(db->lua.cbs);
         lua_close(db->lua.L);
         _db_implementation_free(db);
-        redis_async_free(db->r);
+        // redis_async_free(db->r);
+        redis_async_start_closing(db->r);
 
         ALLOC_FREE(db);
 }

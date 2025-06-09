@@ -40,7 +40,7 @@ error:
         return NULL;
 }
 
-lua_db_session_s *lua_db_session_alloc(redis_s *r)
+lua_db_session_s *lua_db_session_alloc(redis_async_s *r)
 {
         lua_db_session_s *session = ALLOC_INIT(
                 lua_db_session_s, { .r        = r,
@@ -67,7 +67,7 @@ void lua_db_session_free(lua_db_session_s *session)
         ALLOC_FREE(session);
 }
 
-lua_web_session_s *lua_web_session_alloc(redis_s *r, const config_s *cfg,
+lua_web_session_s *lua_web_session_alloc(redis_sync_s *r, const config_s *cfg,
                                          struct evhttp_request *req)
 {
         lua_web_session_s *sess = 0;

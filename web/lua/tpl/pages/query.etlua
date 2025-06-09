@@ -1,0 +1,224 @@
+<div class="column">
+  <form class="block">
+  <div class="level-left">
+    <div class="level-item">
+      <label class="label" for="duration">Range</label>
+    </div>
+    <div class="level-item">
+      <select name="duration" id="duration">
+        <option value="60">Last Minute</option>
+        <option value="300" selected>5 Minutes</option>
+        <option value="900">15 minutes</option>
+        <option value="3600">One Hour</option>
+        <option value="14400">4 hours</option>
+        <option value="28800">8 hours</option>
+        <option value="86400">Last Day</option>
+      </select>
+    </div>
+    <div class="level-item">
+      <label class="label" for="refresh">Refresh</label>
+    </div>
+    <div class="level-item">
+      <select name="refresh" id="refresh">
+        <option value="0">Stop</option>
+        <option value="2">Auto</option>
+        <option value="5" selected>5 Secs</option>
+        <option value="10">10 Secs</option>
+        <option value="30">30 Secs</option>
+        <option value="60">1 Min</option>
+        <option value="300">5 Mins</option>
+      </select>
+    </div>
+  </div>
+  </form>
+
+  <div class="columns">
+    <div class="column">
+      <div class="box">
+        <i class="fas fa-plug fa-2x"></i>
+        <strong class="is-size-3" id="connections">?</strong>
+        <span class="has-text-grey-light">Connections</span>
+      </div>
+    </div>
+
+    <div class="column">
+      <div class="box">
+        <i class="fas fa-chart-simple fa-2x"></i>
+        <strong class="is-size-3" id="hit_ratio">??%</strong>
+        <span class="has-text-grey-light">Hit Ratio</span>
+      </div>
+    </div>
+
+    <div class="column">
+      <div class="box">
+        <i class="fas fa-database fa-2x"></i>
+        <strong class="is-size-3" id="qps">???</strong>
+        <span class="has-text-grey-light">querys/sec</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="columns">
+    <div class="column">
+      <div class="card">
+        <div class="card-content">
+          <div id="chart-hits"></div>
+        </div>
+      </div>
+    </div>
+    <div class="column">
+      <div class="card">
+        <div class="card-content">
+          <div id="chart-cleans"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="columns">
+    <div class="column">
+      <div class="card">
+        <div class="card-content">
+          <div id="chart-statements"></div>
+        </div>
+      </div>
+    </div>
+    <div class="column">
+      <div class="card">
+        <div class="card-content">
+          <div id="chart-ips"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+<div class="column">
+  <div class="block">
+    <table id="queries" class="table is-striped is-hoverable is-fullwidth">
+      <thead>
+        <tr>
+          <th>Id</th>
+          <th>Type</th>
+          <th>SQL</th>
+          <th>Requests</th>
+          <th>Hit Ratio</th>
+          <th>Stored</th>
+          <th>Cleans</th>
+        </tr>
+      </thead>
+      <!--
+      <tfoot>
+        <tr>
+          <th>Id</th>
+          <th>SQL</th>
+          <th>Hits</th>
+          <th>Miss</th>
+          <th>Hit Ratio</th>
+          <th>Stored</th>
+          <th>Cleans</th>
+        </tr>
+      </tfoot>
+      -->
+      <tbody>
+      <% for fingerprint, data in pairs(queries) do %>
+        <tr>
+          <td> <a href="/query/<%= fingerprint %>"> <%= fingerprint %></a> </td>
+          <td><%= data.stmt %></td>
+          <td><code><%= data.sql  %></code></td>
+          <td><%= data.requests %></td>
+          <td><progress value="<%= data.hit_ratio %>" max="100"></progress></td>
+          <td><%= data.cached %></td>
+          <td><%= data.cleans %></td>
+        </tr>
+      <% end %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div id="duration-template" style="display:none;">
+  <form class="block">
+    <div class="level-left">
+      <div class="level-item">
+        <label class="label" for="duration">Range</label>
+      </div>
+      <div class="level-item select">
+        <select name="duration" id="duration">
+            <option value="60">Last Minute</option>
+            <option value="300">5 Minutes</option>
+            <option value="900">15 Minutes</option>
+            <option value="3600">One Hour</option>
+            <option value="14400">4 Hours</option>
+            <option value="28800" selected="">8 Hours</option>
+            <option value="86400">Last Day</option>
+        </select>
+      </div>
+    </div>
+  </form>
+</div>
+
+
+<script defer>
+const height = 250;
+
+const page = {
+    secs_to_show: 5 * 60,
+
+    hits_chart: createGraph("#chart-hits", "Hits and Misses", height),
+    cleans_chart: createGraph("#chart-cleans", "Saves and Cleans", height),
+    sql_chart: createGraph("#chart-statements", "By SQL", height),
+    ips_chart: createGraph("#chart-ips", "By IPs", height),
+
+
+    refresh() {
+        fetchJson(`/dashboard/json/${this.secs_to_show}`)
+            .then(data => {
+                // console.log(data);
+
+                this.hits_chart.updateSeries(data.reports.hit_and_miss.filter(el => el !== null));
+                this.cleans_chart.updateSeries(data.reports.saves_and_cleans.filter(el => el !== null));
+                this.sql_chart.updateSeries(data.reports.by_sql.filter(el => el !== null));
+                this.ips_chart.updateSeries(data.reports.by_ips.filter(el => el !== null));
+
+                document.getElementById("connections").textContent = data.globals.connections;
+
+                var hit_ratio = (data.globals.hit_ratio * 100).toLocaleString(undefined, { maximumFractionDigits: 1 });
+                document.getElementById("hit_ratio").textContent = `${hit_ratio}%`;
+
+                var qps = data.globals.queries_per_sec.toLocaleString(undefined, { maximumFractionDigits: 0 });
+                document.getElementById("qps").textContent = qps;
+            })
+            .catch(error => {
+                console.error('Error getting data...:', error.message);
+            });
+    }
+}
+
+
+function refresh() {
+    // console.log(new Date().toLocaleString());
+    page.refresh();
+}
+
+const selectDuration = document.getElementById("duration");
+selectDuration.addEventListener("change", function (event) {
+    // console.log("change duration");
+    page.secs_to_show = event.target.value;
+    page.refresh();
+});
+
+const selectRefresh = document.getElementById("refresh");
+selectRefresh.addEventListener("change", function (event) {
+    // console.log("change refresh")
+    window.clearInterval(interval)
+    if (event.target.value > 0) {
+        interval = window.setInterval(refresh, event.target.value * 1000);
+        page.refresh();
+    }
+});
+
+page.refresh();
+let interval = window.setInterval(refresh, selectRefresh.value * 1000);
+
+
+</script>

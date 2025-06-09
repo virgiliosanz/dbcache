@@ -241,7 +241,7 @@ static void _free_dbp(void *ctx)
         if (!db) return;
 
         monitor_connection_closed(db->r, db->net.ip_addr);
-        info("Drop connection # %d (%s)", db->net.conn_id, db->net.ip_addr);
+        debug("Drop connection # %d (%s)", db->net.conn_id, db->net.ip_addr);
 
         db_free(db);
 }

@@ -51,11 +51,11 @@ static time_t _parse_http_date(const char *date_str);
 // ------------------------------------------------------------
 web_s *web_new(const config_s *cfg)
 {
-        web_s   *web = 0;
-        redis_s *r   = 0;
+        web_s        *web = 0;
+        redis_sync_s *r   = 0;
         error_if(NULL == cfg, error, DBC_ERR_NULL_PTR);
 
-        r = redis_alloc(&cfg->redis);
+        r = redis_sync_alloc(&cfg->redis);
         error_if(NULL == r, error, DBC_ERR_NOMEM);
 
         web = ALLOC_INIT(web_s, { .cfg = cfg, .r = r });
@@ -81,7 +81,7 @@ void web_free(web_s *web)
 {
         error_if(NULL == web, error, DBC_ERR_NULL_PTR);
 
-        redis_free(web->r);
+        redis_sync_free(web->r);
 
 #ifdef NDEBUG
         lua_close(web->L);
