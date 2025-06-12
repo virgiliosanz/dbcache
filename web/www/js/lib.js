@@ -44,7 +44,7 @@ async function fetchJson(url, timeout = 5000) {
     return data;
 }
 
-function createGraph(div, title, height) {
+function createGraph(div, title, height, series) {
     var options = {
         chart: {
             type: 'area',
@@ -99,7 +99,7 @@ function createGraph(div, title, height) {
             horizontalAlign: 'right',
 
         },
-        series: [],
+        series: series,
         noData: {
             text: 'Loading...'
         }

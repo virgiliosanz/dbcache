@@ -73,42 +73,69 @@ size_t reporting_queries_per_sec(redis_sync_s *r, const size_t last_x_secs);
 
 redisReply *reporting_mrange(redis_sync_s *r, const size_t last_x_secs,
                              const size_t n, const char *aggregation,
-                             const char *reduce, const char *filter,
-                             const char *groupby);
+                             const char *reduce, const char *groupby,
+                             const char *filter, ...);
 redisReply *reporting_fingerprint_info(redis_sync_s *r,
                                        const char   *fingerprint);
+redisReply *reporting_queries_in_fingerprint(redis_sync_s *r,
+                                             const char   *fingerprint);
+redisReply *reporting_query_info(redis_sync_s *r, const char *key_query);
 
 //--------------------- graphs -> dasboard
 // group by hit_or_miss filter by request
-#define reporting_hit_and_miss(r, last_x_secs, n)                         \
-        reporting_mrange(r, last_x_secs, n, "avg", "sum", "type=request", \
-                         "hit_or_miss")
+#define reporting_hit_and_miss(r, last_x_secs, n)                        \
+        reporting_mrange(r, last_x_secs, n, "avg", "sum", "hit_or_miss", \
+                         "type=request")
 // group by ip filter by requests
 #define reporting_by_ips(r, last_x_secs, n) \
-        reporting_mrange(r, last_x_secs, n, "avg", "sum", "type=request", "ip")
+        reporting_mrange(r, last_x_secs, n, "avg", "sum", "ip", "type=request")
 
 // group by sql filter by requests
 #define reporting_by_sql(r, last_x_secs, n) \
-        reporting_mrange(r, last_x_secs, n, "avg", "sum", "type=request", "sql")
+        reporting_mrange(r, last_x_secs, n, "avg", "sum", "sql", "type=request")
 
 // group by cache action filter by cache action
-#define reporting_cache_by_action(r, last_x_secs, n)                    \
-        reporting_mrange(r, last_x_secs, n, "avg", "sum", "type=cache", \
-                         "action")
+#define reporting_cache_actions(r, last_x_secs, n)                  \
+        reporting_mrange(r, last_x_secs, n, "avg", "sum", "action", \
+                         "type=cache")
 
-//--------------------- lists -> table report
-#define reporting_misses_by_fingerprints(r, last_x_secs, n) \
-        reporting_mrange(r, last_x_secs, n, "sum", "sum",   \
-                         "type=request hit_or_miss=miss", "fingerprint")
+//--------------------- lists -> queries reports
+#define reporting_misses_by_fingerprints(r, last_x_secs, n)              \
+        reporting_mrange(r, last_x_secs, n, "sum", "sum", "fingerprint", \
+                         "type=request hit_or_miss=miss")
 
-#define reporting_hits_by_fingerprints(r, last_x_secs, n) \
-        reporting_mrange(r, last_x_secs, n, "sum", "sum", \
-                         "type=request hit_or_miss=hit", "fingerprint")
+#define reporting_hits_by_fingerprints(r, last_x_secs, n)                \
+        reporting_mrange(r, last_x_secs, n, "sum", "sum", "fingerprint", \
+                         "type=request hit_or_miss=hit")
 
-#define reporting_cached_by_fingerprints(r, last_x_secs, n) \
-        reporting_mrange(r, last_x_secs, n, "sum", "sum",   \
-                         "type=cache action=cached", "fingerprint")
+#define reporting_cached_by_fingerprints(r, last_x_secs, n)              \
+        reporting_mrange(r, last_x_secs, n, "sum", "sum", "fingerprint", \
+                         "type=cache action=cached")
 
-#define reporting_cleans_by_fingerprints(r, last_x_secs, n) \
-        reporting_mrange(r, last_x_secs, n, "sum", "sum",   \
-                         "type=cache action=clean", "fingerprint")
+#define reporting_cleans_by_fingerprints(r, last_x_secs, n)              \
+        reporting_mrange(r, last_x_secs, n, "sum", "sum", "fingerprint", \
+                         "type=cache action=clean")
+
+//--------------------- query info
+#define reporting_hit_and_miss_for_fingerprint(r, last_x_secs, n, fingerprint) \
+        reporting_mrange(r, last_x_secs, n, "avg", "sum", "hit_or_miss",       \
+                         "type=request fingerprint=%s", fingerprint)
+
+#define reporting_by_ips_for_fingerprint(r, last_x_secs, n, fingerprint) \
+        reporting_mrange(r, last_x_secs, n, "avg", "sum", "ip",          \
+                         "type=request fingerprint=%s", fingerprint)
+
+#define reporting_cache_actions_for_fingerprint(r, last_x_secs, n,  \
+                                                fingerprint)        \
+        reporting_mrange(r, last_x_secs, n, "avg", "sum", "action", \
+                         "type=cache fingerprint=%s", fingerprint)
+
+#define reporting_cleans_by_fingerprint(r, last_x_secs, n, fired_by)     \
+        reporting_mrange(r, last_x_secs, n, "avg", "sum", "fingerprint", \
+                         "type=cache action=clean fired_by=%s", fired_by)
+
+#define reporting_fingerprint_cleans_by_fingerprint(r, last_x_secs, n, \
+                                                    fingerprint)       \
+        reporting_mrange(r, last_x_secs, n, "avg", "sum", "fired_by",  \
+                         "type=cache action=clean fingerprint=%s",     \
+                         fingerprint)

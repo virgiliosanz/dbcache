@@ -1,4 +1,4 @@
-//#define DEBUG_HERE
+// #define DEBUG_HERE
 
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -7,6 +7,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include <event2/buffer.h>
 #include <event2/bufferevent.h>
 #include <event2/event.h>
 #include <event2/listener.h>
@@ -144,7 +145,7 @@ static void _accept_cb(struct evconnlistener *listener, evutil_socket_t fd,
 error:
         return;
 }
-
+/*
 static void _client_read_cb(struct bufferevent *bev, void *ctx)
 {
         db_s  *db = ctx;
@@ -155,6 +156,33 @@ static void _client_read_cb(struct bufferevent *bev, void *ctx)
                 debug("conn_id %d: reading %zu bytes from client",
                       db->net.conn_id, n);
                 db->impl.client_req(db, buffer, n);
+        }
+}
+*/
+
+static void _client_read_cb(struct bufferevent *bev, void *ctx)
+{
+        db_s            *db    = ctx;
+        struct evbuffer *input = bufferevent_get_input(bev);
+
+        while (1) {
+                size_t buflen = evbuffer_get_length(input);
+                if (buflen == 0) break;
+
+                const uint8_t *data = evbuffer_pullup(input, -1);
+
+                /* If using db framming
+                size_t msglen = db->impl.client_message_len(db, data, buflen);
+                if (msglen == 0) break; // No hay mensaje completo
+								*/
+
+                db->impl.client_req(db, (const char *)data, buflen);
+                evbuffer_drain(input, buflen);
+
+                /* If using db framming
+                bufferevent_write(db->net.server_bev, data, msglen);
+                evbuffer_drain(input, msglen);
+                */
         }
 }
 
@@ -183,6 +211,7 @@ static void _client_event_cb(struct bufferevent *bev, short events, void *ctx)
         }
 }
 
+/*
 static void _server_read_cb(struct bufferevent *bev, void *ctx)
 {
         db_s  *db = ctx;
@@ -192,6 +221,33 @@ static void _server_read_cb(struct bufferevent *bev, void *ctx)
                 debug("conn_id %d: reading %zu bytes from client",
                       db->net.conn_id, n);
                 db->impl.server_req(db, buffer, n);
+        }
+}
+*/
+
+static void _server_read_cb(struct bufferevent *bev, void *ctx)
+{
+        db_s            *db    = ctx;
+        struct evbuffer *input = bufferevent_get_input(bev);
+
+        while (1) {
+                size_t buflen = evbuffer_get_length(input);
+                if (buflen == 0) break;
+
+                const uint8_t *data = evbuffer_pullup(input, -1);
+
+                /* if using db framing
+                size_t msglen = db->impl.server_message_len(db, data, buflen);
+                if (msglen == 0) break; // No hay mensaje completo
+								*/
+
+                db->impl.server_req(db, (const char *)data, buflen);
+                evbuffer_drain(input, buflen);
+
+                /* if using db framing
+                bufferevent_write(db->net.client_bev, data, msglen);
+                evbuffer_drain(input, msglen);
+								*/
         }
 }
 

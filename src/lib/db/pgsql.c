@@ -7,6 +7,7 @@
 #include "dbg.h"
 #include "dstrings.h"
 #include "generics.h"
+#include "macros.h"
 #include "memory.h"
 #include "query.h"
 
@@ -100,8 +101,17 @@ typedef struct pgsql_data {
  * it looks for: select, insert, update, delete, create, alter and drop
  * returns position on buffer or -1 if nothing found.
  */
-static int  pgsql_find_sql(const char *buff, size_t len);
-static bool pgsql_is_internal(const query_s *qi);
+static int  _pgsql_find_sql(const char *buff, size_t len);
+static bool _pgsql_is_internal(const query_s *qi);
+
+static void   _pgsql_client_req(db_s *db, const char *buff, const size_t n);
+static void   _pgsql_server_req(db_s *db, const char *buff, const size_t n);
+static size_t _pgsql_framing_message_len(db_s *db, const uint8_t *buf,
+                                         size_t buf_len);
+static size_t _pgsql_client_startup_message_len(db_s *db, const uint8_t *buf,
+                                                size_t buflen);
+static size_t _pgsql_server_startup_message_len(db_s *db, const uint8_t *buf,
+                                                size_t buflen);
 
 // ======================= Interface implementation =====================
 /**
@@ -119,10 +129,12 @@ bool pgsql_alloc(db_s *db)
         error_if(pg == NULL, error, "No memory");
         error_if(pg->qi == NULL, error, "No memory");
 
-        db->impl.db_data      = pg;
-        db->impl.free_db_data = pgsql_free;
-        db->impl.client_req   = pgsql_client_req;
-        db->impl.server_req   = pgsql_server_req;
+        db->impl.db_data            = pg;
+        db->impl.free_db_data       = pgsql_free;
+        db->impl.client_req         = _pgsql_client_req;
+        db->impl.server_req         = _pgsql_server_req;
+        db->impl.client_message_len = _pgsql_client_startup_message_len;
+        db->impl.server_message_len = _pgsql_server_startup_message_len;
 
         return true;
 
@@ -145,7 +157,7 @@ error:
         return;
 }
 
-void pgsql_client_req(db_s *db, const char *buff, size_t n)
+void _pgsql_client_req(db_s *db, const char *buff, size_t n)
 {
         pg_data_s *pg = db->impl.db_data;
         // char       sql[BEV_BUFFER_SIZE] = { 0 };
@@ -159,12 +171,12 @@ void pgsql_client_req(db_s *db, const char *buff, size_t n)
         query_reset(pg->qi);
 
         // Look for sql in the network stream
-        int found = pgsql_find_sql(buff, n);
+        int found = _pgsql_find_sql(buff, n);
         if (found != -1) {
                 // strcpy(sql, &buff[found]);
                 sql = &buff[found];
                 query_parse(pg->qi, sql, NULL);
-                bool    is_db_internal = pgsql_is_internal(pg->qi);
+                bool    is_db_internal = _pgsql_is_internal(pg->qi);
                 ssize_t n_tables       = dsa_len(pg->qi->tables);
 
                 if (is_db_internal || !pg->qi->parse_ok || n_tables < 1) {
@@ -180,7 +192,7 @@ void pgsql_client_req(db_s *db, const char *buff, size_t n)
         db_client_request(db, buff, n, (found != -1), pg->qi);
 }
 
-void pgsql_server_req(db_s *db, const char *buff, size_t n)
+void _pgsql_server_req(db_s *db, const char *buff, size_t n)
 {
         debug("conn: %d n: %zd", db->net.conn_id, n);
         // debug(SEP_S, db->net.conn_id, "FROM SERVER");
@@ -190,10 +202,56 @@ void pgsql_server_req(db_s *db, const char *buff, size_t n)
         db_server_request(db, buff, n);
 }
 
-//--------------------------------------------------------
-// Helper functions
-//--------------------------------------------------------
-static bool pgsql_is_internal(const query_s *qi)
+// Framing para el primer mensaje del cliente (StartupMessage o SSLRequest).
+size_t _pgsql_client_startup_message_len(db_s *db, const uint8_t *buf,
+                                         size_t buflen)
+{
+        if (buflen < 4) return 0;
+        uint32_t len_net;
+        memcpy(&len_net, buf, 4);
+        uint32_t len = ntohl(len_net);
+        if (buflen < len) return 0;
+
+        db->impl.client_message_len = _pgsql_framing_message_len;
+        return len;
+}
+
+// Framing para el primer mensaje del servidor (puede ser 'N'/'S' o normal)
+size_t _pgsql_server_startup_message_len(db_s *db, const uint8_t *buf,
+                                         size_t buflen)
+{
+        // Respuesta a SSLRequest: 1 byte ('N' o 'S')
+        if (buflen >= 1 && (buf[0] == 'N' || buf[0] == 'S')) {
+                // Después de esto, el cliente mandará otro StartupMessage
+                db->impl.client_message_len = _pgsql_client_startup_message_len;
+                return 1;
+        }
+        // Si no es handshake SSL, espera mensaje normal
+        if (buflen < 5) return 0;
+        uint32_t len_net;
+        memcpy(&len_net, buf + 1, 4);
+        uint32_t len       = ntohl(len_net);
+        size_t   total_len = 1 + len;
+        if (buflen < total_len) return 0;
+        // Tras el primer mensaje normal, cambia a framing estándar
+        db->impl.server_message_len = _pgsql_framing_message_len;
+        return total_len;
+}
+
+// Framing estándar para el resto de la sesión (tipo+longitud+payload)
+size_t _pgsql_framing_message_len(db_s *db, const uint8_t *buf, size_t buflen)
+{
+        UNUSED(db);
+        if (buflen < 5) return 0;
+        uint32_t len_net;
+        memcpy(&len_net, buf + 1, 4);
+        uint32_t len       = ntohl(len_net);
+        size_t   total_len = 1 + len;
+        if (buflen < total_len) return 0;
+        return total_len;
+}
+
+static bool _pgsql_is_internal(const query_s *qi)
 {
         size_t n = dsa_len(qi->tables);
         // if no tables are comming it is an internal call... most probably
@@ -207,7 +265,7 @@ static bool pgsql_is_internal(const query_s *qi)
         return false;
 }
 
-static int pgsql_find_sql(const char *buff, size_t len)
+static int _pgsql_find_sql(const char *buff, size_t len)
 {
         error_if(!buff, error, DBC_ERR_NULL_PTR);
         const char SQLS[10][18] = {

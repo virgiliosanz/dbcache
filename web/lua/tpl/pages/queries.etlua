@@ -5,36 +5,36 @@
         <tr>
           <th>Id</th>
           <th>Type</th>
-          <th>SQL</th>
           <th>Requests</th>
           <th>Hit Ratio</th>
           <th>Saves</th>
           <th>Cleans</th>
+          <th>SQL</th>
         </tr>
       </thead>
       <!--
       <tfoot>
         <tr>
           <th>Id</th>
-          <th>SQL</th>
           <th>Hits</th>
           <th>Miss</th>
           <th>Hit Ratio</th>
           <th>Stored</th>
           <th>Cleans</th>
+          <th>SQL</th>
         </tr>
       </tfoot>
       -->
       <tbody>
       <% for fingerprint, data in pairs(queries) do %>
         <tr>
-          <td> <a href="/query/<%= fingerprint %>"> <%= fingerprint %></a> </td>
+          <td> <a href="/query/<%= fingerprint %>/<%= secs %>"><%= fingerprint %></a> </td>
           <td><%= data.stmt %></td>
-          <td><code><%= data.sql  %></code></td>
           <td><%= data.requests %></td>
           <td><progress value="<%= data.hit_ratio %>" max="100"></progress></td>
           <td><%= data.cached %></td>
           <td><%= data.cleans %></td>
+          <td><code class="language-sql"><%= data.sql %></code></td>
         </tr>
       <% end %>
       </tbody>
@@ -65,25 +65,35 @@
 
 <script defer>
 
-new DataTable('#queries', {
-    paging: false,
-    // scrollCollapse: false,
-    // scrollY: '256vh',
-    scrollX: false,
-    stateSave: true,
-    layout: {
-        topStart: function() {
-          const tpl = document.getElementById('duration-template');
-          const form = tpl.firstElementChild.cloneNode(true);
-          const select = form.querySelector('select[name="duration"]');
-          select.value = <%= secs %>;
-          return form
-        }
-    }
+
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll("code.language-sql").forEach((el) => {
+    hljs.highlightElement(el);
+  });
+
+  document.getElementById('duration').onchange = function () {
+    window.location = "/queries/" + this.value;
+  };
+
 });
 
+let queries_table = new DataTable('#queries', {
 
-document.getElementById('duration').onchange = function () {
-    window.location = "/queries/" + this.value;
-};
+      paging: false,
+      // scrollCollapse: false,
+      // scrollY: '256vh',
+      scrollX: false,
+      // autoWidth: false,
+      stateSave: true,
+      layout: {
+          topStart: function() {
+            const tpl = document.getElementById('duration-template');
+            const form = tpl.firstElementChild.cloneNode(true);
+            const select = form.querySelector('select[name="duration"]');
+            select.value = <%= secs %>;
+            return form
+          }
+      },
+  });
+
 </script>

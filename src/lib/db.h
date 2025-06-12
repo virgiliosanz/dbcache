@@ -52,7 +52,11 @@ typedef struct db_impl {
         void *db_data;
         void (*client_req)(db_s *db, const char *buff, size_t n);
         void (*server_req)(db_s *db, const char *buff, size_t n);
-        void (*free_db_data)(db_s *dp);
+        size_t (*client_message_len)(db_s *db, const uint8_t *buff,
+                                     size_t buf_len);
+        size_t (*server_message_len)(db_s *db, const uint8_t *buff,
+                                     size_t buf_len);
+        void (*free_db_data)(db_s *db);
 
 } db_impl_s;
 

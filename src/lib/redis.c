@@ -439,7 +439,7 @@ void cache_store_query(redis_async_s *r, const query_s *qi,
 
         // Store query data in HSET KEY_QUERY
 #define REDISFMT "HSET %s fingerprint %s duration %s "
-        debug(REDISFMT "sql '%s' cached_data", key_query, key_fingerprint,
+        debug(REDISFMT "sql '%s' cache_data", key_query, key_fingerprint,
               duration_s, qi->query);
         redis_cmd_async(r, redis_async_default_cb, r,
                         REDISFMT "sql %s cache_data %b", key_query,
@@ -604,9 +604,10 @@ double reporting_hit_ratio(redis_sync_s *r, const size_t last_x_secs)
 
         double hit  = 0;
         double miss = 0;
-        for (int i = 0; i < 2; i++) {
+        for (size_t i = 0; i < reply->elements; i++) {
+                if (reply->element[i]->elements < 3) continue;
                 if (reply->element[i]->element[2]->elements == 0) {
-                        break;
+                        continue;
                 }
                 debug("%s", reply->element[i]->element[0]->str);
                 debug("hitratio: %s",
@@ -690,15 +691,24 @@ error:
         return 0;
 }
 
+#define MAX_REPORTING_FILTER (256)
+#define MAX_REPORTING_COMMAND (1024)
 redisReply *reporting_mrange(redis_sync_s *r, const size_t last_x_secs,
                              const size_t n, const char *aggregation,
-                             const char *reduce, const char *filter,
-                             const char *groupby)
+                             const char *reduce, const char *groupby,
+                             const char *fmt, ...)
 {
         redisReply *reply = 0;
         error_if(!r, error, DBC_ERR_NULL_PTR);
 
-        char cmd[1024];
+        char    filter[MAX_REPORTING_FILTER];
+        va_list args;
+        va_start(args, fmt);
+        int ret = vsprintf(filter, fmt, args);
+        va_end(args);
+        error_if(ret < 0, error, "Error aplaying format to filter: '%s'", fmt);
+
+        char cmd[MAX_REPORTING_COMMAND];
         sprintf(cmd,
                 "ts.mrange %zu + AGGREGATION %s %zu count %zu FILTER db=%s %s GROUPBY %s REDUCE %s",
                 TO_MILLISEC(time(NULL) - last_x_secs), aggregation,
@@ -715,7 +725,7 @@ redisReply *reporting_mrange(redis_sync_s *r, const size_t last_x_secs,
         redis_trace_reply(reply, 0);
 #endif
 
-        warn_if(reply->elements == 0, "empty reply for timeseries...");
+        // warn_if(reply->elements == 0, "empty reply for timeseries...");
 
         return reply;
 
@@ -732,6 +742,47 @@ redisReply *reporting_fingerprint_info(redis_sync_s *r, const char *fingerprint)
 
         KEY_FINGERPRINT(key_fingerprint, r->key_prefix, fingerprint);
 #define REDISFMT "HGETALL %s", key_fingerprint
+        debug(REDISFMT);
+        reply = redis_cmd_sync(r, REDISFMT);
+        error_if(!reply || REDIS_REPLY_ERROR == reply->type, error, REDISFMT);
+#undef REDISFMT
+
+        return reply;
+
+error:
+        if (reply) freeReplyObject(reply);
+        return NULL;
+}
+
+redisReply *reporting_queries_in_fingerprint(redis_sync_s *r,
+                                             const char   *fingerprint)
+{
+        redisReply *reply;
+
+        char key_fingerprint[KEY_MAX_SIZE];
+        char key[KEY_MAX_SIZE];
+
+        KEY_FINGERPRINT(key_fingerprint, r->key_prefix, fingerprint);
+        KEY_QUERIES_IN_FINGERPRINT(key, key_fingerprint);
+
+#define REDISFMT "SMEMBERS %s", key
+        debug(REDISFMT);
+        reply = redis_cmd_sync(r, REDISFMT);
+        error_if(!reply || REDIS_REPLY_ERROR == reply->type, error, REDISFMT);
+#undef REDISFMT
+
+        return reply;
+
+error:
+        if (reply) freeReplyObject(reply);
+        return NULL;
+}
+
+redisReply *reporting_query_info(redis_sync_s *r, const char *key_query)
+{
+        redisReply *reply;
+
+#define REDISFMT "HGETALL %s", key_query
         debug(REDISFMT);
         reply = redis_cmd_sync(r, REDISFMT);
         error_if(!reply || REDIS_REPLY_ERROR == reply->type, error, REDISFMT);
@@ -858,8 +909,6 @@ error:
         return;
 }
 
-// Helper functions
-// -----------------------------------------------------------------
 static void _free_redis_session_cb(redisAsyncContext *c, void *reply,
                                    void *data)
 {

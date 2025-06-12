@@ -7,10 +7,13 @@
     <link rel="stylesheet" href="/css/bulma-0.6.1.css" />
     <link rel="stylesheet" href="/icons/css/all.min.css" />
     <link rel="stylesheet" href="/js/datatables/datatables.min.css" />
+    <link rel="stylesheet" href="/js/highlight/styles/color-brewer.min.css" />
+    <!-- <link rel="stylesheet" href="/js/highlight/styles/stackoverflow-light.min.css" /> -->
   </head>
   <body>
     <script src="/js/apexcharts/apexcharts.min.js"></script>
     <script src="/js/datatables/datatables.min.js"></script>
+    <script src="/js/highlight/highlight.min.js"></script>
     <script src="/js/lib.js"></script>
     <%- partials.navbar %>
     <section class="section">

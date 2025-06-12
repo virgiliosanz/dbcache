@@ -58,7 +58,7 @@ char *test_reporting(void)
         freeReplyObject(reply);
 
         debug("cache_by_action");
-        reply = reporting_cache_by_action(r, minutes * 60, n);
+        reply = reporting_cache_actions(r, minutes * 60, n);
         // redis_trace_reply(reply, 0);
         freeReplyObject(reply);
 
@@ -141,7 +141,7 @@ char *test_reporting_1(void)
         freeReplyObject(reply);
 
         debug("cache_by_action");
-        reply = reporting_cache_by_action(r, minutes * 60, n);
+        reply = reporting_cache_actions(r, minutes * 60, n);
         // redis_trace_reply(reply, 0);
         freeReplyObject(reply);
 

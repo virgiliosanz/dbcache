@@ -579,10 +579,44 @@ error:
 
 static void _reporting_to_lua(redisReply *reply, lua_State *L)
 {
+        error_if(!reply, error, DBC_ERR_NULL_PTR);
         error_if(!L, error, DBC_ERR_NULL_PTR);
-        error_if(!reply || reply->elements == 0, error,
-                 "empty reply for timeseries...");
 
+        if (reply->elements == 0) {
+                debug("empty elements for timeseries query");
+                lua_pushboolean(L, false);
+                return;
+        }
+        /*
+        // empty set
+        if (reply->elements == 0) {
+                info("Empty list... creating empty response");
+
+                lua_newtable(L);
+
+                lua_newtable(L);
+                lua_pushstring(L, "empty");
+                lua_setfield(L, -2, "name");
+
+                lua_newtable(L);
+                for (int i = 1; i <= 10; ++i) {
+                        lua_newtable(L); // subtabla {0,0}
+
+                        lua_pushinteger(L, 0);
+                        lua_rawseti(L, -2, 1); // subtabla[1] = 0
+
+                        lua_pushinteger(L, 0);
+                        lua_rawseti(L, -2, 2); // subtabla[2] = 0
+
+                        lua_rawseti(L, -2, i); // data[i] = subtabla
+                }
+                lua_setfield(L, -2, "data");
+
+                lua_rawseti(L, -2, 1);
+                info("Empty list... created");
+                return;
+        }
+*/
         char *name;
 
         time_t ts    = 0;
@@ -688,10 +722,10 @@ static int l_reporting_by_sql(lua_State *L)
         reply = reporting_by_sql(sess->r, last_x_secs, n);
         REPORTING_END(L, reply)
 }
-static int l_reporting_cache_by_action(lua_State *L)
+static int l_reporting_cache_actions(lua_State *L)
 {
         REPORTING_INIT(L)
-        reply = reporting_cache_by_action(sess->r, last_x_secs, n);
+        reply = reporting_cache_actions(sess->r, last_x_secs, n);
         REPORTING_END(L, reply)
 }
 
@@ -720,6 +754,76 @@ static int l_reporting_cleans_by_fingerprints(lua_State *L)
         reply = reporting_cleans_by_fingerprints(sess->r, last_x_secs, n);
         REPORTING_END(L, reply)
 }
+
+#undef REPORTING_INIT
+#undef REPORTING_END
+
+#define REPORTING_INIT(L)                                \
+        lua_web_session_s *sess  = 0;                    \
+        redisReply        *reply = 0;                    \
+                                                         \
+        error_if(L == NULL, error, DBC_ERR_NULL_PTR);    \
+                                                         \
+        sess = lua_touserdata(L, 1);                     \
+        error_if(sess == NULL, error, DBC_ERR_NULL_PTR); \
+                                                         \
+        size_t      last_x_secs = lua_tointeger(L, 2);   \
+        size_t      n           = lua_tointeger(L, 3);   \
+        const char *filter      = lua_tostring(L, 4);
+
+#define REPORTING_END(L, reply)                    \
+        error_if(!reply, error, DBC_ERR_NULL_PTR); \
+        _reporting_to_lua(reply, L);               \
+        freeReplyObject(reply);                    \
+                                                   \
+        return 1;                                  \
+                                                   \
+error:                                             \
+        if (reply) freeReplyObject(reply);         \
+        lua_pushboolean(L, false);                 \
+        return 1;
+
+static int l_reporting_hit_and_miss_for_fingerprint(lua_State *L)
+{
+        REPORTING_INIT(L)
+        reply = reporting_hit_and_miss_for_fingerprint(sess->r, last_x_secs, n,
+                                                       filter);
+        REPORTING_END(L, reply)
+}
+
+static int l_reporting_by_ips_for_fingerprint(lua_State *L)
+{
+        REPORTING_INIT(L)
+        reply = reporting_by_ips_for_fingerprint(sess->r, last_x_secs, n,
+                                                 filter);
+        REPORTING_END(L, reply)
+}
+
+static int l_reporting_cache_actions_for_fingerprint(lua_State *L)
+{
+        REPORTING_INIT(L)
+        // info("last_x_secs: %zu n: %zu filter: '%s'", last_x_secs, n, filter);
+        reply = reporting_cache_actions_for_fingerprint(sess->r, last_x_secs, n,
+                                                        filter);
+        REPORTING_END(L, reply)
+}
+
+static int l_reporting_cleans_by_fingerprint(lua_State *L)
+{
+        REPORTING_INIT(L)
+        reply = reporting_cleans_by_fingerprint(sess->r, last_x_secs, n,
+                                                filter);
+        REPORTING_END(L, reply)
+}
+
+static int l_reporting_fingerprint_cleans_by_fingerprint(lua_State *L)
+{
+        REPORTING_INIT(L)
+        reply = reporting_fingerprint_cleans_by_fingerprint(
+                sess->r, last_x_secs, n, filter);
+        REPORTING_END(L, reply)
+}
+
 #undef REPORTING_INIT
 #undef REPORTING_END
 
@@ -755,6 +859,83 @@ error:
         return 1;
 }
 
+static int l_query_info(lua_State *L)
+{
+        lua_web_session_s *sess  = 0;
+        redisReply        *reply = 0;
+
+        error_if(L == NULL, error, DBC_ERR_NULL_PTR);
+
+        sess = lua_touserdata(L, 1);
+        error_if(sess == NULL, error, DBC_ERR_NULL_PTR);
+
+        const char *fingerprint = lua_tostring(L, 2);
+
+        reply = reporting_query_info(sess->r, fingerprint);
+        error_if(!reply, error, DBC_ERR_NULL_PTR);
+
+        bool   cached       = false;
+        size_t bytes_cached = 0;
+        lua_newtable(L);
+        for (size_t i = 0; i < reply->elements; i += 2) {
+                // TOOD: Check if cache_data is comming..> cache_size and cached = true
+                if (strcmp("cache_data", reply->element[i]->str) == 0) {
+                        cached       = true;
+                        bytes_cached = reply->element[i + 1]->len;
+                } else {
+                        lua_pushstring(L, reply->element[i]->str);
+                        lua_pushstring(L, reply->element[i + 1]->str);
+                        lua_settable(L, -3);
+                }
+        }
+        lua_pushstring(L, "cached");
+        lua_pushstring(L, cached ? "Yes" : "No");
+        lua_settable(L, -3);
+
+        lua_pushstring(L, "bytes_cached");
+        lua_pushinteger(L, bytes_cached);
+        lua_settable(L, -3);
+
+        freeReplyObject(reply);
+
+        return 1;
+
+error:
+        if (reply) freeReplyObject(reply);
+        lua_pushboolean(L, false);
+        return 1;
+}
+
+static int l_queries_in_fingerprint(lua_State *L)
+{
+        lua_web_session_s *sess  = 0;
+        redisReply        *reply = 0;
+
+        error_if(L == NULL, error, DBC_ERR_NULL_PTR);
+
+        sess = lua_touserdata(L, 1);
+        error_if(sess == NULL, error, DBC_ERR_NULL_PTR);
+
+        const char *fingerprint = lua_tostring(L, 2);
+
+        reply = reporting_queries_in_fingerprint(sess->r, fingerprint);
+        error_if(!reply, error, DBC_ERR_NULL_PTR);
+
+        lua_newtable(L);
+        for (size_t i = 0; i < reply->elements; i++) {
+                lua_pushlstring(L, reply->element[i]->str,
+                                reply->element[i]->len);
+                lua_rawseti(L, -2, i + 1);
+        }
+
+        return 1;
+
+error:
+        if (reply) freeReplyObject(reply);
+        lua_pushboolean(L, false);
+        return 1;
+}
+
 static void _lua_register_functions(lua_State *L)
 {
         // -------------------------- DB Proxy -------------------------
@@ -777,8 +958,8 @@ static void _lua_register_functions(lua_State *L)
 
         lua_register(L, "dbc_reporting_hit_and_miss", l_reporting_hit_and_miss);
 
-        lua_register(L, "dbc_reporting_cache_by_action",
-                     l_reporting_cache_by_action);
+        lua_register(L, "dbc_reporting_cache_actions",
+                     l_reporting_cache_actions);
         lua_register(L, "dbc_reporting_by_ips", l_reporting_by_ips);
         lua_register(L, "dbc_reporting_by_sql", l_reporting_by_sql);
 
@@ -792,7 +973,21 @@ static void _lua_register_functions(lua_State *L)
         lua_register(L, "dbc_reporting_cleans_by_fingerprints",
                      l_reporting_cleans_by_fingerprints);
 
+        // Query reports
+        lua_register(L, "dbc_reporting_hit_and_miss_for_fingerprint",
+                     l_reporting_hit_and_miss_for_fingerprint);
+        lua_register(L, "dbc_reporting_by_ips_for_fingerprint",
+                     l_reporting_by_ips_for_fingerprint);
+        lua_register(L, "dbc_reporting_cache_actions_for_fingerprint",
+                     l_reporting_cache_actions_for_fingerprint);
+        lua_register(L, "dbc_reporting_cleans_by_fingerprint",
+                     l_reporting_cleans_by_fingerprint);
+        lua_register(L, "dbc_reporting_fingerprint_cleans_by_fingerprint",
+                     l_reporting_fingerprint_cleans_by_fingerprint);
+
         lua_register(L, "dbc_fingerprint_info", l_fingerprint_info);
+        lua_register(L, "dbc_queries_in_fingerprint", l_queries_in_fingerprint);
+        lua_register(L, "dbc_query_info", l_query_info);
 
         return;
 }

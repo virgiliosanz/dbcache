@@ -5,7 +5,14 @@
 //
 
 // Definimos un límite muy grande para facilitar la lectura completa del socket
-#define BEV_BUFFER_SIZE (65536)
+// 4 Kb (default in libevent)
+#define BEV_BUFFER_SIZE (4096)
+// 65 Kb
+// #define BEV_BUFFER_SIZE (65536)
+// 1 Mb
+// #define BEV_BUFFER_SIZE (1048576)
+// 0.5 Mb
+// #define BEV_BUFFER_SIZE (524288)
 
 // have a look at libevent: buffer.c define EVBUFFER_MAX_READ_DEFAULT
 #define PROXY_BUFFER_SIZE BEV_BUFFER_SIZE

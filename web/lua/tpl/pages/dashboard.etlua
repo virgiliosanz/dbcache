@@ -111,10 +111,10 @@ const height = 250;
 const page = {
     secs_to_show: 5 * 60,
 
-    hits_chart: createGraph("#chart-hits", "Hits and Misses", height),
-    cleans_chart: createGraph("#chart-cleans", "Saves and Cleans", height),
-    sql_chart: createGraph("#chart-statements", "By SQL", height),
-    ips_chart: createGraph("#chart-ips", "By IPs", height),
+    hits_chart: createGraph("#chart-hits", "Hits and Misses", height, []),
+    cleans_chart: createGraph("#chart-cleans", "Saves and Cleans", height, []),
+    sql_chart: createGraph("#chart-statements", "By SQL", height, []),
+    ips_chart: createGraph("#chart-ips", "By IPs", height, []),
 
 
     refresh() {
@@ -142,11 +142,6 @@ const page = {
 }
 
 
-function refresh() {
-    // console.log(new Date().toLocaleString());
-    page.refresh();
-}
-
 const selectDuration = document.getElementById("duration");
 selectDuration.addEventListener("change", function (event) {
     // console.log("change duration");
@@ -165,6 +160,11 @@ selectRefresh.addEventListener("change", function (event) {
 });
 
 page.refresh();
+function refresh() {
+    // console.log(new Date().toLocaleString());
+    page.refresh();
+}
+
 let interval = window.setInterval(refresh, selectRefresh.value * 1000);
 
 

@@ -112,7 +112,7 @@ void db_free(db_s *db)
 void db_client_request(db_s *db, const char *stream, const size_t n,
                        const bool sql_found, const query_s *qi)
 {
-        // NOTE: We supose that we get the complete query in just one stream....
+        // NOTE: We supose that we get the complete query in just one stream... implement framing?
 
         // Lets see if we can cache the previous session
         if (db->session.qi->parse_ok && !db->session.cached) {

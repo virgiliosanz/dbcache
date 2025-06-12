@@ -30,7 +30,7 @@ M.json = function(sess, secs)
     reports = {
       hit_and_miss = r.hit_and_miss(sess, secs, num_values),
       -- by_finger_prints = dbc.reporting_by_fingerprints(sess, secs, num_values),
-      saves_and_cleans = r.cache_by_action(sess, secs, num_values),
+      saves_and_cleans = r.cache_actions(sess, secs, num_values),
       by_ips = r.by_ips(sess, secs, num_values),
       by_sql = r.by_sql(sess, secs, num_values),
     },
