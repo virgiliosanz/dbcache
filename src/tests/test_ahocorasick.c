@@ -1,5 +1,4 @@
 #undef NDEBUG
-
 #include <minunit.h>
 
 #include <ctype.h>
@@ -9,17 +8,21 @@
 
 #include "config_tests.h"
 
-static const char SQLS[7][7] = { { 's', 'e', 'l', 'e', 'c', 't', ' ' },
-                                 { 'i', 'n', 's', 'e', 'r', 't', ' ' },
-                                 { 'u', 'p', 'd', 'a', 't', 'e', ' ' },
-                                 { 'd', 'e', 'l', 'e', 't', 'e', ' ' },
-                                 { 'c', 'r', 'e', 'a', 't', 'e', ' ' },
-                                 { 'a', 'l', 't', 'e', 'r', ' ' },
-                                 { 'd', 'r', 'o', 'p', ' ' } };
-
-int si_find_stmt(const char *buff, size_t len)
+static int si_find_stmt(const char *buff, size_t len)
 {
-        error_if(!buff, error, "buffer is empty");
+        const char SQLS[10][18] = {
+                { 's', 'e', 'l', 'e', 'c', 't', ' ' },
+                { 'i', 'n', 's', 'e', 'r', 't', ' ' },
+                { 'u', 'p', 'd', 'a', 't', 'e', ' ' },
+                { 'd', 'e', 'l', 'e', 't', 'e', ' ' },
+                { 'c', 'r', 'e', 'a', 't', 'e', ' ' },
+                { 'a', 'l', 't', 'e', 'r', ' ' },
+                { 'd', 'r', 'o', 'p', ' ' },
+                { 'b', 'e', 'g', 'i', 'n', ' ', 't', 'r', 'a', 'n', 's', 'a',
+                  'c', 't', 'i', 'o', 'n', ';' },
+                { 'c', 'o', 'm', 'm', 'i', 't', ';' },
+                { 'r', 'o', 'l', 'l', 'b', 'a', 'c', 'k', ';' },
+        };
 
         int i = 0;
         int j = -1;
@@ -29,8 +32,6 @@ int si_find_stmt(const char *buff, size_t len)
         for (size_t pos = 0; pos < len; pos++) {
                 new_j = j + 1;
                 c     = tolower(buff[pos]);
-
-                // trace("i: %d j: %d pos: %c", i, j, c);
 
                 if (new_j == 0) {
                         // At the beggining look for the first letter
@@ -51,7 +52,7 @@ int si_find_stmt(const char *buff, size_t len)
                                 i = 3;
                                 j = new_j;
                                 break;
-                        case 'c': // create
+                        case 'c': // create / commit
                                 i = 4;
                                 j = new_j;
                                 break;
@@ -59,11 +60,23 @@ int si_find_stmt(const char *buff, size_t len)
                                 i = 5;
                                 j = new_j;
                                 break;
+                        case 'b': // begin transaction
+                                i = 7;
+                                j = new_j;
+                                break;
+                        case 'r': // rollback
+                                i = 9;
+                                j = new_j;
+                                break;
                         }
                 } else {
-                        // manage the case for drop/delete
                         if (i == 3 && j == 0 && (c == 'r')) {
+                                // manage the case for drop/delete
                                 i = 6;
+                                j = 1;
+                        } else if (i == 4 && j == 0 && (c == 'o')) {
+                                // manage the case for create/commit
+                                i = 8;
                                 j = 1;
                         } else {
                                 // If we are in a particular stmt look for next
@@ -85,10 +98,8 @@ int si_find_stmt(const char *buff, size_t len)
                 }
         }
 
-error:
         return -1;
 }
-
 char *test_ascii(void)
 {
         char c;
@@ -151,6 +162,13 @@ char *test_index(void)
         trace("pos: %d for: '%s': %c", found, test4,
               found != -1 ? test4[found] : '-');
         mu_assert(found < 0, "No debería encontrar nada: %d", found);
+
+        const char *test5 =
+                "insert into commands (drp, crt) values (\"drop table\", \"create tabke\")";
+        found = si_find_stmt(test5, strlen(test5));
+        trace("pos: %d for: '%s': %c", found, test5,
+              found != -1 ? test4[found] : '-');
+        mu_assert(found != -1, "debería encontrar algo %d", found);
 
         return 0;
 }

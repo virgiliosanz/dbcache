@@ -20,7 +20,7 @@
 char              *lua_file = "etc/test/test_db.lua";
 config_s          *cfg      = 0;
 struct event_base *base     = 0;
-redis_s           *r        = 0;
+redis_async_s     *r        = 0;
 
 static void cache_load_cb(redisAsyncContext *c, void *r, void *privdata)
 {
@@ -100,16 +100,15 @@ char *test_cache(void)
                 cache_store_fingerprint(r, qi);
 
                 cache_load(r, qi, cache_load_cb, NULL);
-                cache_clean_query(r, qi);
 
                 cache_store_query(r, qi, stream, 0.5, 30);
-                cache_clean_for_fingerprint(r, qi);
                 cache_store_fingerprint(r, qi);
 
                 cache_store_query(r, qi, stream, 0.5, 30);
 
                 if (dsa_len(qi->tables) > 0) {
-                        cache_clean_for_table(r, dsa_string_get(qi->tables, 0));
+                        cache_clean_for_table(r, dsa_string_get(qi->tables, 0),
+                                              qi->fingerprint, "");
                 }
 
                 cache_store_query(r, qi, stream, 0.5, 0);
@@ -153,7 +152,7 @@ char *all_tests(void)
 
         trace("freeing memory");
 
-        redis_free(r);
+        redis_async_free(r);
         conf_free(cfg);
         event_base_free(base);
 

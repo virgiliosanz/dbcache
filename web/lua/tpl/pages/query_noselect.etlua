@@ -1,0 +1,119 @@
+<div class="column">
+
+  <div class="columns">
+    <div class="column">
+      <h1 class="title is-3"><%= info.type %> <span class="has-text-grey-light is-5"><%= info.fingerprint %></span></h1>
+      <code class="language-sql"><%= info.sql %></code><br/>
+    </div>
+  </div>
+
+  <div class="columns">
+    <div class="column">
+        <form class="block">
+          <div class="level-left">
+            <div class="level-item">
+              <label class="label" for="duration">Range</label>
+            </div>
+            <div class="level-item select">
+              <select name="duration" id="duration">
+                  <option value="60">Last Minute</option>
+                  <option value="300">5 Minutes</option>
+                  <option value="900">15 Minutes</option>
+                  <option value="3600">One Hour</option>
+                  <option value="14400">4 Hours</option>
+                  <option value="28800">8 Hours</option>
+                  <option value="86400">Last Day</option>
+              </select>
+            </div>
+          </div>
+        </form>
+    </div>
+  </div>
+
+  <div class="columns">
+    <div class="column">
+      <div class="card">
+        <div class="card-content">
+          <div id="chart-hits"></div>
+        </div>
+      </div>
+    </div>
+    <div class="column">
+      <div class="card">
+        <div class="card-content">
+          <div id="chart-ips"></div>
+        </div>
+      </div>
+    </div>
+    <div class="column">
+      <div class="card">
+        <div class="card-content">
+          <div id="chart-cleans"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <% if type(cleans_fired) == "table" then %>
+  <div class="block">
+    <h1 class="title is-4">Query Cleans fired</h1>
+
+    <table id="cleans" class="table is-striped is-hoverable is-fullwidth">
+      <thead>
+        <tr>
+          <th>Id</th>
+          <th>Type</th>
+          <th>Cleans/sec</th>
+          <th>SQL</th>
+        </tr>
+      </thead>
+      <tbody>
+      <% for fingerprint, data in pairs(cleans_fired) do %>
+        <tr>
+          <td><a href="/query/<%= fingerprint %>/<%= info.secs %>"><%= fingerprint %></a></td>
+          <td><%= data.stmt %></td>
+          <td><%= data.cleans %></td>
+          <td><code class="language-sql"><%- data.sql %></code></td>
+        </tr>
+      <% end %>
+      </tbody>
+    </table>
+  </div>
+  <% end %>
+</div>
+
+
+<script defer>
+
+const height = 250;
+
+function initPage() {
+    document.querySelectorAll("code.language-sql").forEach((el) => {
+      hljs.highlightElement(el);
+    });
+
+    let duration = document.getElementById('duration');
+    duration.value = <%= info.secs %>;
+    duration.onchange = function () {
+      window.location = "/query/<%= info.fingerprint %>/" + this.value;
+    };
+
+    new DataTable('#cleans', {
+        paging: true,
+        scrollCollapse: true,
+        scrollY: '50vh',
+        scrollX: false,
+        stateSave: true,
+    });
+
+    createGraph("#chart-hits", "Requests", height, <%- chart_hits %>);
+    createGraph("#chart-ips", "By IPs", height, <%- chart_ips %>);
+    createGraph("#chart-cleans", "Cleans Fired", height, <%- chart_cleans %>);
+
+  }
+
+document.addEventListener("DOMContentLoaded", () => {
+  initPage();
+});
+
+</script>

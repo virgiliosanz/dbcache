@@ -1,15 +1,5 @@
 #pragma once
 
-#define REDIS_RUNCHECK(r, redis, cmd, ...)                                  \
-        debug("[REDIS] " #cmd, __VA_ARGS__);                                \
-        r = redisCommand(redis, cmd, __VA_ARGS__);                          \
-        warn_if(NULL == r || REDIS_REPLY_ERROR == r->type, "'" cmd "': %s", \
-                __VA_ARGS__, redis->errstr)
-
-#define REDIS_ASYNC_RUNCHECK(redis, callback, callback_data, cmd, ...) \
-        debug("[REDIS ASYNC] " #cmd, __VA_ARGS__);                     \
-        redisAsyncCommand(redis, callback, callback_data, cmd, __VA_ARGS__);
-
 // ============================================================
 // KEYS MACROS
 //
@@ -53,27 +43,31 @@
 // ============================================================
 // MONITORIG KEY MACROS
 // ============================================================
-
-// TS: hit or miss for a fingerprint (query type) query
-#define KEY_LIVE_FINGERPRINT(buff, key_fingerprint, hit_or_miss)      \
-        snprintf_nowarn(buff, KEY_MAX_SIZE, "%s:%s", key_fingerprint, \
-                        hit_or_miss)
+#define KEY_LIVE_FINGERPRINT(buff, key_fingerprint, hit_or_miss, ip_addr) \
+        snprintf_nowarn(buff, KEY_MAX_SIZE, "%s:%s:%s", key_fingerprint,  \
+                        hit_or_miss, ip_addr)
 
 // TS: queries cleaned for fingerprint
-#define KEY_FINGERPRINT_QUERIES_CLEANED(buff, key_fingerprint) \
-        snprintf_nowarn(buff, KEY_MAX_SIZE, "%s:cleaned", key_fingerprint)
+#define KEY_FINGERPRINT_QUERIES_CLEANED(buff, key_fingerprint, fired_by)      \
+        snprintf_nowarn(buff, KEY_MAX_SIZE, "%s:cleaned:%s", key_fingerprint, \
+                        fired_by)
 
 // TS: queries cached for fingerprint
 #define KEY_FINGERPRINT_QUERIES_CACHED(buff, key_fingerprint) \
         snprintf_nowarn(buff, KEY_MAX_SIZE, "%s:cached", key_fingerprint)
 
 // TS: time taken for query in fingerprint
-#define KEY_LIVE_TIME_FINGERPRINT(buff, key_fingerprint) \
-        snprintf_nowarn(buff, KEY_MAX_SIZE, "%s:time", key_fingerprint)
+#define KEY_LIVE_TIME_FINGERPRINT(buff, key_fingerprint, ip_addr)          \
+        snprintf_nowarn(buff, KEY_MAX_SIZE, "%s:time:%s", key_fingerprint, \
+                        ip_addr)
 
 // STRING: live connections counter
 #define KEY_CONNECTIONS_COUNTER(buff, prefix) \
         snprintf_nowarn(buff, KEY_MAX_SIZE, "%s:metrics:connections", prefix)
+
+// SET: List of connected IPs
+#define KEY_CONNECTION_IPS(buff, prefix) \
+        snprintf_nowarn(buff, KEY_MAX_SIZE, "%s:metrics:IPs", prefix)
 
 // ============================================================
 // CACHE KEY MACROS
@@ -92,6 +86,10 @@
 // SET: list of queries for a query type list (fingerprint)
 #define KEY_QUERIES_IN_FINGERPRINT(buff, key_fingerprint) \
         snprintf_nowarn(buff, KEY_MAX_SIZE, "%s:queries", key_fingerprint)
+
+#define KEY_CACHED_QUERIES_IN_FINGERPRINT(buff, key_fingerprint) \
+        snprintf_nowarn(buff, KEY_MAX_SIZE, "%s:cached_queries", \
+                        key_fingerprint)
 
 // SET: list of tables in fingerprint
 #define KEY_TABLES_IN_FINGERPRINT(buff, key_fingerprint) \

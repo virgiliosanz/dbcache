@@ -16,11 +16,12 @@
 typedef struct proxy          proxy_s;
 typedef struct query          query_s;
 typedef struct dynamic_string dynamic_string_s;
-typedef struct redis          redis_s;
+typedef struct redis_async    redis_async_s;
 typedef struct lua_db_session lua_db_session_s;
 
 typedef struct db_net {
-        int conn_id;
+        int  conn_id;
+        char ip_addr[INET_ADDRSTRLEN];
         // Points to proxy, it comes in db_protocol_new
         proxy_s *proxy;
         // Points to structs that comes in db_protocol_new
@@ -51,7 +52,11 @@ typedef struct db_impl {
         void *db_data;
         void (*client_req)(db_s *db, const char *buff, size_t n);
         void (*server_req)(db_s *db, const char *buff, size_t n);
-        void (*free_db_data)(db_s *dp);
+        size_t (*client_message_len)(db_s *db, const uint8_t *buff,
+                                     size_t buf_len);
+        size_t (*server_message_len)(db_s *db, const uint8_t *buff,
+                                     size_t buf_len);
+        void (*free_db_data)(db_s *db);
 
 } db_impl_s;
 
@@ -67,12 +72,12 @@ typedef struct db {
         db_impl_s    impl;
         db_lua_s     lua;
 
-        redis_s *r;
+        redis_async_s *r;
 } db_s;
 
 // The proxy calls this functions on open and close connection
-db_s *db_new(proxy_s *proxy, struct bufferevent *client_bev,
-             struct bufferevent *server_bev);
+db_s *db_new(proxy_s *proxy, const char *ip_addr,
+             struct bufferevent *client_bev, struct bufferevent *server_bev);
 void  db_free(db_s *dbp);
 
 void   db_client_request(db_s *db, const char *stream, const size_t n,

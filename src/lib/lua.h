@@ -14,17 +14,25 @@ typedef struct db             db_s;
 typedef struct web            web_s;
 typedef struct query          query_s;
 typedef struct dynamic_string dynamic_string_s;
-typedef struct redis          redis_s;
+typedef struct redis_async    redis_async_s;
+typedef struct redis_sync     redis_sync_s;
 
 typedef struct lua_db_session {
-        redis_s          *r;
+        redis_async_s    *r;
         query_s          *qi;
         dynamic_string_s *stream;
         double            duration;
+        char             *ip_addr;
 } lua_db_session_s;
 
 typedef struct lua_web_session {
-        struct evhttp_request *req;
+        redis_sync_s   *r;
+        const config_s *cfg;
+
+        struct evhttp_request *request;
+        struct evkeyvalq      *headers;
+        struct evbuffer       *buffer;
+        int                    http_status_code;
 } lua_web_session_s;
 
 /**
@@ -38,10 +46,11 @@ void lua_exec_callback(conf_callback_s *cb, db_s *db);
  */
 lua_State *lua_new_state(void);
 
-lua_db_session_s *lua_db_session_alloc(redis_s *r);
+lua_db_session_s *lua_db_session_alloc(redis_async_s *r);
 void              lua_db_session_free(lua_db_session_s *session);
 
-lua_web_session_s *lua_web_session_alloc(void);
+lua_web_session_s *lua_web_session_alloc(redis_sync_s *r, const config_s *cfg,
+                                         struct evhttp_request *req);
 void               lua_web_session_free(lua_web_session_s *sess);
 
 void lua_load_callbacks(lua_State *L, conf_callback_s cb[QUERY_TYPES_N]);

@@ -18,7 +18,18 @@ on_insert = function(query_info, session)
   --     query_info.query
   --   )
   -- )
+  -- exceptions = ""
+  -- if table == "mytable" the
+  --    exceptions = "e0f40d61928334d6 1b6ad8ffecc28ee8"
+  -- end
+  --
+  local exceptions = ""
+  -- if query_info.fingerprint == "620954d86c959591" then
+  --   cache.log("fingerprint: " .. query_info.fingerprint)
+  --   exceptions = "ab7f863d584db2f1"
+  -- end
+
   for _, v in pairs(query_info.tables) do
-    cache.clean_queries_using_table(session, v)
+    cache.clean_queries_using_table(session, v, exceptions)
   end
 end

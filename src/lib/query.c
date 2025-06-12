@@ -14,11 +14,11 @@
 #include "query.h"
 
 static void _hash_query(query_s *qi);
-static void _fingerprint_query(query_s *qi);
-static void _normalize_query(query_s *qi);
-static void _fill_type_and_tables(query_s *qi);
+static bool _fingerprint_query(query_s *qi);
+static bool _normalize_query(query_s *qi);
 static void _query_str_cpy(query_s *qi, const char *query);
-static void _normalized_str_cpy(query_s *qi, const char *normalized);
+static bool _normalized_str_cpy(query_s *qi, const char *normalized);
+static bool _fill_type_and_tables(query_s *qi);
 
 static void _fill_select_tables(query_s *qi, PgQuery__ScanResult *sc);
 static void _fill_insert_tables(query_s *qi, PgQuery__ScanResult *sc);
@@ -76,10 +76,22 @@ void query_parse(query_s *qi, const char *query, const char *params)
         qi->parse_ok = true;
 
         _query_str_cpy(qi, query);
-        _fill_type_and_tables(qi);
+
+        if (!_normalize_query(qi)) {
+                qi->parse_ok = false;
+                return;
+        }
+
+        if (!_fingerprint_query(qi)) {
+                qi->parse_ok = false;
+                return;
+        }
+
+        if (!_fill_type_and_tables(qi)) {
+                qi->parse_ok = false;
+                return;
+        }
         dsa_lower_strings(qi->tables);
-        _fingerprint_query(qi);
-        _normalize_query(qi);
 
         // TODO: Use params to generate the key
         UNUSED(params);
@@ -150,7 +162,7 @@ error:
         return;
 }
 
-static void _fingerprint_query(query_s *qi)
+static bool _fingerprint_query(query_s *qi)
 {
         PgQueryFingerprintResult result = { 0 };
         error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
@@ -158,7 +170,7 @@ static void _fingerprint_query(query_s *qi)
         result = pg_query_fingerprint(qi->query);
 
         if (result.error) {
-                warn("Error getting fingerprint: %s at %d on: %s",
+                warn("Error getting fingerprint: %s at %d on:\n%s",
                      result.error->message, result.error->cursorpos, qi->query);
                 goto error;
         }
@@ -166,22 +178,22 @@ static void _fingerprint_query(query_s *qi)
         strncpy(qi->fingerprint, result.fingerprint_str, HASH_KEY_SIZE);
         qi->fingerprint[HASH_KEY_SIZE] = 0;
         pg_query_free_fingerprint_result(result);
-        return;
+        return true;
 
 error:
         qi->parse_ok = false;
         pg_query_free_fingerprint_result(result);
-        return;
+        return false;
 }
 
-static void _normalize_query(query_s *qi)
+static bool _normalize_query(query_s *qi)
 {
         PgQueryNormalizeResult result = { 0 };
         error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
 
         result = pg_query_normalize(qi->query);
         if (result.error) {
-                warn("error normalizing query: %s at %d on %s",
+                warn("error normalizing query %s at %d on query:\n%s",
                      result.error->message, result.error->cursorpos, qi->query);
 
                 goto error;
@@ -189,15 +201,60 @@ static void _normalize_query(query_s *qi)
 
         _normalized_str_cpy(qi, result.normalized_query);
         pg_query_free_normalize_result(result);
-        return;
+        return true;
 
 error:
         qi->parse_ok = false;
         pg_query_free_normalize_result(result);
+        return false;
+}
+
+static void _query_str_cpy(query_s *qi, const char *query)
+{
+        error_if(!query, error, DBC_ERR_NULL_PTR);
+
+        size_t len = strlen(query);
+        if (len >= qi->query_len) {
+                size_t new_len = qi->query_len * 2;
+                new_len        = (len > new_len) ? len : new_len;
+
+                qi->query = realloc(qi->query, (new_len + 1) * sizeof(char));
+                error_if(!qi->query, error, DBC_ERR_NOMEM);
+
+                qi->query_len = new_len;
+        }
+        strcpy(qi->query, query);
+        return;
+
+error:
+        qi->parse_ok = false;
         return;
 }
 
-static void _fill_type_and_tables(query_s *qi)
+static bool _normalized_str_cpy(query_s *qi, const char *normalized)
+{
+        error_if(!normalized, error, DBC_ERR_NULL_PTR);
+
+        size_t len = strlen(normalized);
+        if (len >= qi->normalized_len) {
+                size_t new_len = qi->normalized_len * 2;
+                new_len        = (len > new_len) ? len : new_len;
+
+                qi->normalized =
+                        realloc(qi->normalized, (new_len + 1) * sizeof(char));
+                error_if(!qi->normalized, error, DBC_ERR_NOMEM);
+
+                qi->normalized_len = new_len;
+        }
+        strcpy(qi->normalized, normalized);
+        return true;
+
+error:
+        qi->parse_ok = false;
+        return false;
+}
+
+static bool _fill_type_and_tables(query_s *qi)
 {
         PgQueryScanResult result = { 0 };
 
@@ -208,8 +265,8 @@ static void _fill_type_and_tables(query_s *qi)
 
         result = pg_query_scan(qi->query);
         if (result.error) {
-                warn("Error parsing: '%s' on\n %s", qi->query,
-                     result.error->message);
+                warn("Error getting type and tables: '%s' on\n%s",
+                     result.error->message, qi->query);
                 qi->type = QT_UNKNOWN;
                 goto error;
         }
@@ -217,7 +274,7 @@ static void _fill_type_and_tables(query_s *qi)
         scan_result = pg_query__scan_result__unpack(NULL, result.pbuf.len,
                                                     (void *)result.pbuf.data);
         if (!scan_result) {
-                warn("Error unpacking scan_result for: %s", qi->query);
+                warn("Error unpacking scan_result:\n%s", qi->query);
                 qi->type = QT_UNKNOWN;
                 goto error;
         }
@@ -265,13 +322,13 @@ static void _fill_type_and_tables(query_s *qi)
 
         pg_query__scan_result__free_unpacked(scan_result, NULL);
         pg_query_free_scan_result(result);
-        return;
+        return true;
 
 error:
         qi->parse_ok = false;
         pg_query_free_scan_result(result);
 
-        return;
+        return false;
 }
 
 static void _fill_select_tables(query_s *qi, PgQuery__ScanResult *sc)
@@ -430,49 +487,4 @@ static void _fill_drop_tables(query_s *qi, PgQuery__ScanResult *sc)
                       token->start, token->end, kind->name, kind->value);
                 prev_kind = kind->value;
         }
-}
-
-static void _query_str_cpy(query_s *qi, const char *query)
-{
-        error_if(!query, error, DBC_ERR_NULL_PTR);
-
-        size_t len = strlen(query);
-        if (len >= qi->query_len) {
-                size_t new_len = qi->query_len * 2;
-                new_len        = (len > new_len) ? len : new_len;
-
-                qi->query = realloc(qi->query, (new_len + 1) * sizeof(char));
-                error_if(!qi->query, error, DBC_ERR_NOMEM);
-
-                qi->query_len = new_len;
-        }
-        strcpy(qi->query, query);
-        return;
-
-error:
-        qi->parse_ok = false;
-        return;
-}
-
-static void _normalized_str_cpy(query_s *qi, const char *normalized)
-{
-        error_if(!normalized, error, DBC_ERR_NULL_PTR);
-
-        size_t len = strlen(normalized);
-        if (len >= qi->normalized_len) {
-                size_t new_len = qi->normalized_len * 2;
-                new_len        = (len > new_len) ? len : new_len;
-
-                qi->normalized =
-                        realloc(qi->normalized, (new_len + 1) * sizeof(char));
-                error_if(!qi->normalized, error, DBC_ERR_NOMEM);
-
-                qi->normalized_len = new_len;
-        }
-        strcpy(qi->normalized, normalized);
-        return;
-
-error:
-        qi->parse_ok = false;
-        return;
 }

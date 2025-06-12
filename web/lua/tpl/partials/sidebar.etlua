@@ -1,0 +1,31 @@
+ <div class="column is-2-tablet is-2-desktop is-2-widescreen">
+   <nav class="menu">
+     <p class="menu-label">Menu</p>
+     <ul class="menu-list">
+       <li>
+         <a <%- opt[1].class %> href="<%- opt[1].url %>">
+           <span class="icon">
+             <i class="fa fa-tachometer"></i>
+           </span>
+           Dashboard
+         </a>
+       </li>
+       <li>
+         <a <%- opt[2].class %> href="<%- opt[2].url %>">
+           <span class="icon">
+             <i class="fa fa-code"></i>
+           </span>
+           Queries
+         </a>
+       </li>
+       <li>
+         <a <%- opt[3].class %> href="<%- opt[3].url %>">
+           <span class="icon">
+             <i class="fa fa-book"></i>
+           </span>
+           Triggers
+         </a>
+       </li>
+     </ul>
+   </nav>
+</div>

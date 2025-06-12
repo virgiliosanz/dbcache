@@ -1,38 +1,33 @@
-CMAKE_BUILD_TYPES := Debug Release Profiling ASan
+CMAKE ?= cmake
+MAKE ?= make
+
+CMAKE_BUILD_TYPES ?= Release ASan
 BUILD_DIR := build
 
-BUILD_DIRS := $(addprefix $(BUILD_DIR)/, $(CMAKE_BUILD_TYPES))
+.PHONY: all clean realclean test
 
-.PHONY: all clean realclean $(BUILD_DIRS)
+all:
+	@for build_type in $(CMAKE_BUILD_TYPES); do \
+		echo "🛠️  Compilando $$build_type..."; \
+		mkdir -p $(BUILD_DIR)/$$build_type; \
+		$(CMAKE) -S . -B $(BUILD_DIR)/$$build_type -DCMAKE_BUILD_TYPE=$$build_type; \
+		$(MAKE) -C $(BUILD_DIR)/$$build_type; \
+	done
+	@echo "Compilación completa."
 
-all: $(BUILD_DIRS)
-	@echo "Iniciando la compilación (o verificación de cambios) en todas las configuraciones..."
-	@$(foreach build_dir,$(BUILD_DIRS),\
-		echo "➡️  Procesando configuración: $(subst $(BUILD_DIR)/,,$(build_dir))"; \
-		$(MAKE) -s -C $(build_dir);)
-	@echo "Proceso de compilación/verificación completado."
-
-$(BUILD_DIR)/%:
-	@echo "🛠️  Configurando build para: $(subst $(BUILD_DIR)/,,$@)"
-	@mkdir -p $@
-	@cmake -S . -B $@ -DCMAKE_BUILD_TYPE=$(subst $(BUILD_DIR)/,,$@)
-	@$(MAKE) -s -C $@
-
-test: $(BUILD_DIRS)
-	@echo "🧪 Ejecutando tests en todas las configuraciones..."
-	@$(foreach build_dir,$(BUILD_DIRS),\
-		echo "🚦 Ejecutando tests en: $(subst $(BUILD_DIR)/,,$(build_dir))"; \
-		$(MAKE) -s -C $(build_dir) test;)
-	@echo "✅  Ejecución de tests completada."
+test:
+	@for build_type in $(CMAKE_BUILD_TYPES); do \
+		echo "🧪 Ejecutando tests en $$build_type..."; \
+		$(MAKE) -C $(BUILD_DIR)/$$build_type test; \
+	done
+	@echo "Tests completos."
 
 clean:
-	@echo "🧹  Limpiando los directorios de build..."
-	@$(foreach build_type,$(CMAKE_BUILD_TYPES),\
-		echo "🗑️ Limpiando: $(BUILD_DIR)/$(build_type)"; \
-		$(MAKE) -s -C $(BUILD_DIR)/$(build_type) clean;)
-	@echo "✅  Limpieza de los directorios de build completada."
+	@for build_type in $(CMAKE_BUILD_TYPES); do \
+		if [ -d $(BUILD_DIR)/$$build_type ]; then \
+			$(MAKE) -C $(BUILD_DIR)/$$build_type clean; \
+		fi; \
+	done
 
 realclean:
-	@echo "🔥 Eliminando el directorio de build completo..."
 	@rm -rf $(BUILD_DIR)
-	@echo "✅  Directorio de build eliminado."

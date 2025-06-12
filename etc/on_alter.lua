@@ -19,7 +19,13 @@ on_alter = function(query_info, session)
   --     query_info.fingerprint
   --   )
   -- )
+  -- exceptions = ""
+  -- if table == "mytable" the
+  --    exceptions = "e0f40d61928334d6 1b6ad8ffecc28ee8"
+  -- end
+  --
+  local exceptions = ""
   for _, v in pairs(query_info.tables) do
-    cache.clean_queries_using_table(session, v)
+    cache.clean_queries_using_table(session, v, exceptions)
   end
 end
