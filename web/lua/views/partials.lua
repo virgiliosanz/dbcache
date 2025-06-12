@@ -24,7 +24,7 @@ partials.sidebar = function(sess, option)
       class = "",
     },
     {
-      url = "/scripts",
+      url = "/triggers",
       class = "",
     },
   }

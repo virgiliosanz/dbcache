@@ -3,6 +3,7 @@ local dbc = require("lib.dbc")
 local dashboard = require("views.pages.dashboard")
 local queries = require("views.pages.queries")
 local query = require("views.pages.query")
+local triggers = require("views.pages.triggers")
 
 local r = router.new()
 
@@ -50,13 +51,21 @@ r:match({
       dbc.http_add_header(params.req, "Content-Type", "text/html; charset=UTF-8")
       dbc.http_set_body(params.req, query.render(params.req, params.q, secs))
     end,
-  },
 
-  POST = {
-    ["/app/:id/comments"] = function(params)
-      return "comment " .. params.comment .. " created on app " .. params.id
+    -- triggers
+    ["/triggers"] = function(params)
+      dbc.http_add_header(params.req, "Content-Type", "text/html; charset=UTF-8")
+      dbc.http_set_body(params.req, triggers.render(params.req))
     end,
   },
+
+  -- POST Sample!
+  --
+  -- POST = {
+  --   ["/app/:id/comments"] = function(params)
+  --     return "comment " .. params.comment .. " created on app " .. params.id
+  --   end,
+  -- },
 })
 
 return r
