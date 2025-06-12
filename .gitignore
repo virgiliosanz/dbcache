@@ -5,7 +5,7 @@ build
 .cache
 kk*
 data
-*,log
+*.log
 
 # Prerequisites
 *.d
