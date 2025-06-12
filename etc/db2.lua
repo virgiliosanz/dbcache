@@ -5,7 +5,11 @@ Config = {
     port = 6379,
     -- username = "default",
     -- password = "redis",
-    timeout = 500, -- 500 miliseconds = 0.5 secs
+    connect_timeout = 10000,
+    net_readwrite_timeout = 5000,
+    num_redis_socks = 10,
+    connect_failure_retry_delay = 1,
+
     key_prefix = "dbc:db2",
   },
   proxy = {
@@ -17,6 +21,7 @@ Config = {
     db_version = "X",
   },
   callbacks = {
+    on_unknown = "etc/on_unknown.lua",
     on_select = "etc/on_select.lua",
     on_insert = "etc/on_insert.lua",
     on_update = "etc/on_update.lua",
@@ -26,8 +31,12 @@ Config = {
     on_drop = "etc/on_drop.lua",
     on_procedure = "etc/on_procedure.lua",
   },
-  debug = {
-    level = 1, -- 0=no protocol log, 1=write for each connection
-    logs_path = "logs",
+  web = {
+    listen_addr = "0.0.0.0",
+    port = 9999,
+    docroot = "web/www",
+    -- this file should have 1 function:
+    -- - index: get the requests and send to server...
+    lua_index = "web/lua/index.lua",
   },
 }

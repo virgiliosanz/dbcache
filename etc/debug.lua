@@ -21,10 +21,10 @@ Config = {
     -- remote_port = 50000, -- db2
     -- listen_port = 14330, -- mssql
     -- remote_port = 1433, -- mssql
-    -- listen_port = 33060, -- mysql
-    -- remote_port = 3306, -- mysql
-    listen_port = 54320, -- pgsql
-    remote_port = 5432, -- pgsql
+    listen_port = 33060, -- mysql
+    remote_port = 3306,  -- mysql
+    -- listen_port = 54320, -- pgsql
+    -- remote_port = 5432, -- pgsql
     db_name = "debug",
     db_version = "X",
   },

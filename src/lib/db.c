@@ -6,8 +6,12 @@
 
 #include "config.h"
 #include "db.h"
+#include "db/db2.h"
 #include "db/debug.h"
 #include "db/pgsql.h"
+#include <db/mysql.h>
+// #include <db/mssql.h>
+// #include <db/oracle.h>
 #include "dbg.h"
 #include "dstrings.h"
 #include "generics.h"
@@ -16,11 +20,6 @@
 #include "proxy.h"
 #include "query.h"
 #include "redis.h"
-/* #include <proxy/db/debug.h> */
-/* #include <proxy/db/db2.h> */
-/* #include <proxy/db/mssql.h> */
-/* #include <proxy/db/mysql.h> */
-/* #include <proxy/db/oracle.h> */
 
 // TODO: Modificar el tiempo de ejecución de request a miliseconds (size_t)
 static void _db_implementation_alloc(db_s *db, const config_s *cfg);
@@ -233,6 +232,10 @@ static void _db_implementation_alloc(db_s *db, const config_s *cfg)
         const char *brand = cfg->proxy.db_name;
         if (strcasecmp("pgsql", brand) == 0) {
                 pgsql_alloc(db);
+        } else if (strcasecmp("db2", brand) == 0) {
+                db2_alloc(db);
+        } else if (strcasecmp("mysql", brand) == 0) {
+                mysql_alloc(db);
 
         } else {
                 debug_alloc(db);
@@ -242,21 +245,9 @@ static void _db_implementation_alloc(db_s *db, const config_s *cfg)
             if (strcasecmp("oracle", brand) == 0) {
                 oracle_alloc(dbp);
 
-            } else if (strcasecmp("db2", brand) == 0) {
-                db2_alloc(dbp);
-
             } else if (strcasecmp("mssql", brand) == 0) {
                 mssql_alloc(dbp);
 
-            } else if (strcasecmp("mysql", brand) == 0) {
-                mysql_alloc(dbp);
-
-            } else if (strcasecmp("pgsql", brand) == 0) {
-                pgsql_alloc(dbp);
-
-            } else {
-                debug_alloc(dbp);
-            }
         */
         return;
 
