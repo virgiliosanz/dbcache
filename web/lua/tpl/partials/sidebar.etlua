@@ -1,6 +1,5 @@
- <div class="column is-2-tablet is-2-desktop is-2-widescreen">
+ <div class="column is-3-tablet is-2-desktop is-2-widescreen">
    <nav class="menu">
-     <p class="menu-label">Menu</p>
      <ul class="menu-list">
        <li>
          <a <%- opt[1].class %> href="<%- opt[1].url %>">
@@ -10,20 +9,42 @@
            Dashboard
          </a>
        </li>
+     </ul>
+     <p class="menu-label">Insights</p>
+     <ul class="menu-list">
        <li>
          <a <%- opt[2].class %> href="<%- opt[2].url %>">
            <span class="icon">
-             <i class="fa fa-code"></i>
+             <i class="fa fa-table"></i>
            </span>
-           Queries
+           Tables
          </a>
        </li>
        <li>
          <a <%- opt[3].class %> href="<%- opt[3].url %>">
            <span class="icon">
+             <i class="fa fa-code"></i>
+           </span>
+           SQL Staments
+         </a>
+       </li>
+       <li>
+         <a <%- opt[4].class %> href="<%- opt[4].url %>">
+           <span class="icon">
+             <i class="fa fa-wrench"></i>
+           </span>
+           Queries
+         </a>
+       </li>
+     </ul>
+     <p class="menu-label">Configuration</p>
+     <ul class="menu-list">
+       <li>
+         <a <%- opt[5].class %> href="<%- opt[5].url %>">
+           <span class="icon">
              <i class="fa fa-book"></i>
            </span>
-           Triggers
+           Script Rules
          </a>
        </li>
      </ul>

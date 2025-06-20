@@ -590,7 +590,7 @@ double reporting_hit_ratio(redis_sync_s *r, const size_t last_x_secs)
         sprintf(agg_time, "%zu", TO_MILLISEC(last_x_secs));
 
 #define REDISFMT                                                                                            \
-        "ts.mrange %s + COUNT 1 AGGREGATION %s %s FILTER db=%s type=request GROUPBY hit_or_miss REDUCE %s", \
+        "ts.mrange %s + COUNT 1 AGGREGATION %s %s FILTER db=%s type=request sql=select GROUPBY hit_or_miss REDUCE %s", \
                 from, agg, agg_time, r->key_prefix, reduce
         debug(REDISFMT);
         reply = redis_cmd_sync(r, REDISFMT);

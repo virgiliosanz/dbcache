@@ -17,10 +17,10 @@ enable_testing()
 # Enable debug mode if not release is comming
 if(CMAKE_BUILD_TYPE MATCHES Release)
   # add_definitions(-Ofast)
-  add_compile_options(-O3 -g)
+  add_compile_options(-O3 -g -static)
 
 elseif(CMAKE_BUILD_TYPE MATCHES Debug)
-  add_compile_options(-O0 -g) # -DDEBUG_HERE)
+  add_compile_options(-O0 -g -static) # -DDEBUG_HERE)
 
 elseif(CMAKE_BUILD_TYPE MATCHES ASan)
   add_compile_options(-g

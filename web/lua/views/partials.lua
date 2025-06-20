@@ -4,8 +4,8 @@ local pp = require("lib.pprint")
 
 local partials = {}
 
-partials.navbar = function(sess)
-  local config = dbc.config(sess)
+partials.navbar = function(params)
+  local config = dbc.config(params.req)
   -- dbc.log(pp.pprint(config))
 
   local session = { user = "Virgilio Sanz" }
@@ -13,10 +13,18 @@ partials.navbar = function(sess)
   return tpl.render("tpl/partials/navbar.etlua", { config = config, session = session })
 end
 
-partials.sidebar = function(sess, option)
+partials.sidebar = function(params, option)
   local opt = {
     { -- dashboard
       url = "/",
+      class = "",
+    },
+    {
+      url = "/tables",
+      class = "",
+    },
+    {
+      url = "/statements",
       class = "",
     },
     {
@@ -24,7 +32,7 @@ partials.sidebar = function(sess, option)
       class = "",
     },
     {
-      url = "/triggers",
+      url = "/scripts",
       class = "",
     },
   }
@@ -34,15 +42,15 @@ partials.sidebar = function(sess, option)
   return tpl.render("tpl/partials/sidebar.etlua", { opt = opt })
 end
 
-partials.footer = function(sess)
+partials.footer = function(params)
   return tpl.render("tpl/partials/footer.etlua", nil)
 end
 
-partials.render = function(sess, option)
+partials.render = function(params, option)
   return {
-    navbar = partials.navbar(sess),
-    sidebar = partials.sidebar(sess, option),
-    footer = partials.footer(sess),
+    navbar = partials.navbar(params),
+    sidebar = partials.sidebar(params, option),
+    footer = partials.footer(params),
   }
 end
 
