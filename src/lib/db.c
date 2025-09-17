@@ -236,7 +236,6 @@ static void _db_implementation_alloc(db_s *db, const config_s *cfg)
                 db2_alloc(db);
         } else if (strcasecmp("mysql", brand) == 0) {
                 mysql_alloc(db);
-
         } else {
                 debug_alloc(db);
         }

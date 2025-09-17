@@ -34,6 +34,7 @@ char *test_start(void)
         mu_assert(cfg, "Error loading lua_file: '%s'", lua_file);
 
         base = event_base_new();
+        event_base_dispatch(base);
 
         r = redis_async_alloc(&cfg->redis, base);
         mu_assert(r, "Unable to get redis socket");
@@ -96,8 +97,6 @@ char *all_tests(void)
         mu_run_test(test_start);
         mu_run_test(test_add_events);
         mu_run_test(test_end);
-
-        event_base_dispatch(base);
 
         conf_free(cfg);
         redis_async_free(r);

@@ -1,7 +1,7 @@
 CMAKE ?= cmake
 MAKE ?= make
 
-CMAKE_BUILD_TYPES ?= Release ASan
+CMAKE_BUILD_TYPES ?= Release ASan Debug
 BUILD_DIR := build
 
 .PHONY: all clean realclean test

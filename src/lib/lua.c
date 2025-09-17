@@ -577,7 +577,12 @@ error:
         return 1;
 }
 
-static void _reporting_to_lua(redisReply *reply, lua_State *L)
+/**
+* Function that ads the redis timeseries report to LUA.
+* if integers is true it will do lua_pushinteger else lua_pushnumber
+* so, the lua function will receive round integers or doubles.
+*/
+static void _reporting_to_lua(redisReply *reply, lua_State *L, bool integers)
 {
         error_if(!reply, error, DBC_ERR_NULL_PTR);
         error_if(!L, error, DBC_ERR_NULL_PTR);
@@ -587,40 +592,10 @@ static void _reporting_to_lua(redisReply *reply, lua_State *L)
                 lua_pushboolean(L, false);
                 return;
         }
-        /*
-        // empty set
-        if (reply->elements == 0) {
-                info("Empty list... creating empty response");
-
-                lua_newtable(L);
-
-                lua_newtable(L);
-                lua_pushstring(L, "empty");
-                lua_setfield(L, -2, "name");
-
-                lua_newtable(L);
-                for (int i = 1; i <= 10; ++i) {
-                        lua_newtable(L); // subtabla {0,0}
-
-                        lua_pushinteger(L, 0);
-                        lua_rawseti(L, -2, 1); // subtabla[1] = 0
-
-                        lua_pushinteger(L, 0);
-                        lua_rawseti(L, -2, 2); // subtabla[2] = 0
-
-                        lua_rawseti(L, -2, i); // data[i] = subtabla
-                }
-                lua_setfield(L, -2, "data");
-
-                lua_rawseti(L, -2, 1);
-                info("Empty list... created");
-                return;
-        }
-*/
         char *name;
 
         time_t ts    = 0;
-        size_t value = 0.0;
+        double value = 0.0;
         lua_newtable(L);
         for (size_t i = 0; i < reply->elements; i++) {
                 if (reply->element[i]->elements != 3) continue;
@@ -648,21 +623,24 @@ static void _reporting_to_lua(redisReply *reply, lua_State *L)
                                      ->element[j]
                                      ->element[0]
                                      ->integer;
-                        value = (size_t)round(atof(reply->element[i]
-                                                           ->element[2]
-                                                           ->element[j]
-                                                           ->element[1]
-                                                           ->str));
-                        debug("(%zd, %zd) -> ts: %zd val: %zd", i, j, ts,
-                              value);
+                        value = atof(reply->element[i]
+                                             ->element[2]
+                                             ->element[j]
+                                             ->element[1]
+                                             ->str);
+                        debug("(%zd, %zd) -> ts: %zd val: %g", i, j, ts, value);
 
                         lua_newtable(L);
 
                         lua_pushinteger(L, ts);
                         lua_rawseti(L, -2, 1);
 
-                        lua_pushinteger(L, value);
-                        // lua_pushnumber(L, value);
+                        if (integers) {
+                                lua_pushinteger(L, (size_t)round(value));
+
+                        } else {
+                                lua_pushnumber(L, value);
+                        }
                         lua_rawseti(L, -2, 2);
 
                         lua_rawseti(L, -2, j + 1);
@@ -690,9 +668,9 @@ error:
         size_t last_x_secs = lua_tointeger(L, 2);        \
         size_t n           = lua_tointeger(L, 3);
 
-#define REPORTING_END(L, reply)                    \
+#define REPORTING_END(L, reply, integers)          \
         error_if(!reply, error, DBC_ERR_NULL_PTR); \
-        _reporting_to_lua(reply, L);               \
+        _reporting_to_lua(reply, L, integers);     \
         freeReplyObject(reply);                    \
                                                    \
         return 1;                                  \
@@ -707,26 +685,26 @@ static int l_reporting_hit_and_miss(lua_State *L)
 {
         REPORTING_INIT(L)
         reply = reporting_hit_and_miss(sess->r, last_x_secs, n);
-        REPORTING_END(L, reply)
+        REPORTING_END(L, reply, true)
 }
 
 static int l_reporting_by_ips(lua_State *L)
 {
         REPORTING_INIT(L)
         reply = reporting_by_ips(sess->r, last_x_secs, n);
-        REPORTING_END(L, reply)
+        REPORTING_END(L, reply, true)
 }
 static int l_reporting_by_sql(lua_State *L)
 {
         REPORTING_INIT(L)
         reply = reporting_by_sql(sess->r, last_x_secs, n);
-        REPORTING_END(L, reply)
+        REPORTING_END(L, reply, true)
 }
 static int l_reporting_cache_actions(lua_State *L)
 {
         REPORTING_INIT(L)
         reply = reporting_cache_actions(sess->r, last_x_secs, n);
-        REPORTING_END(L, reply)
+        REPORTING_END(L, reply, true)
 }
 
 // queries exported functions
@@ -734,25 +712,25 @@ static int l_reporting_misses_by_fingerprints(lua_State *L)
 {
         REPORTING_INIT(L)
         reply = reporting_misses_by_fingerprints(sess->r, last_x_secs, n);
-        REPORTING_END(L, reply)
+        REPORTING_END(L, reply, true)
 }
 static int l_reporting_hits_by_fingerprints(lua_State *L)
 {
         REPORTING_INIT(L)
         reply = reporting_hits_by_fingerprints(sess->r, last_x_secs, n);
-        REPORTING_END(L, reply)
+        REPORTING_END(L, reply, true)
 }
 static int l_reporting_cached_by_fingerprints(lua_State *L)
 {
         REPORTING_INIT(L)
         reply = reporting_cached_by_fingerprints(sess->r, last_x_secs, n);
-        REPORTING_END(L, reply)
+        REPORTING_END(L, reply, true)
 }
 static int l_reporting_cleans_by_fingerprints(lua_State *L)
 {
         REPORTING_INIT(L)
         reply = reporting_cleans_by_fingerprints(sess->r, last_x_secs, n);
-        REPORTING_END(L, reply)
+        REPORTING_END(L, reply, true)
 }
 
 #undef REPORTING_INIT
@@ -771,9 +749,9 @@ static int l_reporting_cleans_by_fingerprints(lua_State *L)
         size_t      n           = lua_tointeger(L, 3);   \
         const char *filter      = lua_tostring(L, 4);
 
-#define REPORTING_END(L, reply)                    \
+#define REPORTING_END(L, reply, integers)          \
         error_if(!reply, error, DBC_ERR_NULL_PTR); \
-        _reporting_to_lua(reply, L);               \
+        _reporting_to_lua(reply, L, integers);     \
         freeReplyObject(reply);                    \
                                                    \
         return 1;                                  \
@@ -788,7 +766,7 @@ static int l_reporting_hit_and_miss_for_fingerprint(lua_State *L)
         REPORTING_INIT(L)
         reply = reporting_hit_and_miss_for_fingerprint(sess->r, last_x_secs, n,
                                                        filter);
-        REPORTING_END(L, reply)
+        REPORTING_END(L, reply, true)
 }
 
 static int l_reporting_by_ips_for_fingerprint(lua_State *L)
@@ -796,7 +774,7 @@ static int l_reporting_by_ips_for_fingerprint(lua_State *L)
         REPORTING_INIT(L)
         reply = reporting_by_ips_for_fingerprint(sess->r, last_x_secs, n,
                                                  filter);
-        REPORTING_END(L, reply)
+        REPORTING_END(L, reply, true)
 }
 
 static int l_reporting_cache_actions_for_fingerprint(lua_State *L)
@@ -805,7 +783,7 @@ static int l_reporting_cache_actions_for_fingerprint(lua_State *L)
         // info("last_x_secs: %zu n: %zu filter: '%s'", last_x_secs, n, filter);
         reply = reporting_cache_actions_for_fingerprint(sess->r, last_x_secs, n,
                                                         filter);
-        REPORTING_END(L, reply)
+        REPORTING_END(L, reply, true)
 }
 
 static int l_reporting_cleans_by_fingerprint(lua_State *L)
@@ -813,7 +791,7 @@ static int l_reporting_cleans_by_fingerprint(lua_State *L)
         REPORTING_INIT(L)
         reply = reporting_cleans_by_fingerprint(sess->r, last_x_secs, n,
                                                 filter);
-        REPORTING_END(L, reply)
+        REPORTING_END(L, reply, true)
 }
 
 static int l_reporting_fingerprint_cleans_by_fingerprint(lua_State *L)
@@ -821,7 +799,15 @@ static int l_reporting_fingerprint_cleans_by_fingerprint(lua_State *L)
         REPORTING_INIT(L)
         reply = reporting_fingerprint_cleans_by_fingerprint(
                 sess->r, last_x_secs, n, filter);
-        REPORTING_END(L, reply)
+        REPORTING_END(L, reply, true)
+}
+
+static int l_reporting_timing_for_fingerprint(lua_State *L)
+{
+        REPORTING_INIT(L)
+        reply = reporting_timing_for_fingerprint(sess->r, last_x_secs, n,
+                                                 filter);
+        REPORTING_END(L, reply, false)
 }
 
 #undef REPORTING_INIT
@@ -938,7 +924,7 @@ error:
 
 static void _lua_register_functions(lua_State *L)
 {
-        // -------------------------- DB Proxy -------------------------
+        // -------------------------- DB Proxy -------------------------a
         // DB Cache exported functions
         lua_register(L, "dbc_store_query", l_store_query);
         lua_register(L, "dbc_clean_queries_in_table", l_clean_for_table);
@@ -984,6 +970,8 @@ static void _lua_register_functions(lua_State *L)
                      l_reporting_cleans_by_fingerprint);
         lua_register(L, "dbc_reporting_fingerprint_cleans_by_fingerprint",
                      l_reporting_fingerprint_cleans_by_fingerprint);
+        lua_register(L, "dbc_reporting_timing_for_fingerprint",
+                     l_reporting_timing_for_fingerprint);
 
         lua_register(L, "dbc_fingerprint_info", l_fingerprint_info);
         lua_register(L, "dbc_queries_in_fingerprint", l_queries_in_fingerprint);

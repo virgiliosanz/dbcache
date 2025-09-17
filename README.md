@@ -1,5 +1,7 @@
 # NOTES
 
+https://cast.ai/database-optimization/
+
 https://www.embedded.com/seventeen-steps-to-safer-c-code
 http://c.learncodethehardway.org/book/
 

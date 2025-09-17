@@ -65,19 +65,35 @@ add_custom_target(link_compile_commands_json ALL
 
 find_package(Threads)
 include(ExternalProject)
+
 include(cmake/BuildHiredis.cmake)
-include(cmake/BuildPgQuery.cmake)
+
 include(cmake/BuildLua.cmake)
 # include(cmake/BuildLuajit.cmake)
+
 include(cmake/BuildLibevent.cmake)
 
-set(THIRDPARTY_LIBRARIES ${PGQUERY_STATIC_LIBRARIES} ${HIREDIS_STATIC_LIBRARIES}
-                         ${JSMN_STATIC_LIBRARIES} ${LUA_STATIC_LIBRARIES}
-                         ${LIBEVENT_STATIC_LIBRARIES} -lm)
+include(cmake/BuildPgQuery.cmake)
 
-set(THIRDPARTY_INCLUDES ${PGQUERY_INCLUDE_DIR} ${HIREDIS_INCLUDE_DIR}
-                        ${JSMN_INCLUDE_DIR} ${LUA_INCLUDE_DIR}
-                        ${LIBEVENT_INCLUDE_DIR})
+# include(cmake/BuildSQLparser.cmake)
+include(cmake/BuildXHash.cmake)
+
+set(THIRDPARTY_LIBRARIES
+  ${PGQUERY_STATIC_LIBRARIES}
+  ${HIREDIS_STATIC_LIBRARIES}
+  ${LUA_STATIC_LIBRARIES}
+  ${LIBEVENT_STATIC_LIBRARIES}
+  ${SQLPARSER_STATIC_LIBRARIES}
+  ${XXHASH_STATIC_LIBRARIES}
+  -lm)
+
+set(THIRDPARTY_INCLUDES
+  ${PGQUERY_INCLUDE_DIR}
+  ${HIREDIS_INCLUDE_DIR}
+  ${LUA_INCLUDE_DIR}
+  ${LIBEVENT_INCLUDE_DIR}
+  ${SQLPARSER_INCLUDE_DIR}
+  ${XXHASH_INCLUDE_DIR})
 
 ###### lib dir helpers
 # Add Include directories

@@ -18,6 +18,7 @@ typedef struct query          query_s;
 typedef struct dynamic_string dynamic_string_s;
 typedef struct redis_async    redis_async_s;
 typedef struct lua_db_session lua_db_session_s;
+typedef struct db             db_s;
 
 typedef struct db_net {
         int  conn_id;
@@ -32,6 +33,8 @@ typedef struct db_net {
         dynamic_string_s *stream;
 } db_net_s;
 
+// State Machine: Machine definition
+//   The different states are defined and implemented as client_request and server_request
 typedef struct db_session {
         // requests from server
         dynamic_string_s *server_data;
@@ -42,10 +45,8 @@ typedef struct db_session {
 
         // if last request from client was replied from cache
         bool cached;
-
 } db_session_s;
 
-typedef struct db db_s;
 typedef struct db_impl {
         // DB Brand data and callbacks
         // We are responsible of calling free_db_data at the end...
@@ -67,11 +68,10 @@ typedef struct db_lua {
 } db_lua_s;
 
 typedef struct db {
-        db_net_s     net;
-        db_session_s session;
-        db_impl_s    impl;
-        db_lua_s     lua;
-
+        db_net_s       net;
+        db_session_s   session;
+        db_impl_s      impl;
+        db_lua_s       lua;
         redis_async_s *r;
 } db_s;
 
