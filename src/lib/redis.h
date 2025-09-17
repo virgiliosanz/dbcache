@@ -116,6 +116,7 @@ redisReply *reporting_query_info(redis_sync_s *r, const char *key_query);
         reporting_mrange(r, last_x_secs, n, "sum", "sum", "fingerprint", \
                          "type=cache action=clean")
 
+
 //--------------------- query info
 #define reporting_hit_and_miss_for_fingerprint(r, last_x_secs, n, fingerprint) \
         reporting_mrange(r, last_x_secs, n, "avg", "sum", "hit_or_miss",       \
@@ -139,3 +140,7 @@ redisReply *reporting_query_info(redis_sync_s *r, const char *key_query);
         reporting_mrange(r, last_x_secs, n, "avg", "sum", "fired_by",  \
                          "type=cache action=clean fingerprint=%s",     \
                          fingerprint)
+
+#define reporting_timing_for_fingerprint(r, last_x_secs, n, fingerprint) \
+        reporting_mrange(r, last_x_secs, n, "avg", "avg", "hit_or_miss", \
+                         "type=timing fingerprint=%s", fingerprint)

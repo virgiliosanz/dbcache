@@ -83,12 +83,11 @@ State STATE_INSERT  = { insert_on_client, insert_on_server, "INSERT" };
 State STATE_UPDATE  = { update_on_client, update_on_server, "UPDATE" };
 State STATE_DELETE  = { delete_on_client, delete_on_server, "DELETE" };
 State STATE_ALTER   = { alter_on_client, alter_on_server, "ALTER" };
-State STATE_DROP    = { drop_on_client, drop_on_server, "ALTER" };
+State STATE_DROP    = { drop_on_client, drop_on_server, "DROP" };
 // ...añade INSERT, UPDATE, etc.
 
 State *states[] = { &STATE_UNKNOWN, &STATE_SELECT, &STATE_INSERT, &STATE_UPDATE,
-                    &STATE_DELETE,  &STATE_ALTER,  &STATE_DROP,   NULL
-};
+                    &STATE_DELETE,  &STATE_ALTER,  &STATE_DROP,   NULL };
 
 // Parser simple para despachar estado según SQL
 static void parse_sql(Context *ctx, const char *sql)

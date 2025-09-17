@@ -1,0 +1,99 @@
+<div class="column">
+  <div class="block">
+    <table id="queries" class="table is-striped is-hoverable is-fullwidth">
+      <thead>
+        <tr>
+          <th>Id</th>
+          <th>Type</th>
+          <th>Requests</th>
+          <th>Hit Ratio</th>
+          <th>Saves</th>
+          <th>Cleans</th>
+          <th>SQL</th>
+        </tr>
+      </thead>
+      <!--
+      <tfoot>
+        <tr>
+          <th>Id</th>
+          <th>Hits</th>
+          <th>Miss</th>
+          <th>Hit Ratio</th>
+          <th>Stored</th>
+          <th>Cleans</th>
+          <th>SQL</th>
+        </tr>
+      </tfoot>
+      -->
+      <tbody>
+      <% for fingerprint, data in pairs(queries) do %>
+        <tr>
+          <td> <a href="/query/<%= fingerprint %>/<%= secs %>"><%= fingerprint %></a> </td>
+          <td><%= data.stmt %></td>
+          <td><%= data.requests %></td>
+          <td><progress value="<%= data.hit_ratio %>" max="100"></progress></td>
+          <td><%= data.cached %></td>
+          <td><%= data.cleans %></td>
+          <td><code class="language-sql"><%= data.sql %></code></td>
+        </tr>
+      <% end %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div id="duration-template" style="display:none;">
+  <form class="block">
+    <div class="level-left">
+      <div class="level-item">
+        <label class="label" for="duration">Range</label>
+      </div>
+      <div class="level-item select">
+        <select name="duration" id="duration">
+            <option value="60">Last Minute</option>
+            <option value="300">5 Minutes</option>
+            <option value="900">15 Minutes</option>
+            <option value="3600">One Hour</option>
+            <option value="14400">4 Hours</option>
+            <option value="28800" selected="">8 Hours</option>
+            <option value="86400">Last Day</option>
+        </select>
+      </div>
+    </div>
+  </form>
+</div>
+
+<script defer>
+
+
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll("code.language-sql").forEach((el) => {
+    hljs.highlightElement(el);
+  });
+
+  document.getElementById('duration').onchange = function () {
+    window.location = "/queries/" + this.value;
+  };
+
+});
+
+let queries_table = new DataTable('#queries', {
+
+      paging: false,
+      // scrollCollapse: false,
+      // scrollY: '256vh',
+      scrollX: false,
+      // autoWidth: false,
+      stateSave: true,
+      layout: {
+          topStart: function() {
+            const tpl = document.getElementById('duration-template');
+            const form = tpl.firstElementChild.cloneNode(true);
+            const select = form.querySelector('select[name="duration"]');
+            select.value = <%= secs %>;
+            return form
+          }
+      },
+  });
+
+</script>

@@ -11,106 +11,79 @@ services:
       - POSTGRES_USER=dbcache
       - POSTGRES_DB=dbcache
 
-  mysql:
-    container_name: mysql
-    # image: mariadb:latest
-    image: mysql:latest
-    restart: always
-    ports:
-      - 3306:3306
-    volumes:
-      - my-volume:/var/lib/mysql
-    environment:
-      MYSQL_ROOT_PASSWORD: Db.Cache.12345
-      MYSQL_DATABASE: dbcache
+  # mysql:
+  #   container_name: mysql
+  #   # image: mariadb:latest
+  #   image: mysql:latest
+  #   restart: always
+  #   ports:
+  #     - 3306:3306
+  #   volumes:
+  #     - my-volume:/var/lib/mysql
+  #   environment:
+  #     MYSQL_ROOT_PASSWORD: Db.Cache.12345
+  #     MYSQL_DATABASE: dbcache
 
-  mssql:
-    container_name: sql-server
-    image: mcr.microsoft.com/mssql/server:2022-latest
-    # image: mcr.microsoft.com/mssql/server:2017-latest
-    # image: mcr.microsoft.com/mssql/server:2017-CU11-ubuntu
-    restart: always
-    privileged: true
-    environment:
-      ACCEPT_EULA: "Y"
-      SA_PASSWORD: "Db.Cache.12345"
-    ports:
-      - 1433:1433
-    volumes:
-      - mssql-volume:/var/opt/mssql
-
-  oracle-xe:
-    container_name: oracle-xe
-    # image: gvenzl/oracle-xe:latest
-    image: gvenzl/oracle-free:latest
-    restart: always
-    privileged: true
-    environment:
-      ORACLE_ALLOW_REMOTE: "true"
-      ORACLE_PASSWORD: "Db.Cache.12345"
-    ports:
-      - 1521:1521
-    volumes:
-      - oraclexe-volume:/opt/oracle/oradata
-
-  ibm-db2:
-    container_name: ibm-db2
-    image: ibmcom/db2:latest
-    restart: always
-    privileged: true
-    environment:
-      LICENSE: "accept"
-      DB2INST1_PASSWORD: "Db.Cache.12345"
-      DBNAME: testdb
-    ports:
-      - 50000:50000
-    volumes:
-      - ibmdb2-volume:/database
+  # mssql:
+  #   container_name: sql-server
+  #   image: mcr.microsoft.com/mssql/server:2022-latest
+  #   # image: mcr.microsoft.com/mssql/server:2017-latest
+  #   # image: mcr.microsoft.com/mssql/server:2017-CU11-ubuntu
+  #   restart: always
+  #   privileged: true
+  #   environment:
+  #     ACCEPT_EULA: "Y"
+  #     SA_PASSWORD: "Db.Cache.12345"
+  #   ports:
+  #     - 1433:1433
+  #   volumes:
+  #     - mssql-volume:/var/opt/mssql
+  #
+  # oracle-xe:
+  #   container_name: oracle-xe
+  #   # image: gvenzl/oracle-xe:latest
+  #   image: gvenzl/oracle-free:latest
+  #   restart: always
+  #   privileged: true
+  #   environment:
+  #     ORACLE_ALLOW_REMOTE: "true"
+  #     ORACLE_PASSWORD: "Db.Cache.12345"
+  #   ports:
+  #     - 1521:1521
+  #   volumes:
+  #     - oraclexe-volume:/opt/oracle/oradata
+  #
+  # ibm-db2:
+  #   container_name: ibm-db2
+  #   image: ibmcom/db2:latest
+  #   restart: always
+  #   privileged: true
+  #   environment:
+  #     LICENSE: "accept"
+  #     DB2INST1_PASSWORD: "Db.Cache.12345"
+  #     DBNAME: testdb
+  #   ports:
+  #     - 50000:50000
+  #   volumes:
+  #     - ibmdb2-volume:/database
 
   redis:
     container_name: redis
-    image: redis/redis-stack:latest
+    image: redis:latest
     restart: always
     ports:
       - 6379:6379
-      - 8001:8001
     volumes:
       - redis-volume:/data
 
-  prometheus:
-    image: prom/prometheus:latest
+  redisingisht:
+    container_name: redisingisht
+    image: redis/redisinsight:latest
+    restart: always
     ports:
-      - "9090:9090"
+      - 8001:8001
     volumes:
-      - ./prometheus.yml:/etc/prometheus/prometheus.yml
-
-  grafana:
-    image: grafana/grafana:latest
-    ports:
-      - "3000:3000"
-    environment:
-      GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: admin
-    volumes:
-      - grafana-volume:/var/lib/grafana
-
-  postgres_exporter:
-    # image: quay.io/prometheus-community/postgres-exporter
-    image: wrouesnel/postgres_exporter
-    environment:
-      DATA_SOURCE_NAME: postgresql://dbcache:Db.Cache.12345@postgresql:5432/dbcache?sslmode=disable
-    ports:
-      - "9187:9187"
-
-  cadvisor:
-    image: gcr.io/cadvisor/cadvisor:latest
-    ports:
-      - "8080:8080"
-    volumes:
-      - /:/rootfs:ro
-      - /var/run:/var/run:ro
-      - /sys:/sys:ro
-      - /var/lib/docker/:/var/lib/docker:ro
+      - redisinsight-volume:/data
 
 volumes:
   my-volume: {}
@@ -119,4 +92,4 @@ volumes:
   oraclexe-volume: {}
   ibmdb2-volume: {}
   redis-volume: {}
-  grafana-volume: {}
+  redisinsight-volume: {}

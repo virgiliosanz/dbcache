@@ -11,7 +11,6 @@ index = function(req, method, path)
   local response = false
 
   if ok then
-    -- TODO: Esta cabecera debería de setearla el handler....
     response = dbc.http_send(req, 200, "OK")
   else
     response = dbc.http_send(req, 404, "Not Found")

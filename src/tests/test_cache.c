@@ -51,6 +51,7 @@ char *test_init(void)
         mu_assert(cfg, "Error loading lua_file: '%s'", lua_file);
 
         base = event_base_new();
+        event_base_dispatch(base);
 
         r = redis_async_alloc(&cfg->redis, base);
         mu_assert(r, "creating redis pool");
@@ -131,6 +132,7 @@ static void close_cb(redisAsyncContext *c, void *r, void *privdata)
         trace("reply: %s\n", reply->str);
 
         redisAsyncDisconnect(c);
+        trace("%s", "After disconnect!!");
 }
 
 char *test_end(void)
@@ -148,13 +150,11 @@ char *all_tests(void)
         mu_run_test(test_cache);
         mu_run_test(test_end);
 
-        event_base_dispatch(base);
-
         trace("freeing memory");
 
+        event_base_free(base);
         redis_async_free(r);
         conf_free(cfg);
-        event_base_free(base);
 
         pg_query_exit();
         return NULL;
