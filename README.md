@@ -5,16 +5,18 @@ https://cast.ai/database-optimization/
 https://www.embedded.com/seventeen-steps-to-safer-c-code
 http://c.learncodethehardway.org/book/
 
-# INSTALL
+# Buils
 
-## Ubuntu
+## Debian based 
 
 Install the following dependencies
 
 - tools:
   $ sudo apt-get install cmake build-essential
 
-- libs:
-  $ sudo apt-get install libhiredis-dev libpg-query-dev
+See the Makefile and choose the build you want to create, then type make
 
-## OSX
+# Run It
+
+The previous command will create a couple of executables in a new bin directory
+
