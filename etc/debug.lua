@@ -14,7 +14,7 @@ Config = {
   },
   proxy = {
     listen_addr = "0.0.0.0",
-    remote_host = "192.168.0.33",
+    remote_host = "127.0.0.1",
     -- listen_port = 15210, -- oracle
     -- remote_port = 1521, -- oracle
     listen_port = 50001, -- db2

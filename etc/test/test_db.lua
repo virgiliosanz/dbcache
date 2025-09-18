@@ -13,7 +13,7 @@ Config = {
   },
   proxy = {
     listen_addr = "0.0.0.0",
-    remote_host = "192.168.0.33",
+    remote_host = "127.0.0.1",
     -- listen_port = 15210, -- oracle
     -- remote_port = 1521, -- oracle
     -- listen_port = 50001, -- db2
@@ -23,7 +23,7 @@ Config = {
     -- listen_port = 33060, -- mysql
     -- remote_port = 3306, -- mysql
     listen_port = 54320, -- pgsql
-    remote_port = 5432, -- pgsql
+    remote_port = 5432,  -- pgsql
     db_name = "debug",
     db_version = "X",
   },

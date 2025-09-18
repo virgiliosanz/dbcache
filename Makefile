@@ -45,6 +45,7 @@ test:
 clean:
 	@echo "=== Cleaning build artifacts ==="
 	@rm -rf $(BUILD_DIR)
+	@rm -rf $(BIN_DIR)
 
 # ---------------- RUN --------------------------------------
 # Start binaries in background, capture their PIDs in one shell
@@ -58,6 +59,7 @@ run: build
 		nohup $(BIN_DIR)/dbcwebconsole > $(LOG_DIR)/dbcwebconsole.log 2>&1 & \
 		echo $$! >> $(PID_FILE)
 	@echo "PIDs written to $(PID_FILE)"
+	@echo "logs in $(LOG_DIR)"
 
 # ---------------- STOP ------------------------------------
 stop:
