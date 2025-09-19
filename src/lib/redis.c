@@ -74,9 +74,9 @@ redis_sync_s *redis_sync_alloc(const conf_redis_s *cfg)
         r->sc = redisConnectWithTimeout(cfg->host, cfg->port, timeout);
         error_if(r->sc == NULL, error, "Error connecting to redis");
 
-        ret = redisSetTcpUserTimeout(r->sc, cfg->net_readwrite_timeout);
-        warn_if(ret == REDIS_ERR, "Cannot set readwrite timeout %s",
-                r->sc->errstr);
+        /* ret = redisSetTcpUserTimeout(r->sc, cfg->net_readwrite_timeout); */
+        /* warn_if(ret == REDIS_ERR, "Cannot set readwrite timeout %s", */
+        /*         r->sc->errstr); */
 
         ret = redisEnableKeepAlive(r->sc);
         warn_if(ret == REDIS_ERR, "Cannot set redis socket keetAlive: %s",

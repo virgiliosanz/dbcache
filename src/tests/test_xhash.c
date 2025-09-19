@@ -16,8 +16,8 @@ char *test_xhash(void)
                 XXH64_hash_t hash = XXH3_64bits(q->query, strlen(q->query));
                 mu_assert(hash != 0, "hash shouldn't be 0");
                 /* debug("%s", q->query); */
-                trace("hash (int) = %zu", hash);
-                trace("hash (hex) = %016lx", hash);
+                trace("hash (int) = %llu", hash);
+                trace("hash (hex) = %016llx", hash);
                 q++;
         }
 
@@ -32,8 +32,8 @@ char *test_xhash2(void)
                 mu_assert(hash != 0, "hash shouldn't be 0");
 
                 /* debug("%s", q->query); */
-                trace("hash (int) = %zu", hash);
-                trace("hash (hex) = %016lx", hash);
+                trace("hash (int) = %llu", hash);
+                trace("hash (hex) = %016llx", hash);
 
                 q++;
         }

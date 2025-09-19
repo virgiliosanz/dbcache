@@ -18,7 +18,7 @@ ExternalProject_add(lua
   SOURCE_DIR ${CMAKE_CURRENT_BINARY_DIR}/lua
   CONFIGURE_COMMAND ""
   BUILD_IN_SOURCE 1
-  BUILD_COMMAND make
+  BUILD_COMMAND make liblua.a
 # The install command is intentionally left out: for some strange and
 # unknown reason it causes the library to be installed as a part of the
 # MaxScale package in the location where it would be installed. This is

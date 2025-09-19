@@ -156,7 +156,7 @@ static void _hash_query(query_s *qi)
         error_if(qi == NULL, error, DBC_ERR_NULL_PTR);
 
         XXH64_hash_t hash = XXH3_64bits(qi->query, strlen(qi->query));
-        snprintf(qi->key, HASH_KEY_SIZE + 1, "%016lX", hash);
+        snprintf(qi->key, HASH_KEY_SIZE + 1, "%016llX", hash);
 
 error:
         return;
