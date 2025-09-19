@@ -7,7 +7,7 @@
 #
 
 set(HIREDIS_REPO "https://github.com/redis/hiredis.git")
-set(HIREDIS_TAG "v1.2.0")
+set(HIREDIS_TAG "v1.3.0")
 
 message(STATUS "Using hiredis version ${HIREDIS_TAG}")
 

@@ -7,7 +7,7 @@
 #
 
 set(LUA_REPO "https://github.com/lua/lua.git")
-set(LUA_TAG "v5.4.7")
+set(LUA_TAG "v5.4.8")
 
 message(STATUS "Using lua version ${LUA_TAG}")
 
