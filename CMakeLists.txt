@@ -44,7 +44,7 @@ elseif(CMAKE_BUILD_TYPE MATCHES Profiling)
   add_compile_options(-pg -g -O2)
 endif()
 
-add_definitions(-Wall -Wextra -Werror -ansi -pedantic -std=gnu11)
+add_definitions(-Wall -Wextra -Werror -ansi -pedantic -std=c11)
 # add_compile_options(-Wall -Wextra -Werror -ansi -pedantic -std=c11 -pthread)
 # add_link_options(-lpthread)
 

@@ -1,4 +1,6 @@
 // #define DEBUG_HERE
+#define _POSIX_C_SOURCE 200809L
+
 // TODO: CRear un nuevo SET por fingerprint para guardar las queries que están cacheadas...
 #include <time.h>
 
@@ -589,7 +591,7 @@ double reporting_hit_ratio(redis_sync_s *r, const size_t last_x_secs)
         char agg_time[MAX_NUMBER_SIZE_AS_STR];
         sprintf(agg_time, "%zu", TO_MILLISEC(last_x_secs));
 
-#define REDISFMT                                                                                            \
+#define REDISFMT                                                                                                       \
         "ts.mrange %s + COUNT 1 AGGREGATION %s %s FILTER db=%s type=request sql=select GROUPBY hit_or_miss REDUCE %s", \
                 from, agg, agg_time, r->key_prefix, reduce
         debug(REDISFMT);

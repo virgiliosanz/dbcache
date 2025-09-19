@@ -1,7 +1,8 @@
 // #define DEBUG_HERE
-
+#define _POSIX_C_SOURCE 200809L
 #include <stdint.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/time.h>
 
 #include "config.h"
