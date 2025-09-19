@@ -8,8 +8,7 @@
 #include <dstrings.h>
 #include <query.h>
 
-/* #include "sql_queries.h" */
-#include "config_tests.h"
+#include "sql_queries.h"
 
 static int find_sql(const char *buff, size_t len)
 {

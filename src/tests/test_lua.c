@@ -16,7 +16,7 @@
 #include <lua.h>
 #include <query.h>
 
-#include "config_tests.h"
+#include "sql_queries.h"
 
 static lua_State *L = 0;
 

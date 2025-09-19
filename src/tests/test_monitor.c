@@ -16,7 +16,7 @@
 #include <query.h>
 #include <redis.h>
 
-#include "config_tests.h"
+#include "sql_queries.h"
 
 char              *lua_file = "etc/test/test_db.lua";
 config_s          *cfg      = 0;

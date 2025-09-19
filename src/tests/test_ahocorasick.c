@@ -6,7 +6,7 @@
 
 #include <memory.h>
 
-#include "config_tests.h"
+#include "sql_queries.h"
 
 static int si_find_stmt(const char *buff, size_t len)
 {

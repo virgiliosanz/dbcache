@@ -7,7 +7,7 @@
 // #include <vendor/xxhash/xxhash.h> // from pg_query
 #include <xxhash/xxhash.h>
 
-#include "config_tests.h"
+#include "sql_queries.h"
 
 char *test_xhash(void)
 {
