@@ -16,9 +16,9 @@ Copyright (c) 2009-2011 Salvatore Sanfilippo
 Copyright (c) 2010-2011 Pieter Noordhuis
 
 ================================================================================
-3. LuaJIT (MIT License)
+3. Lua 5.4 (MIT License)
 ================================================================================
-Copyright (C) 2005-2026 Mike Pall
+Copyright (C) 1994-2025 Lua.org, PUC-Rio
 
 ================================================================================
 4. libpg_query (BSD 3-Clause & PostgreSQL License)

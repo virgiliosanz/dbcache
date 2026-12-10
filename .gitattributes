@@ -1,0 +1,12 @@
+# Vendored third-party assets: keep them out of GitHub's language statistics
+# and out of diffs, so the repository is detected as C (with Lua).
+web/www/js/apexcharts/**   linguist-vendored
+web/www/js/datatables/**   linguist-vendored
+web/www/js/highlight/**    linguist-vendored
+web/www/css/**             linguist-vendored
+web/lua/lib/dkjson.lua     linguist-vendored
+web/lua/lib/etlua.lua      linguist-vendored
+web/lua/lib/pprint.lua     linguist-vendored
+
+# Generated or documentation-only files
+docs/**                    linguist-documentation
