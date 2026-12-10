@@ -1,0 +1,36 @@
+dbcache
+Copyright 2026 Virgilio Sanz
+
+This product includes software developed by third parties:
+
+================================================================================
+1. libevent2 (BSD 3-Clause License)
+================================================================================
+Copyright (c) 2000-2007 Niels Provos
+Copyright (c) 2007-2012 Niels Provos and Nick Mathewson
+
+================================================================================
+2. hiredis (BSD 3-Clause License)
+================================================================================
+Copyright (c) 2009-2011 Salvatore Sanfilippo
+Copyright (c) 2010-2011 Pieter Noordhuis
+
+================================================================================
+3. LuaJIT (MIT License)
+================================================================================
+Copyright (C) 2005-2026 Mike Pall
+
+================================================================================
+4. libpg_query (BSD 3-Clause & PostgreSQL License)
+================================================================================
+Copyright (c) 2015 Lukas Fittl
+Copyright (c) 2016-2026 Duboce Labs, Inc. (pganalyze)
+Portions Copyright (c) 1996-2026 The PostgreSQL Global Development Group
+Portions Copyright (c) 1994 The Regents of the University of California
+Includes upb Protobuf runtime: Copyright 2008 Google Inc. (BSD 3-Clause)
+Includes utf8_range: Copyright (c) 2019 Yibo Cai, Copyright 2022 Google LLC (MIT)
+
+================================================================================
+5. xxHash (BSD 2-Clause License)
+================================================================================
+Copyright (C) 2012-2021 Yann Collet
